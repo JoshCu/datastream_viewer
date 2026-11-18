@@ -19,6 +19,7 @@ import {
   isValid,
 } from "../config.js";
 import { valueAt, dataTimeRangeMs, hasVariable, variableInfo } from "../data/access.js";
+import { displayUnits, toDisplay } from "../units.js";
 import { fetchGageMeta, peekGageMeta } from "../data/usgs.js";
 import { catalogMeta } from "../data/usgscatalog.js";
 import { siteFromGageFeature, runReachOfGage } from "./gages.js";
@@ -333,7 +334,7 @@ function updateTooltipContent() {
       if (!hasVariable(key)) continue;
       const { label, units } = variableInfo(key);
       const v = row === undefined ? undefined : valueAt(key, row, state.timeIndex);
-      const text = v !== undefined && isValid(v) ? `${v.toFixed(3)} ${units}` : "N/A";
+      const text = v !== undefined && isValid(v) ? `${toDisplay(v, units).toFixed(3)} ${displayUnits(units)}` : "N/A";
       rows.push(labeledRow(label, text, { prefix: "tooltip" }));
     }
   }

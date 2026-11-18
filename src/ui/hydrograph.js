@@ -34,6 +34,7 @@ import { retroEstimate, retroSeries } from "../data/retro.js";
 import { loadRainSeries, planRainSeries } from "../data/rain.js";
 import { renderRainCredit } from "../rain/credit.js";
 import { seriesAt, variableInfo } from "../data/access.js";
+import { displayUnits, onFlowUnitsChange, toDisplayValues } from "../units.js";
 import { colormapColors } from "../color/colormaps.js";
 import { listSources, onSourcesChange } from "../data/sources.js";
 import { setTimeIndex } from "./time.js";
@@ -339,6 +340,19 @@ function targetVariableInfo() {
   return variableInfo(view.variable, targetDataset());
 }
 
+// Series values are in display units (ft³/s when chosen); the loaded values
+// stay on `raw`, so a units switch rescales without refetching.
+function displaySeries(s) {
+  const raw = s.raw ?? s.values;
+  return { ...s, raw, values: toDisplayValues(raw, targetVariableInfo().units) };
+}
+
+onFlowUnitsChange(() => {
+  if (!view.target) return;
+  view.series = view.series.map(displaySeries);
+  refreshAll();
+});
+
 export function closeHydrograph() {
   view.target = null;
   requestSeq++;
@@ -596,10 +610,10 @@ async function rebuild() {
     b.textContent = variableInfo(b.dataset.var, labelsFrom).label;
   });
 
-  view.series = modelSeries(reachId, view.variable);
+  view.series = modelSeries(reachId, view.variable).map(displaySeries);
   const retro = view.retro;
   if (retro && retro.reachId === reachId && retro.variable === view.variable) {
-    view.series.push({
+    view.series.push(displaySeries({
       key: RETRO_KEY,
       label: retro.label,
       kind: "model",
@@ -608,7 +622,7 @@ async function rebuild() {
       times: retro.times,
       values: retro.values,
       step: medianStep(retro.times),
-    });
+    }));
   }
   const rain = targetRain();
   view.full = extentOf(rain ? [...view.series, rain] : view.series);
@@ -635,7 +649,7 @@ async function rebuild() {
   }
   if (seq !== requestSeq) return;
   if (obs.times.length) {
-    view.series.unshift({
+    view.series.unshift(displaySeries({
       key: OBS_KEY,
       label: `USGS-${site} observed`,
       kind: "obs",
@@ -644,7 +658,7 @@ async function rebuild() {
       times: obs.times,
       values: obs.values,
       step: medianStep(obs.times),
-    });
+    }));
     view.obsStatus =
       `${obs.times.length.toLocaleString()} observations` +
       (obs.fromCache ? " (cached)" : "") +
@@ -1056,7 +1070,7 @@ function render() {
   chart.mainGrid.call(yAxis).call((g) => g.select(".domain").remove());
   chart.mainLabel
     .attr("transform", `translate(${-MARGIN.left + 12},${mainTop + mainH / 2}) rotate(-90)`)
-    .text(`${label} (${units})${log ? " · log" : ""}`);
+    .text(`${label} (${displayUnits(units)})${log ? " · log" : ""}`);
 
   const [d0, d1] = view.domain;
   // Models first, observations on top so the reference is never buried.
@@ -1277,7 +1291,7 @@ function renderTooltip(snap, rows, diffPoint, rainPoint, sx) {
   }
   const unitsEl = document.createElement("div");
   unitsEl.className = "hydro-tt-units";
-  unitsEl.textContent = units;
+  unitsEl.textContent = displayUnits(units);
   els.tooltip.replaceChildren(head, ...lines, unitsEl);
   els.tooltip.classList.add("visible");
 

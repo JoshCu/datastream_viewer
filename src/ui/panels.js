@@ -7,6 +7,7 @@ import { colormapGradient } from "../color/colormaps.js";
 import { hasVariable, variableInfo } from "../data/access.js";
 import { fillColormapSelect, runColormapId, runColors } from "./colormap.js";
 import { initialOpenPanels, syncUrl } from "./url.js";
+import { displayUnits, toDisplay } from "../units.js";
 
 // Makes the whole title bar of every panel that has a `.panel-collapse-toggle`
 // button collapse/expand its ancestor `.panel` (data-source panels like S3
@@ -95,7 +96,9 @@ export function updateDataInfo() {
 export function updateLegend() {
   if (!state.data) return;
   const bounds = state.data.bounds[state.variable];
-  const { label, units } = variableInfo(state.variable);
+  const info = variableInfo(state.variable);
+  const { label } = info;
+  const units = displayUnits(info.units);
 
   document.getElementById("legendGradient").style.background =
     colormapGradient(runColors());
@@ -105,8 +108,8 @@ export function updateLegend() {
   document.getElementById("legendTitle").textContent = state.data.isDiff
     ? `${label} diff (${units})${scaleNote} — ${state.data.diffLabel}`
     : `${label} (${units})${scaleNote}`;
-  document.getElementById("legendMin").textContent = bounds.min.toFixed(2);
-  document.getElementById("legendMax").textContent = bounds.max.toFixed(2);
+  document.getElementById("legendMin").textContent = toDisplay(bounds.min, info.units).toFixed(2);
+  document.getElementById("legendMax").textContent = toDisplay(bounds.max, info.units).toFixed(2);
 }
 
 // Every colour map is offered to every run; a diff lists the diverging ones
