@@ -8,6 +8,8 @@
 //     shift-drag (or horizontal scroll) pans, double-click resets
 //   - hover shows a crosshair + tooltip of every visible line at that time;
 //     a plain click seeks the map to that timestep
+//   - Measure: click two points; the tooltip reads Δ value and Δ time from
+//     the first, and the second leaves a labelled right triangle (Esc clears)
 //   - side panel: skill scores of every run against the observations, and
 //     an A-vs-B compare (either may be the observations) with an optional
 //     A − B diff strip under the main plot
@@ -82,12 +84,15 @@ const view = {
   compareTouched: false, // user picked A/B, so don't re-default when obs lands
   showDiff: false,
   diff: null, // { times, values } of A − B when showDiff
+  // Measure tool: points in data space ({ t, v }), so they survive zoom/pan.
+  measure: { on: false, a: null, b: null },
 };
 
 let els = null; // cached DOM refs
 let chart = null; // d3 selections for the SVG skeleton
 let geom = null; // scales + sizes from the last render, for pointer handlers
 let hoverPx = null; // pointer x within the plot, or null
+let hoverPy = null; // pointer y within the plot, for the measure tool
 let drag = null; // { mode: "brush"|"pan", x0, x1, domain0 }
 let requestSeq = 0; // guards async obs fetches against a newer target
 let renderQueued = false;
@@ -137,6 +142,7 @@ export function setupHydrograph() {
     tooltip: $("hydro-tooltip"),
     status: $("hydro-status"),
     logBtn: $("hydro-log"),
+    measureBtn: $("hydro-measure"),
     resetBtn: $("hydro-reset"),
     obsSection: $("hydro-obs-section"),
     obsTable: $("hydro-obs-table"),
@@ -171,8 +177,11 @@ export function setupHydrograph() {
   });
   $("hydro-fullscreen").addEventListener("click", () => setFullscreen(!isFullscreen()));
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isFullscreen()) setFullscreen(false);
+    if (e.key !== "Escape") return;
+    if (view.measure.a) clearMeasure();
+    else if (isFullscreen()) setFullscreen(false);
   });
+  els.measureBtn.addEventListener("click", () => setMeasuring(!view.measure.on));
   els.resetBtn.addEventListener("click", resetZoom);
   els.logBtn.addEventListener("click", () => {
     view.logY = !view.logY;
@@ -262,6 +271,12 @@ function buildSkeleton() {
   const hover = root.append("g").attr("class", "hydro-hover").style("display", "none");
   const crosshair = hover.append("line").attr("class", "hydro-crosshair");
   const dots = hover.append("g");
+  const measure = root.append("g").attr("class", "hydro-measure").style("display", "none");
+  const measureLegs = measure.append("path").attr("class", "hydro-measure-leg");
+  const measureHyp = measure.append("line").attr("class", "hydro-measure-hyp");
+  const measurePts = measure.append("g");
+  const measureDt = measure.append("text").attr("class", "hydro-measure-label").attr("text-anchor", "middle");
+  const measureDv = measure.append("text").attr("class", "hydro-measure-label");
   const brush = root.append("rect").attr("class", "hydro-brush").style("display", "none");
   const hit = root.append("rect").attr("class", "hydro-hit");
 
@@ -270,6 +285,7 @@ function buildSkeleton() {
     diff, diffGrid, diffLabel, diffPos, diffNeg, diffZero, diffLine, diffNow,
     rain, rainGrid, rainLabel, rainClip, rainArea, rainNow,
     xAxis, hover, crosshair, dots, brush, hit,
+    measure, measureLegs, measureHyp, measurePts, measureDt, measureDv,
   };
 
   hit
@@ -278,7 +294,7 @@ function buildSkeleton() {
     .on("pointerup", onPointerUp)
     .on("pointerleave", () => {
       if (!drag) {
-        hoverPx = null;
+        hoverPx = hoverPy = null;
         scheduleHover();
       }
     })
@@ -301,7 +317,8 @@ export function openHydrograph({ reachId, site = null, reaches }) {
   view.compareTouched = false;
   view.showDiff = false;
   els.diffToggle.checked = false;
-  hoverPx = null;
+  hoverPx = hoverPy = null;
+  view.measure.a = view.measure.b = null;
 
   // The reach's name on its network (wb-N or COMID N).
   const reachName = targetLabel();
@@ -888,7 +905,7 @@ function onPointerDown(e) {
 
 function onPointerMove(e) {
   if (!geom) return;
-  const [mx] = d3.pointer(e, chart.root.node());
+  const [mx, my] = d3.pointer(e, chart.root.node());
   const cx = Math.max(0, Math.min(geom.innerW, mx));
   if (drag?.mode === "brush") {
     drag.x1 = cx;
@@ -904,6 +921,7 @@ function onPointerMove(e) {
     setDomain([d0 + shift, d1 + shift]);
   }
   hoverPx = cx;
+  hoverPy = my;
   scheduleHover();
 }
 
@@ -917,9 +935,165 @@ function onPointerUp() {
     const a = geom.x.invert(Math.min(d.x0, d.x1)).getTime();
     const b = geom.x.invert(Math.max(d.x0, d.x1)).getTime();
     setDomain([a, b]);
+  } else if (view.measure.on) {
+    placeMeasurePoint();
   } else {
     seekMap(geom.x.invert(d.x0).getTime());
   }
+}
+
+// ---- Measure tool --------------------------------------------------------
+
+function setMeasuring(on) {
+  view.measure.on = on;
+  if (!on) view.measure.a = view.measure.b = null;
+  els.measureBtn.classList.toggle("active", on);
+  els.measureBtn.setAttribute("aria-pressed", String(on));
+  chart.hit.classed("measuring", on);
+  scheduleRender();
+}
+
+function clearMeasure() {
+  view.measure.a = view.measure.b = null;
+  scheduleRender();
+}
+
+// The point under the pointer: the nearest visible line's sample within
+// SNAP_PX, else the raw position in the main plot. Null outside the main plot.
+const SNAP_PX = 14;
+function measurePointAt(px, py) {
+  if (px == null || py == null || !geom) return null;
+  const { x, y, mainTop, mainH, visible } = geom;
+  if (py < mainTop || py > mainTop + mainH) return null;
+  const t = x.invert(px).getTime();
+  let best = null;
+  let bestD = SNAP_PX;
+  for (const s of visible) {
+    if (!s.times.length) continue;
+    const i = nearestIndex(s.times, t);
+    for (const j of [i - 1, i, i + 1]) {
+      const v = s.values[j];
+      if (j < 0 || j >= s.times.length || !Number.isFinite(v) || (view.logY && v <= 0)) continue;
+      const d = Math.hypot(x(s.times[j]) - px, y(v) - py);
+      if (d < bestD) {
+        bestD = d;
+        best = { t: s.times[j], v };
+      }
+    }
+  }
+  return best ?? { t, v: y.invert(py) };
+}
+
+// First click sets A, second sets B, a third starts over.
+function placeMeasurePoint() {
+  const p = measurePointAt(hoverPx, hoverPy);
+  if (!p) return;
+  const m = view.measure;
+  if (!m.a || m.b) {
+    m.a = p;
+    m.b = null;
+  } else {
+    m.b = p;
+  }
+  scheduleRender();
+}
+
+function fmtDuration(ms) {
+  const sign = ms < 0 ? "−" : "";
+  let min = Math.round(Math.abs(ms) / 60000);
+  const d = Math.floor(min / 1440);
+  min -= d * 1440;
+  const h = Math.floor(min / 60);
+  min -= h * 60;
+  const parts = [];
+  if (d) parts.push(`${d} d`);
+  if (h) parts.push(`${h} h`);
+  if (min || !parts.length) parts.push(`${min} min`);
+  return sign + parts.join(" ");
+}
+
+function fmtDelta(v) {
+  return (v > 0 ? "+" : v < 0 ? "−" : "") + fmtValue(Math.abs(v));
+}
+
+// A, the cursor (or B) and the triangle's legs: A → (tB, vA) along the
+// bottom, then up the side to B, each dashed and labelled once B is set.
+function drawMeasure() {
+  const { a, b } = view.measure;
+  const end = b ?? (a ? measurePointAt(hoverPx, hoverPy) : null);
+  if (!a || !geom) {
+    chart.measure.style("display", "none");
+    return;
+  }
+  const { x, y } = geom;
+  const ax = x(a.t);
+  const ay = y(a.v);
+  chart.measure.style("display", null);
+  const pts = [{ k: "a", cx: ax, cy: ay }];
+  if (end) {
+    const bx = x(end.t);
+    const by = y(end.v);
+    pts.push({ k: "b", cx: bx, cy: by });
+    chart.measureLegs.style("display", b ? null : "none").attr("d", `M${ax},${ay}H${bx}V${by}`);
+    chart.measureHyp.style("display", null).attr("x1", ax).attr("y1", ay).attr("x2", bx).attr("y2", by);
+    const { units } = targetVariableInfo();
+    const below = by < ay; // the bottom leg's label goes on the side away from B
+    chart.measureDt
+      .style("display", b ? null : "none")
+      .attr("x", (ax + bx) / 2)
+      .attr("y", ay + (below ? 15 : -7))
+      .text(`Δt ${fmtDuration(end.t - a.t)}`);
+    const right = bx >= ax;
+    chart.measureDv
+      .style("display", b ? null : "none")
+      .attr("text-anchor", right ? "start" : "end")
+      .attr("x", bx + (right ? 7 : -7))
+      .attr("y", (ay + by) / 2 + 4)
+      .text(`Δ ${fmtDelta(end.v - a.v)} ${displayUnits(units)}`);
+  } else {
+    chart.measureLegs.style("display", "none");
+    chart.measureHyp.style("display", "none");
+    chart.measureDt.style("display", "none");
+    chart.measureDv.style("display", "none");
+  }
+  chart.measurePts
+    .selectAll("circle")
+    .data(pts, (d) => d.k)
+    .join("circle")
+    .attr("class", "hydro-measure-pt")
+    .attr("r", 4)
+    .attr("cx", (d) => d.cx)
+    .attr("cy", (d) => d.cy);
+}
+
+// Between the first click and the second, the tooltip reads the deltas.
+function renderMeasureTooltip() {
+  const { a } = view.measure;
+  const p = measurePointAt(hoverPx, hoverPy);
+  if (!p) return false;
+  const { units } = targetVariableInfo();
+  const head = document.createElement("div");
+  head.className = "hydro-tt-time";
+  head.textContent = `From ${fmtTime(new Date(a.t))}`;
+  const row = (label, value) => {
+    const r = document.createElement("div");
+    r.className = "hydro-tt-row";
+    const v = document.createElement("span");
+    v.className = "hydro-tt-value";
+    v.textContent = value;
+    const l = document.createElement("span");
+    l.className = "hydro-tt-label";
+    l.textContent = label;
+    r.append(v, l);
+    return r;
+  };
+  els.tooltip.replaceChildren(
+    head,
+    row(`Δ ${targetVariableInfo().label.toLowerCase()} (${displayUnits(units)})`, fmtDelta(p.v - a.v)),
+    row("Δ time", fmtDuration(p.t - a.t)),
+  );
+  placeTooltip(geom.x(p.t));
+  return true;
 }
 
 // Move the map's timestep to the one nearest `ms`.
@@ -1221,7 +1395,13 @@ function hideHover() {
 }
 
 function drawHover() {
+  drawMeasure();
   if (hoverPx == null || !geom || drag?.mode === "pan") return hideHover();
+  if (view.measure.a && !view.measure.b) {
+    chart.hover.style("display", "none");
+    if (renderMeasureTooltip()) return;
+    return hideHover();
+  }
   const { x, y, visible } = geom;
   const t = x.invert(hoverPx).getTime();
   let snap = null;
@@ -1293,9 +1473,12 @@ function renderTooltip(snap, rows, diffPoint, rainPoint, sx) {
   unitsEl.className = "hydro-tt-units";
   unitsEl.textContent = displayUnits(units);
   els.tooltip.replaceChildren(head, ...lines, unitsEl);
-  els.tooltip.classList.add("visible");
+  placeTooltip(sx);
+}
 
-  // Hang the tooltip right of the crosshair, flipping left near the edge.
+// Hang the tooltip right of the crosshair, flipping left near the edge.
+function placeTooltip(sx) {
+  els.tooltip.classList.add("visible");
   const box = els.chart.getBoundingClientRect();
   const tw = els.tooltip.offsetWidth;
   let left = MARGIN.left + sx + 14;

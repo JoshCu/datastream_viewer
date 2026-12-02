@@ -1983,6 +1983,53 @@ body.hydro-open #info-panel {
     pointer-events: none;
 }
 
+.hydro-measure-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.hydro-measure-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+.hydro-measure-leg {
+    stroke: var(--text-primary);
+    stroke-width: 1.25;
+    stroke-dasharray: 5 4;
+    fill: none;
+    pointer-events: none;
+}
+
+.hydro-measure-hyp {
+    stroke: var(--accent-primary);
+    stroke-width: 1.5;
+    pointer-events: none;
+}
+
+.hydro-measure-pt {
+    fill: var(--accent-primary);
+    stroke: var(--bg-secondary);
+    stroke-width: 2;
+    pointer-events: none;
+}
+
+.hydro-measure-label {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11px;
+    fill: var(--text-primary);
+    paint-order: stroke;
+    stroke: var(--bg-secondary);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.hydro-hit.measuring {
+    cursor: cell;
+}
+
 .hydro-hit {
     fill: transparent;
     cursor: crosshair;
