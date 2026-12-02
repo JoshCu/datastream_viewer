@@ -40,6 +40,7 @@ import { loadUsgsCatalog } from "../data/usgscatalog.js";
 import { setupUsgsPanel } from "../ui/usgspanel.js";
 import { setupHuc } from "./huc.js";
 import { setupHucPanel } from "../ui/hucpanel.js";
+import { setupExportPanel } from "../ui/exportpanel.js";
 import { setupS3Browser } from "../s3/browser.js";
 import { setupUploadPanel } from "../ui/upload.js";
 import { loadConus, preloadParquetWasm } from "../data/loader.js";
@@ -260,6 +261,7 @@ export function init() {
   setupErosionPanel();
   setupUsgsPanel();
   setupHucPanel();
+  setupExportPanel();
   setupSimPanel();
   setupBrush();
   setupSimRain();

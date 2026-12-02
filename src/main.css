@@ -2964,3 +2964,35 @@ body.hydro-open .sim-map-controls {
         display: none;
     }
 }
+
+/* Export panel */
+.export-readout {
+    margin: 4px 0 8px;
+    font: 11px "IBM Plex Mono", monospace;
+    color: var(--text-secondary);
+}
+
+.export-readout.export-warn {
+    color: var(--accent-danger);
+}
+
+#exportDrawBtn.active {
+    outline: 2px solid var(--accent-primary);
+}
+
+/* Covers the page while the map is resized to the export's size. */
+.export-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 15px;
+}
+
+.export-overlay.visible {
+    display: flex;
+}

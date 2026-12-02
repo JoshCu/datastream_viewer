@@ -740,6 +740,56 @@
             </div>
           </div>
 
+          <!-- Map export to PNG (src/map/export.js, src/ui/exportpanel.js). -->
+          <div class="panel collapsed" id="exportPanel" data-url-key="export">
+            <h3 class="panel-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+              Export Image
+              <button class="panel-collapse-toggle" aria-label="Toggle panel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+            </h3>
+
+            <div class="panel-body">
+              <div class="forcing-actions">
+                <button class="btn" id="exportDrawBtn" title="Drag a box on the map (Esc cancels)">Draw area</button>
+                <button class="btn secondary" id="exportViewBtn">Use view</button>
+                <button class="btn secondary" id="exportClearBtn">Clear</button>
+              </div>
+              <p class="export-readout" id="exportArea"></p>
+              <div class="scale-select-wrap">
+                <label class="scale-label" for="exportZoom">Zoom</label>
+                <input type="number" id="exportZoom" class="select scale-select" min="0" max="22" step="0.5" />
+              </div>
+              <p class="export-readout" id="exportSize"></p>
+              <div class="scale-select-wrap">
+                <label class="scale-label" for="exportTitle">Title</label>
+                <input type="text" id="exportTitle" class="select scale-select" placeholder="none" />
+              </div>
+              <label class="usgs-type usgs-active"><input type="checkbox" id="exportFrame" checked /><span>Frame with lon/lat labels</span></label>
+              <label class="usgs-type usgs-active"><input type="checkbox" id="exportGrid" /><span>Coordinate grid</span></label>
+              <label class="usgs-type usgs-active"><input type="checkbox" id="exportNorth" checked /><span>North arrow</span></label>
+              <label class="usgs-type usgs-active"><input type="checkbox" id="exportScale" checked /><span>Scale bar</span></label>
+              <label class="usgs-type usgs-active"><input type="checkbox" id="exportLegend" checked /><span>Legend (the loaded run)</span></label>
+              <div class="forcing-actions">
+                <button class="btn" id="exportRenderBtn" disabled>Render PNG</button>
+              </div>
+              <div class="status" id="exportStatus">
+                <span class="status-dot" id="exportStatusDot"></span>
+                <span id="exportStatusText">Idle</span>
+              </div>
+              <p class="info-text">
+                Renders the area at the chosen zoom, north up and flat, whatever the
+                screen size. Radar and flow particles aren't included.
+              </p>
+            </div>
+          </div>
+
           <!-- Hydrologic unit boundaries (src/map/huc.js, src/ui/hucpanel.js). -->
           <div class="panel collapsed" id="hucPanel" data-url-key="huc">
             <h3 class="panel-title">
@@ -1594,6 +1644,7 @@
       </div>
     </div>
 
+  <div class="export-overlay" id="exportOverlay"><div>Rendering export…</div></div>
   <script type="module" src="./src/main.js"></script>
-  </body>
+</body>
 </html>
