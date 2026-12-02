@@ -29,7 +29,9 @@ import {
   invalidateCanvasBox,
   TerrainControl,
   HydrofabricControl,
+  refreshTooltip,
 } from "./interactions.js";
+import { flowUnits, onFlowUnitsChange, setFlowUnits } from "../units.js";
 import { GageControl, updateGageFilter, addGageIcon, scheduleNwmGageHarvest } from "./gages.js";
 import { SearchControl } from "./search.js";
 import { setupUsgsSites } from "./usgssites.js";
@@ -307,6 +309,15 @@ function setupEventListeners() {
     setRunColormapId(e.target.value);
     applyResultsPaint();
     updateLegend();
+  });
+
+  // Flow units only change what's shown; the data and paint stay in m³/s.
+  const unitsSelect = document.getElementById("flowUnitsSelect");
+  unitsSelect.value = flowUnits();
+  unitsSelect.addEventListener("change", (e) => setFlowUnits(e.target.value));
+  onFlowUnitsChange(() => {
+    updateLegend();
+    refreshTooltip();
   });
 
   document.getElementById("close-info").addEventListener("click", () => {

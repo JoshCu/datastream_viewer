@@ -189,6 +189,7 @@ src/
   main.js                     entry point — calls init() once the DOM is ready
   config.js                   shared constants (palette, variables, sentinels)
   state.js                    mutable singletons: state, s3State, and the map instance
+  units.js                    flow display units (m³/s or ft³/s), remembered in localStorage
   map/
     basemap-style.js          merges the hydrofabric layers into the base style
     init.js                   creates the map, binds map + DOM event listeners

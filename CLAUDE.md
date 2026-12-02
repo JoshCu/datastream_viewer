@@ -147,6 +147,14 @@ a parameter so the "which import form works" question is isolated to the worker
 (jsfive's `+esm` build exports `File` as a named export with no default, hence the
 `mod.default ?? mod` fallback).
 
+### Flow units (`units.js`)
+
+Flow is always m³/s in memory, in paint expressions and in colour scales. The
+"Flow units" picker only changes what's shown: format a flow value with
+`toDisplay(v, units)` / `displayUnits(units)`, which convert only when `units`
+is `m³/s` (so qkrig's mm/h passes through). Subscribe with
+`onFlowUnitsChange` to re-render. The live sim still shows m³/s.
+
 ### URL and layer toggles (`ui/url.js`, `map/layerprefs.js`)
 
 The query string carries the open panels, the S3 location, the camera
