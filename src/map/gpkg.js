@@ -92,6 +92,16 @@ export function applyGpkgStyle(pkg, layer) {
   map.setPaintProperty(ids.circle, "circle-stroke-width", 1);
 }
 
+// The style editor's way in: merge `patch` into a table's style and repaint.
+export function setGpkgLayerStyle(id, key, patch) {
+  const pkg = packages.find((p) => p.id === id);
+  const layer = pkg?.layers.find((l) => l.key === key);
+  if (!layer) return;
+  Object.assign(layer.style, patch);
+  applyGpkgStyle(pkg, layer);
+  emit();
+}
+
 function syncVisibility(pkg, layer) {
   const v = pkg.visible && layer.visible ? "visible" : "none";
   for (const id of Object.values(layerIds(pkg, layer))) {

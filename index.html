@@ -829,6 +829,38 @@
             </div>
           </div>
 
+          <!-- Map layer styles (src/map/mapstyles.js, src/ui/stylepanel.js). -->
+          <div class="panel collapsed" id="stylePanel" data-url-key="styles">
+            <h3 class="panel-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="13.5" cy="6.5" r="1.5" />
+                <circle cx="17.5" cy="10.5" r="1.5" />
+                <circle cx="8.5" cy="7.5" r="1.5" />
+                <circle cx="6.5" cy="12.5" r="1.5" />
+                <path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z" />
+              </svg>
+              Map Styles
+              <button class="panel-collapse-toggle" aria-label="Toggle panel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+            </h3>
+
+            <div class="panel-body">
+              <div id="styleGpkgSection" style="display: none">
+                <div class="style-section-title">GeoPackages</div>
+                <div id="styleGpkg"></div>
+              </div>
+              <div class="style-section-title">Map layers</div>
+              <div id="styleTargets"></div>
+              <p class="info-text">
+                Map layer styles are saved in this browser. GeoPackage styles last
+                while the package is loaded.
+              </p>
+            </div>
+          </div>
+
           <!-- Hydrologic unit boundaries (src/map/huc.js, src/ui/hucpanel.js). -->
           <div class="panel collapsed" id="hucPanel" data-url-key="huc">
             <h3 class="panel-title">

@@ -32,7 +32,7 @@ import { BASE_FLOWPATH_PAINT, BASE_NWM_PAINT, withHover } from "./flowpathstyle.
 
 // Fade orders in progressively instead of popping. Both networks thin by
 // order at low zoom on roughly the same schedule.
-const ORDER_FADE_OPACITY = [
+export const ORDER_FADE_OPACITY = [
   "interpolate", ["linear"], ["zoom"],
   1.3, 0,
   3,   ["step", ["get", "order"], 0, 6, 1],   // order 6+

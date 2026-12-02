@@ -92,7 +92,30 @@ export function flowpathPaint(prop, layer = "flowpaths") {
   return current[layer][prop];
 }
 
+// The style editor's per-layer choices (map/mapstyles.js): the colour of the
+// plain, un-run-painted line, and a multiplier on whatever width is written.
+// Applied here, as every writer goes through setFlowpathPaint, so a run, the
+// sim and the hover highlight all compose with them.
+const custom = { flowpaths: {}, "nwm-flowlines": {} };
+
+function styled(prop, value, layer) {
+  const { color, widthScale } = custom[layer];
+  // A plain colour is only ever the basemap's; a run or the sim writes expressions.
+  if (prop === "line-color" && color && typeof value === "string") return color;
+  if (prop === "line-width" && widthScale && widthScale !== 1) {
+    return mapWidthStops(value, (w) => ["*", w, widthScale]);
+  }
+  return value;
+}
+
 export function setFlowpathPaint(prop, value, layer = "flowpaths") {
   current[layer][prop] = value;
-  if (map.getLayer(layer)) map.setPaintProperty(layer, prop, withHover(prop, value));
+  if (map.getLayer(layer)) map.setPaintProperty(layer, prop, withHover(prop, styled(prop, value, layer)));
+}
+
+// { color, widthScale } for a line layer; repaints with what it's showing.
+export function setFlowpathCustom(layer, patch) {
+  Object.assign(custom[layer], patch);
+  setFlowpathPaint("line-color", current[layer]["line-color"], layer);
+  setFlowpathPaint("line-width", current[layer]["line-width"], layer);
 }
