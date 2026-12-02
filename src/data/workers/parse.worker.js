@@ -42,6 +42,8 @@
 //     -> result { tStart, nt, r0, rows, c0, cols, values }
 //   in  { id, type: "crosswalk" }
 //     -> result { comids, wbs }   each COMID's outlet wb-N (data/workers/crosswalk.js)
+//   in  { id, type: "gpkg", buffer }
+//     -> result { layers: [{ name, count, kinds, bbox, srs, geojson }] }  (data/workers/gpkg.js)
 //   in  { id, type: "usgsCatalog" }
 //     -> result { fetchedAt, params, sites }           (data/workers/usgscatalog.js)
 //   out { id, ok: true,  result }
@@ -61,12 +63,14 @@ import { readNwmFeatureIds, readNwmSizes, readNwmHour } from "./nwm.js";
 import { readRetroSeries } from "./retro.js";
 import { readCrosswalk } from "./crosswalk.js";
 import { readRainMeta, readRainSizes, readRainTile } from "./rain.js";
+import { readGpkg } from "./gpkg.js";
 
 let hdf5Promise = null;
 let parquetWasmPromise = null;
 let hyparquetPromise = null;
 let zstdPromise = null;
 let icechunkPromise = null;
+let gpkgPromise = null;
 
 // The main thread compiles the 6.5MB parquet-wasm binary once and ships the
 // resulting WebAssembly.Module to every worker (structured-clone shares the
@@ -158,6 +162,26 @@ function loadIcechunk() {
   return icechunkPromise;
 }
 
+// sql.js (SQLite in wasm) reads a GeoPackage; proj4 reprojects it from the
+// WKT in its own gpkg_spatial_ref_sys.
+const SQLJS = "https://cdn.jsdelivr.net/npm/sql.js@1.13.0";
+function loadGpkgLibs() {
+  if (!gpkgPromise) {
+    gpkgPromise = Promise.all([
+      import(`${SQLJS}/+esm`),
+      import("https://cdn.jsdelivr.net/npm/proj4@2.15.0/+esm"),
+    ]).then(async ([sql, proj]) => {
+      const initSqlJs = sql.default ?? sql;
+      const SQL = await initSqlJs({ locateFile: (f) => `${SQLJS}/dist/${f}` });
+      return { SQL, proj4: proj.default ?? proj };
+    });
+    gpkgPromise.catch(() => {
+      gpkgPromise = null;
+    });
+  }
+  return gpkgPromise;
+}
+
 async function parse(url) {
   if (url.endsWith(".parquet")) {
     return parseParquet(url, await loadParquetWasm());
@@ -234,6 +258,11 @@ self.onmessage = async (e) => {
     if (type === "rainTile") {
       const result = await readRainTile(e.data, await loadIcechunk());
       self.postMessage({ id, ok: true, result }, [result.values.buffer]);
+      return;
+    }
+    if (type === "gpkg") {
+      const { SQL, proj4 } = await loadGpkgLibs();
+      self.postMessage({ id, ok: true, result: readGpkg(e.data.buffer, SQL, proj4) });
       return;
     }
     if (type === "usgsCatalog") {
