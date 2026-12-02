@@ -13,6 +13,7 @@ import { createStatePainter } from "./statepainter.js";
 import { flowpathPaint, setFlowpathPaint } from "./flowpathstyle.js";
 import { runColors } from "../ui/colormap.js";
 import { gridBounds } from "./grid.js";
+import { colorDataset, clearView } from "./viewrange.js";
 
 // Feature-state for only the reaches on screen (see map/statepainter.js).
 // Feature-state persists once set, so panning to a new area (or a tile
@@ -73,7 +74,8 @@ export function applyResultsPaint() {
   const set = reachSetOf(state.data);
   const { layer } = set;
   if (!map.getLayer(layer)) return;
-  const color = resultColorExpression(state.data, state.variable, state.scale, runColors());
+  const data = colorDataset();
+  const color = resultColorExpression(data, state.variable, state.scale, runColors());
   // A gridded run's cells (map/grid.js) are a fill made for the run: no
   // width, and nothing to restore.
   if (set.fill) {
@@ -87,7 +89,7 @@ export function applyResultsPaint() {
   };
 
   setFlowpathPaint("line-color", color, layer);
-  setFlowpathPaint("line-width", resultWidthExpression(state.data, state.variable), layer);
+  setFlowpathPaint("line-width", resultWidthExpression(data, state.variable), layer);
 }
 
 // Restore every line layer to its pre-data appearance and drop every
@@ -110,6 +112,7 @@ export function clearResultsPaint() {
     map.removeFeatureState(set.feature);
   }
   for (const painter of Object.values(painters)) painter.reset();
+  clearView();
   zoomQueued = false;
 }
 

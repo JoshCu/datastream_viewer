@@ -7,6 +7,7 @@ import { colormapGradient } from "../color/colormaps.js";
 import { hasVariable, variableInfo } from "../data/access.js";
 import { fillColormapSelect, runColormapId, runColors } from "./colormap.js";
 import { initialOpenPanels, syncUrl } from "./url.js";
+import { colorDataset } from "../map/viewrange.js";
 
 // Makes the whole title bar of every panel that has a `.panel-collapse-toggle`
 // button collapse/expand its ancestor `.panel` (data-source panels like S3
@@ -94,7 +95,7 @@ export function updateDataInfo() {
 
 export function updateLegend() {
   if (!state.data) return;
-  const bounds = state.data.bounds[state.variable];
+  const bounds = colorDataset().bounds[state.variable];
   const { label, units } = variableInfo(state.variable);
 
   document.getElementById("legendGradient").style.background =

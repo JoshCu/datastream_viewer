@@ -35,6 +35,7 @@ export const state = {
   isPlaying: false,
   playSpeed: 2, // timeline steps per second (ui/playback.js)
   scale: "linear", // color scale: linear | log | sqrt | cbrt | symlog | ...
+  colorRange: "view", // fit the colour scale to: "view" (reaches on screen) | "run"
   // Colour map ids (color/colormaps.js), one for ordinary runs and one for
   // diffs, so switching between them keeps each choice.
   colormap: "icefire",
