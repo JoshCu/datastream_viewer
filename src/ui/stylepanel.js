@@ -72,18 +72,19 @@ function group(label, { hint, onReset } = {}) {
   return { details, reset };
 }
 
-function targetGroup(t) {
-  const { details, reset } = group(t.label, {
-    hint: t.hint,
-    onReset: () => {
-      resetStyle(t.key);
-      const v = styleValues(t.key);
-      for (const [k, c] of Object.entries(controls)) c.set(v[k]);
-      sync();
-    },
-  });
+// One target's controls. `onChange` tells a parent group to re-check its
+// own Reset button. Returns { details, reset() }.
+function targetGroup(t, onChange = () => {}) {
+  const doReset = () => {
+    resetStyle(t.key);
+    const v = styleValues(t.key);
+    for (const [k, c] of Object.entries(controls)) c.set(v[k]);
+    sync();
+  };
+  const { details, reset } = group(t.label, { hint: t.hint, onReset: doReset });
   const sync = () => {
     reset.disabled = isStyleDefault(t.key);
+    onChange();
   };
   const v = styleValues(t.key);
   const controls = {};
@@ -95,7 +96,38 @@ function targetGroup(t) {
     details.append(controls[k].row);
   }
   sync();
-  return details;
+  return { details, reset: doReset };
+}
+
+// Targets in order, with the ones sharing a `group` nested under one
+// collapsible heading (at the first member's place) whose Reset resets them all.
+function targetGroups(targets) {
+  const out = [];
+  const parents = new Map();
+  for (const t of targets) {
+    if (!t.group) {
+      out.push(targetGroup(t).details);
+      continue;
+    }
+    let parent = parents.get(t.group);
+    if (!parent) {
+      const members = [];
+      const g = group(t.group, { onReset: () => members.forEach((m) => m.reset()) });
+      g.details.classList.add("style-parent");
+      parent = { ...g, members, keys: [] };
+      parent.sync = () => {
+        g.reset.disabled = parent.keys.every(isStyleDefault);
+      };
+      parents.set(t.group, parent);
+      out.push(g.details);
+    }
+    parent.keys.push(t.key);
+    const child = targetGroup(t, () => parent.sync());
+    parent.members.push(child);
+    parent.details.append(child.details);
+  }
+  for (const p of parents.values()) p.sync();
+  return out;
 }
 
 function gpkgGroups() {
@@ -112,7 +144,7 @@ function gpkgGroups() {
 
 export function setupStylePanel() {
   setupMapStyles();
-  $("styleTargets").replaceChildren(...STYLE_TARGETS.map(targetGroup));
+  $("styleTargets").replaceChildren(...targetGroups(STYLE_TARGETS));
 
   // Rebuild the GeoPackage groups only when the set of tables changes, not on
   // every style tweak (which would drop the slider mid-drag).

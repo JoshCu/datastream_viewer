@@ -5,6 +5,9 @@
 //
 // GeoPackage tables are styled through map/gpkg.js (setGpkgLayerStyle),
 // per session, since a package's tables only exist while it's loaded.
+//
+// A target with a `group` is listed under that group's heading in the panel
+// (the HUC levels), as the plugin spec lists targets by owner.
 // ====================================================================
 import { map } from "../state.js";
 import { HUC_LEVELS, hucLineLayer } from "../config.js";
@@ -66,6 +69,7 @@ export const STYLE_TARGETS = [
   },
   ...HUC_LEVELS.map(({ key, label, name, color: c, width }) => ({
     key,
+    group: "HUC boundaries",
     label: `${label} · ${name}`,
     props: { color: color(c), width: range("Width", width, 0.25, 8, 0.25), opacity: opacity(0.85) },
     apply: (v) => {

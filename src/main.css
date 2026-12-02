@@ -1684,8 +1684,18 @@ input[type="range"]::-webkit-slider-thumb {
     font-size: 10px;
 }
 
-.style-group[open] summary::before {
+.style-group[open] > summary::before {
     content: "▾";
+}
+
+/* A heading over several targets (the HUC levels); its members nest inside. */
+.style-parent > .style-group {
+    margin: 6px 0 0;
+    background: var(--bg-secondary);
+}
+
+.style-parent > .style-group:last-child {
+    margin-bottom: 2px;
 }
 
 .style-reset {
