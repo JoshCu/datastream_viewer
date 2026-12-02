@@ -41,6 +41,7 @@ import { setupUsgsPanel } from "../ui/usgspanel.js";
 import { setupHuc } from "./huc.js";
 import { setupHucPanel } from "../ui/hucpanel.js";
 import { setupGpkgPanel } from "../ui/gpkgpanel.js";
+import { setupStylePanel } from "../ui/stylepanel.js";
 import { setupS3Browser } from "../s3/browser.js";
 import { setupUploadPanel } from "../ui/upload.js";
 import { loadConus, preloadParquetWasm } from "../data/loader.js";
@@ -262,6 +263,7 @@ export function init() {
   setupUsgsPanel();
   setupHucPanel();
   setupGpkgPanel();
+  setupStylePanel();
   setupSimPanel();
   setupBrush();
   setupSimRain();
