@@ -37,12 +37,48 @@ import { fillColormapSelect } from "./colormap.js";
 import { colormapColors, colormapGradient } from "../color/colormaps.js";
 import { escapeHtml } from "./dom.js";
 import { registerTimelineTracks, syncTimeline, trackMoved } from "./timeline.js";
+import { redrawTimeline } from "./timelinedock.js";
+import { derived } from "../data/access.js";
 
 const $ = (id) => document.getElementById(id);
 let browsePath = FORCING_ROOT;
 let listed = false;
 
 const status = (kind, text) => setStatus(kind, text, "forcing");
+
+// The mean over the loaded catchments of the variable on the map, per step,
+// drawn in the forcing clip on the timeline. Cached in derived(), which the
+// store resets as rows land.
+function forcingWave() {
+  const run = forcingState.run;
+  const variable = forcingState.variable;
+  const m = run?.matrices[variable];
+  if (!m) return null;
+  const cache = derived(run, variable);
+  if (cache.wave) return cache.wave;
+  const { nTimes, count } = run;
+  const sums = new Float64Array(nTimes);
+  const counts = new Uint32Array(nTimes);
+  for (let slot = 0; slot < count; slot++) {
+    const base = slot * nTimes;
+    for (let t = 0; t < nTimes; t++) {
+      const v = m[base + t];
+      if (isValid(v)) {
+        sums[t] += v;
+        counts[t]++;
+      }
+    }
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (let t = 0; t < nTimes; t++) {
+    sums[t] = counts[t] ? sums[t] / counts[t] : 0;
+    if (sums[t] < min) min = sums[t];
+    if (sums[t] > max) max = sums[t];
+  }
+  cache.wave = { values: sums, min, max };
+  return cache.wave;
+}
 
 export function setupForcingPanel() {
   // List the bucket the first time the panel is opened (or straight away if
@@ -92,6 +128,7 @@ export function setupForcingPanel() {
     applyForcingPaint();
     updateLegend();
     updateHover();
+    redrawTimeline(); // the clip's wave follows the variable on the map
   });
   $("forcingScaleSelect").addEventListener("change", (e) => {
     forcingState.scale = e.target.value;
@@ -125,6 +162,7 @@ export function setupForcingPanel() {
         index: () => forcingState.timeIndex,
         seek: setForcingTimeIndex,
         panel: "forcingPanel",
+        wave: forcingWave,
       },
     ];
   });
@@ -140,6 +178,7 @@ export function setupForcingPanel() {
       syncPanelLayers();
       syncTimeline();
     } else if (kind === "rows") {
+      redrawTimeline();
       updateLegend();
       renderSource();
       updateHover();

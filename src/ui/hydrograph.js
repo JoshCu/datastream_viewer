@@ -16,7 +16,7 @@
 // an event scores just that event. The y axis also auto-fits the window.
 // d3 is a global provided by the CDN <script> in index.html.
 // ====================================================================
-import { map, state } from "../state.js";
+import { forcingState, map, state } from "../state.js";
 import {
   SERIES_COLORS,
   SERIES_OVERFLOW_COLOR,
@@ -28,11 +28,15 @@ import {
   RAIN_CONFIRM_BYTES,
   RAIN_PRODUCTS,
   REACH_SETS,
+  TIMELINE_COLORS,
+  forcingMeta,
   reachSetOf,
 } from "../config.js";
 import { retroEstimate, retroSeries } from "../data/retro.js";
 import { loadRainSeries, planRainSeries } from "../data/rain.js";
 import { renderRainCredit } from "../rain/credit.js";
+import { ensureCatchment, hasForcingSource } from "../forcing/loader.js";
+import { onForcingChange } from "../forcing/store.js";
 import { seriesAt, variableInfo } from "../data/access.js";
 import { displayUnits, onFlowUnitsChange, toDisplayValues } from "../units.js";
 import { colormapColors } from "../color/colormaps.js";
@@ -49,7 +53,9 @@ import {
 const OBS_KEY = "obs";
 const RETRO_KEY = "retro";
 const RAIN_KEY = "rain";
-const RAIN_STRIP_SHARE = 0.24; // of the plot's height, when rain is shown
+const FORCING_KEY = "forcing";
+// Of the plot's height, per strip (rain, forcing) shown above the main plot.
+const STRIP_SHARE = [0, 0.24, 0.18];
 const DAY_MS = 24 * 3600 * 1000;
 const MARGIN = { top: 10, right: 16, bottom: 24, left: 60 };
 const DIFF_GAP = 16; // vertical space between the main plot and the diff strip
@@ -70,6 +76,11 @@ const view = {
   // values, step }. Its own strip, not a series: it has other units and no
   // place in the skill scores.
   rain: null,
+  // The forcing for the target's catchment, the same shape as `rain` plus
+  // `variable` and `bars`. Read from the loaded forcing run, so a forcing
+  // strip is free once the row is in.
+  forcing: null,
+  forcingOn: false, // the user asked for forcings: keep them as reaches change
   variable: "flow",
   series: [], // [{ key, label, kind: "model"|"obs", color, dashed, times, values, step }]
   obsStatus: "",
@@ -159,9 +170,14 @@ export function setupHydrograph() {
     rainLoad: $("hydro-rain-load"),
     rainNote: $("hydro-rain-note"),
     rainCredit: $("hydro-rain-credit"),
+    forcingSection: $("hydro-forcing-section"),
+    forcingVar: $("hydro-forcing-var"),
+    forcingLoad: $("hydro-forcing-load"),
+    forcingNote: $("hydro-forcing-note"),
   };
   setupRetro();
   setupRain();
+  setupForcing();
 
   buildSkeleton();
 
@@ -245,17 +261,19 @@ function buildSkeleton() {
   const diffLine = diffBody.append("path").attr("class", "hydro-diff-line");
   const diffNow = diff.append("line").attr("class", "hydro-now");
 
-  const rain = root.append("g").attr("class", "hydro-plot");
-  const rainGrid = rain.append("g").attr("class", "hydro-axis hydro-axis-y");
-  const rainLabel = rain.append("text").attr("class", "hydro-axis-title");
-  const rainClip = defs.append("clipPath").attr("id", "hydro-clip-rain").append("rect");
-  const rainArea = rain
-    .append("g")
-    .attr("clip-path", "url(#hydro-clip-rain)")
-    .append("path")
-    .attr("class", "hydro-rain-area")
-    .attr("fill", RAIN_COLOR);
-  const rainNow = rain.append("line").attr("class", "hydro-now");
+  // Strips above the main plot (rain, forcing): each its own y axis.
+  const makeStrip = (key) => {
+    const g = root.append("g").attr("class", "hydro-plot");
+    const grid = g.append("g").attr("class", "hydro-axis hydro-axis-y");
+    const label = g.append("text").attr("class", "hydro-axis-title");
+    const clip = defs.append("clipPath").attr("id", `hydro-clip-${key}`).append("rect");
+    const body = g.append("g").attr("clip-path", `url(#hydro-clip-${key})`);
+    const area = body.append("path").attr("class", "hydro-rain-area");
+    const line = body.append("path").attr("class", "hydro-line");
+    const now = g.append("line").attr("class", "hydro-now");
+    return { g, grid, label, clip, area, line, now };
+  };
+  const strips = { [RAIN_KEY]: makeStrip(RAIN_KEY), [FORCING_KEY]: makeStrip(FORCING_KEY) };
 
   const xAxis = root.append("g").attr("class", "hydro-axis hydro-axis-x");
 
@@ -268,7 +286,7 @@ function buildSkeleton() {
   chart = {
     svg, root, clipMain, clipDiff, main, mainGrid, mainLabel, mainLines, mainNow,
     diff, diffGrid, diffLabel, diffPos, diffNeg, diffZero, diffLine, diffNow,
-    rain, rainGrid, rainLabel, rainClip, rainArea, rainNow,
+    strips,
     xAxis, hover, crosshair, dots, brush, hit,
   };
 
@@ -320,7 +338,9 @@ export function openHydrograph({ reachId, site = null, reaches }) {
   document.body.classList.add("hydro-open");
   syncRetroSection();
   syncRainSection();
+  syncForcingSection();
   rebuild();
+  if (view.forcingOn) loadForcing();
 }
 
 function targetLabel() {
@@ -591,6 +611,118 @@ function targetRain() {
     : null;
 }
 
+// ---- Forcings here -----------------------------------------------------
+//
+// The catchment's row from the forcing files loaded in the Forcings panel
+// (cat-N drains to wb-N, so the ids match). Only hydrofabric reaches.
+
+function setupForcing() {
+  els.forcingLoad.addEventListener("click", () => {
+    view.forcingOn = true;
+    loadForcing();
+  });
+  els.forcingVar.addEventListener("change", () => {
+    if (view.forcing) loadForcing();
+  });
+  onForcingChange(({ kind }) => {
+    if (!view.target || kind === "time") return;
+    syncForcingSection();
+    if (kind === "rows") {
+      // A viewport load may have brought this catchment's row in.
+      if (view.forcingOn && !targetForcing()) loadForcing({ fetch: false });
+      return;
+    }
+    // New files or a cleared run: what's on the strip is stale.
+    view.forcing = null;
+    rebuild();
+    if (view.forcingOn && kind === "sources") loadForcing();
+  });
+}
+
+function forcingApplies() {
+  return view.target?.reaches === "hydrofabric" && hasForcingSource();
+}
+
+function syncForcingSection() {
+  const applies = forcingApplies();
+  els.forcingSection.style.display = applies ? "" : "none";
+  if (!applies) return;
+  const vars = forcingState.run?.variables ?? [];
+  // The picker's own choice, else what's charted, else the map's variable.
+  const current = els.forcingVar.value || view.forcing?.variable || forcingState.variable;
+  els.forcingVar.replaceChildren(
+    ...vars.map((v) => new Option(forcingMeta(v).label, v)),
+  );
+  els.forcingVar.disabled = !vars.length;
+  els.forcingVar.value = vars.includes(current) ? current : (vars[0] ?? "");
+  els.forcingLoad.textContent = targetForcing() ? "Reload" : "Show";
+}
+
+// Put the target's forcing row on the strip, fetching it first if the run
+// doesn't have it (one row per variable). `fetch: false` only reads what's in.
+async function loadForcing({ fetch = true } = {}) {
+  if (!forcingApplies()) return;
+  const { reachId, reaches } = view.target;
+  els.forcingLoad.disabled = true;
+  try {
+    if (!forcingState.run?.index.has(reachId)) {
+      if (!fetch) return;
+      els.forcingNote.textContent = "Loading…";
+      const found = await ensureCatchment(reachId, null);
+      if (view.target?.reachId !== reachId) return;
+      if (!found) {
+        view.forcing = null;
+        els.forcingNote.textContent = `cat-${reachId} isn't in the forcing files`;
+        rebuild();
+        return;
+      }
+    }
+    syncForcingSection();
+    const run = forcingState.run;
+    const variable = els.forcingVar.value || forcingState.variable;
+    const series = seriesAt(run, reachId, variable);
+    if (!series) return;
+    const meta = forcingMeta(variable);
+    const values = series.values.map((v) => v * meta.scale + meta.offset);
+    view.forcing = {
+      reachId,
+      reaches,
+      variable,
+      label: `Forcing ${meta.label.toLowerCase()}`,
+      units: meta.units,
+      bars: meta.bars,
+      times: series.times,
+      values,
+      step: medianStep(series.times),
+    };
+    els.forcingNote.textContent = run.label ?? forcingState.sourceLabel ?? "";
+    syncForcingSection();
+    rebuild();
+  } catch (err) {
+    console.error("Forcing load error:", err);
+    els.forcingNote.textContent = err.message;
+  } finally {
+    els.forcingLoad.disabled = false;
+  }
+}
+
+function targetForcing() {
+  const f = view.forcing;
+  return f && view.target && f.reachId === view.target.reachId && f.reaches === view.target.reaches
+    ? f
+    : null;
+}
+
+// Every strip loaded for the target, top to bottom, hidden or not.
+function targetStrips() {
+  const out = [];
+  const forcing = targetForcing();
+  if (forcing) out.push({ ...forcing, key: FORCING_KEY, color: TIMELINE_COLORS.forcing });
+  const rain = targetRain();
+  if (rain) out.push({ ...rain, key: RAIN_KEY, color: RAIN_COLOR, bars: true });
+  return out;
+}
+
 // ---- Series assembly -------------------------------------------------
 
 // What the obs line should say before any fetch resolves. Four independent
@@ -624,8 +756,7 @@ async function rebuild() {
       step: medianStep(retro.times),
     }));
   }
-  const rain = targetRain();
-  view.full = extentOf(rain ? [...view.series, rain] : view.series);
+  view.full = extentOf([...view.series, ...targetStrips()]);
   clampDomain();
   view.obsStatus = obsStatusFor(site);
   refreshAll();
@@ -758,24 +889,24 @@ function renderLegend() {
     btn.addEventListener("click", (e) => toggleSeries(s.key, e.shiftKey || e.ctrlKey || e.metaKey));
     return btn;
   });
-  const rain = targetRain();
-  if (rain) {
+  const strips = targetStrips();
+  for (const strip of strips) {
     const btn = document.createElement("button");
-    btn.className = "hydro-legend-item" + (view.hidden.has(RAIN_KEY) ? " off" : "");
+    btn.className = "hydro-legend-item" + (view.hidden.has(strip.key) ? " off" : "");
     btn.title = "Click to toggle";
     const key = document.createElement("span");
     key.className = "hydro-key";
-    key.style.setProperty("--key-color", RAIN_COLOR);
+    key.style.setProperty("--key-color", strip.color);
     const label = document.createElement("span");
     label.className = "hydro-legend-label";
-    label.textContent = rain.label;
+    label.textContent = strip.label;
     btn.append(key, label);
-    btn.addEventListener("click", () => toggleSeries(RAIN_KEY, false));
+    btn.addEventListener("click", () => toggleSeries(strip.key, false));
     items.push(btn);
   }
   els.legend.replaceChildren(...items);
 
-  const empty = view.series.length === 0 && !rain;
+  const empty = view.series.length === 0 && !strips.length;
   els.empty.style.display = empty ? "" : "none";
   if (empty) {
     els.empty.textContent = !view.target
@@ -1041,10 +1172,11 @@ function render() {
   const innerW = Math.max(10, width - MARGIN.left - MARGIN.right);
   const plotH = Math.max(40, height - MARGIN.top - MARGIN.bottom);
   const diff = view.diff;
-  // Top to bottom: the rain strip, the main plot, the diff strip.
-  const rain = view.hidden.has(RAIN_KEY) ? null : targetRain();
-  const rainH = rain ? Math.round(plotH * RAIN_STRIP_SHARE) : 0;
-  const mainTop = rain ? rainH + DIFF_GAP : 0;
+  // Top to bottom: the strips (forcing, rain), the main plot, the diff strip.
+  const shown = targetStrips().filter((st) => !view.hidden.has(st.key));
+  const stripH = Math.round(plotH * STRIP_SHARE[shown.length]);
+  const strips = shown.map((st, k) => ({ s: st, top: k * (stripH + DIFF_GAP), h: stripH, y: null }));
+  const mainTop = shown.length * (stripH + DIFF_GAP);
   const belowRain = plotH - mainTop;
   const diffH = diff ? Math.round((belowRain - DIFF_GAP) * 0.32) : 0;
   const mainH = diff ? belowRain - DIFF_GAP - diffH : belowRain;
@@ -1057,7 +1189,7 @@ function render() {
     .domain(yExtent(visible, view.domain, log))
     .range([mainTop + mainH, mainTop]);
   if (!log) y.nice();
-  geom = { x, y, yDiff: null, innerW, plotH, mainTop, mainH, diffTop, diffH, rainH, visible, rain };
+  geom = { x, y, yDiff: null, innerW, plotH, mainTop, mainH, diffTop, diffH, visible, strips };
 
   chart.clipMain.attr("y", mainTop).attr("width", innerW).attr("height", mainH);
   chart.hit.attr("width", innerW).attr("height", plotH);
@@ -1093,32 +1225,13 @@ function render() {
         .y((i) => y(s.values[i]))(indexRange(i0, i1));
     });
 
-  // Rain strip, sharing the time axis. A step area, since a value covers its
-  // whole time step, and a long record has too many steps for separate bars.
-  chart.rain.style("display", rain ? null : "none");
-  if (rain) {
-    const [i0, i1] = windowRange(rain.times, d0, d1);
-    const idx = indexRange(i0, i1);
-    const hi = d3.max(idx, (i) => (Number.isNaN(rain.values[i]) ? undefined : rain.values[i])) || 1;
-    const yRain = d3.scaleLinear().domain([0, hi]).nice(3).range([rainH, 0]);
-    chart.rainClip.attr("width", innerW).attr("height", rainH);
-    chart.rainGrid
-      .call(d3.axisLeft(yRain).ticks(Math.max(2, Math.floor(rainH / 28))).tickSize(-innerW).tickPadding(6).tickFormat(fmtTick))
-      .call((g) => g.select(".domain").remove());
-    chart.rainLabel
-      .attr("transform", `translate(${-MARGIN.left + 12},${rainH / 2}) rotate(-90)`)
-      .text(rain.units);
-    chart.rainArea.attr(
-      "d",
-      d3
-        .area()
-        .curve(d3.curveStepAfter)
-        .defined((i) => !Number.isNaN(rain.values[i]))
-        .x((i) => x(rain.times[i]))
-        .y0(rainH)
-        .y1((i) => yRain(rain.values[i]))(idx),
-    );
-    geom.yRain = yRain;
+  // Strips, sharing the time axis. Rates (rain, precip forcing) are a step
+  // area, since a value covers its whole time step and a long record has too
+  // many steps for separate bars; anything else is a line.
+  for (const [key, el] of Object.entries(chart.strips)) {
+    const strip = strips.find((st) => st.s.key === key);
+    el.g.style("display", strip ? null : "none");
+    if (strip) drawStrip(el, strip, x, innerW);
   }
 
   // Diff strip (A − B), sharing the time axis.
@@ -1173,6 +1286,39 @@ function render() {
   drawHover();
 }
 
+function drawStrip(el, strip, x, innerW) {
+  const { s, h, top } = strip;
+  const [d0, d1] = view.domain;
+  const [i0, i1] = windowRange(s.times, d0, d1);
+  const idx = indexRange(i0, i1);
+  const finite = (i) => (Number.isNaN(s.values[i]) ? undefined : s.values[i]);
+  let [lo, hi] = d3.extent(idx, finite);
+  if (s.bars || lo === undefined) lo = Math.min(0, lo ?? 0);
+  if (hi === undefined || hi === lo) hi = lo + 1;
+  if (!s.bars) [lo, hi] = [lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.08];
+  const ys = d3.scaleLinear().domain([lo, hi]).nice(3).range([h, 0]);
+  strip.y = ys;
+  el.g.attr("transform", `translate(0,${top})`);
+  el.clip.attr("width", innerW).attr("height", h);
+  el.grid
+    .call(d3.axisLeft(ys).ticks(Math.max(2, Math.floor(h / 28))).tickSize(-innerW).tickPadding(6).tickFormat(fmtTick))
+    .call((g) => g.select(".domain").remove());
+  el.label
+    .attr("transform", `translate(${-MARGIN.left + 12},${h / 2}) rotate(-90)`)
+    .text(s.units);
+  const defined = (i) => !Number.isNaN(s.values[i]);
+  el.area
+    .style("display", s.bars ? null : "none")
+    .attr("fill", s.color)
+    .attr("d", s.bars
+      ? d3.area().curve(d3.curveStepAfter).defined(defined).x((i) => x(s.times[i])).y0(h).y1((i) => ys(s.values[i]))(idx)
+      : null);
+  el.line
+    .style("display", s.bars ? "none" : null)
+    .attr("stroke", s.color)
+    .attr("d", s.bars ? null : d3.line().defined(defined).x((i) => x(s.times[i])).y((i) => ys(s.values[i]))(idx));
+}
+
 function drawNowMarker() {
   const t = state.data?.timeAbsolute
     ? state.data.time[state.timeIndex]
@@ -1183,10 +1329,12 @@ function drawNowMarker() {
     .style("display", show ? null : "none")
     .attr("x1", px).attr("x2", px).attr("y1", geom.mainTop).attr("y2", geom.mainTop + geom.mainH)
     .attr("stroke", CURRENT_TIME_COLOR);
-  chart.rainNow
-    .style("display", show && geom.rain ? null : "none")
-    .attr("x1", px).attr("x2", px).attr("y1", 0).attr("y2", geom.rainH)
-    .attr("stroke", CURRENT_TIME_COLOR);
+  for (const { s, h } of geom.strips) {
+    chart.strips[s.key].now
+      .style("display", show ? null : "none")
+      .attr("x1", px).attr("x2", px).attr("y1", 0).attr("y2", h)
+      .attr("stroke", CURRENT_TIME_COLOR);
+  }
   chart.diffNow
     .style("display", show && view.diff ? null : "none")
     .attr("x1", px).attr("x2", px).attr("y1", 0).attr("y2", geom.diffH)
@@ -1228,7 +1376,7 @@ function drawHover() {
   let snapDt = Infinity;
   const candidates = [...visible];
   if (view.diff) candidates.push(view.diff);
-  if (geom.rain) candidates.push(geom.rain);
+  for (const { s } of geom.strips) candidates.push(s);
   for (const s of candidates) {
     if (!s.times.length) continue;
     const i = nearestIndex(s.times, t);
@@ -1247,7 +1395,7 @@ function drawHover() {
   };
   const rows = visible.map((s) => ({ s, p: valueAtSnap(s, s.step) }));
   const diffPoint = view.diff ? valueAtSnap(view.diff, medianStep(view.diff.times)) : null;
-  const rainPoint = geom.rain ? valueAtSnap(geom.rain, geom.rain.step) : null;
+  const stripPoints = geom.strips.map((st) => ({ st, p: valueAtSnap(st.s, st.s.step) }));
 
   const sx = x(snap);
   chart.hover.style("display", null);
@@ -1263,8 +1411,10 @@ function drawHover() {
       cy: geom.diffTop + geom.yDiff(diffPoint.v),
     });
   }
-  if (rainPoint && Number.isFinite(rainPoint.v) && geom.yRain) {
-    dots.push({ key: RAIN_KEY, color: RAIN_COLOR, cx: x(rainPoint.t), cy: geom.yRain(rainPoint.v) });
+  for (const { st, p } of stripPoints) {
+    if (p && Number.isFinite(p.v) && st.y) {
+      dots.push({ key: st.s.key, color: st.s.color, cx: x(p.t), cy: st.top + st.y(p.v) });
+    }
   }
   chart.dots
     .selectAll("circle")
@@ -1276,18 +1426,18 @@ function drawHover() {
     .attr("cx", (d) => d.cx)
     .attr("cy", (d) => d.cy);
 
-  renderTooltip(snap, rows, diffPoint, rainPoint, sx);
+  renderTooltip(snap, rows, diffPoint, stripPoints, sx);
 }
 
-function renderTooltip(snap, rows, diffPoint, rainPoint, sx) {
+function renderTooltip(snap, rows, diffPoint, stripPoints, sx) {
   const { units } = targetVariableInfo();
   const head = document.createElement("div");
   head.className = "hydro-tt-time";
   head.textContent = fmtTime(new Date(snap));
   const lines = rows.map(({ s, p }) => tooltipRow(s.color, p ? p.v : NaN, s.label, s.dashed));
   if (diffPoint) lines.push(tooltipRow(null, diffPoint.v, "A − B", false, true));
-  if (geom.rain) {
-    lines.push(tooltipRow(RAIN_COLOR, rainPoint ? rainPoint.v : NaN, `${geom.rain.label} (${geom.rain.units})`, false));
+  for (const { st, p } of stripPoints) {
+    lines.push(tooltipRow(st.s.color, p ? p.v : NaN, `${st.s.label} (${st.s.units})`, false));
   }
   const unitsEl = document.createElement("div");
   unitsEl.className = "hydro-tt-units";
