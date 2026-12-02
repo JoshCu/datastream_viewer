@@ -12,6 +12,7 @@ import {
   scheduleTilePaint,
   syncPaintToDataset,
 } from "./paint.js";
+import { measureView } from "./viewrange.js";
 import {
   onCatchmentClick,
   onFlowpathHover,
@@ -82,6 +83,16 @@ import { setupOverlayTooltip } from "../ui/overlaytooltip.js";
 // stays set for the whole gesture, so idle reliably fires one settle-time
 // requery — and it lets idle skip the idles that setFeatureState itself emits.
 let cameraMoved = false;
+// The run's colour range (map/viewrange.js) needs refitting once the map
+// settles: after a camera move or a new run.
+let rangeStale = false;
+
+// Refit the colour scale to the reaches now on screen, if they changed.
+function refitColorRange() {
+  if (!measureView()) return;
+  applyResultsPaint();
+  updateLegend();
+}
 
 export function init() {
   // Before anything that can fail on a missing CDN library: it also uncovers
@@ -99,6 +110,9 @@ export function init() {
   onActiveDatasetChange(updateGageFilter);
   onActiveDatasetChange(syncPanelLayers);
   onActiveDatasetChange(syncTimeToDataset);
+  onActiveDatasetChange(() => {
+    rangeStale = true;
+  });
 
   const protocol = new pmtiles.Protocol({ metadata: true });
   maplibregl.addProtocol("pmtiles", protocol.tile);
@@ -170,8 +184,13 @@ export function init() {
   // on every frame mid-pan.
   map.on("movestart", () => {
     cameraMoved = true;
+    rangeStale = true;
   });
   map.on("idle", () => {
+    if (rangeStale && state.data) {
+      rangeStale = false;
+      refitColorRange();
+    }
     if (!cameraMoved) return;
     cameraMoved = false;
     if (state.data) invalidateResultsView();
@@ -277,6 +296,12 @@ function setupEventListeners() {
   // feature-state), so no feature-state re-apply is needed.
   document.getElementById("scaleSelect").addEventListener("change", (e) => {
     state.scale = e.target.value;
+    applyResultsPaint();
+    updateLegend();
+  });
+  document.getElementById("rangeSelect").addEventListener("change", (e) => {
+    state.colorRange = e.target.value;
+    measureView();
     applyResultsPaint();
     updateLegend();
   });
