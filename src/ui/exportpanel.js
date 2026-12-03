@@ -271,8 +271,19 @@ async function render() {
   }
 }
 
+// The map's own zoom, live, beside the export's.
+function syncMapZoom() {
+  $("exportMapZoom").textContent = `map z${map.getZoom().toFixed(1)}`;
+}
+
 export function setupExportPanel() {
   setupOptions();
+  map.on("zoom", syncMapZoom);
+  syncMapZoom();
+  $("exportMapZoom").addEventListener("click", () => {
+    $("exportZoom").value = Math.round(map.getZoom() * 2) / 2;
+    syncReadout();
+  });
   $("exportDrawBtn").addEventListener("click", () => (drawing ? stopDrawing() : startDrawing()));
   $("exportViewBtn").addEventListener("click", () => {
     const b = map.getBounds();

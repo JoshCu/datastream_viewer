@@ -3220,3 +3220,21 @@ body.hydro-open .sim-map-controls {
     font-size: 11px;
     flex: 0 1 auto;
 }
+
+/* The map's live zoom beside the export zoom; a click copies it over. */
+.export-mapzoom {
+    flex: none;
+    padding: 4px 8px;
+    font: 11px "IBM Plex Mono", monospace;
+    color: var(--text-secondary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+}
+
+.export-mapzoom:hover {
+    color: var(--accent-primary);
+    border-color: var(--accent-primary);
+}
