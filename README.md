@@ -265,6 +265,7 @@ src/
     settings.js               the settings store: URL → saved → default, per-component set/note
     sharepanel.js             Share popover: pick settings, copy a link to this view
     layersmenu.js             the layers menu at the map's bottom left: an eye per layer entry
+    stylewindow.js            one style target's controls in a centred window (a layers-menu gear)
     panelsettings.js          show/hide + reorder the panels (the `panels` setting)
     overlaytooltip.js         forcing / rainfall / HUC hover tooltip + catchment / cell outline
     colormap.js               colour-map picker shared by the run and forcing panels

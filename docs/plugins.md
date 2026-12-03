@@ -1403,8 +1403,9 @@ Each step leaves the app working. Commit per step.
    - ✅ The hover tooltip's "panel open" condition goes in this step too.
    - ✅ GeoPackage packages and tables become dynamic entries
      (`persist: false`, a sub-group per package).
-   - The Map Styles targets get their gear on the matching rows, opening the
-     centred style window.
+   - ✅ The Map Styles targets get their gear on the matching rows, opening the
+     centred style window (`ui/stylewindow.js`; GeoPackage tables pass an
+     inline target).
    - This is visible to users. It's worth landing on its own, before any
      plugin moves.
 5. **Host skeleton.**

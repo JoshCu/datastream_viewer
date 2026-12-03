@@ -13,6 +13,8 @@
 //                              // has loaded, and on every change after
 //     available: () => true,   // false greys the row out, with `hint`
 //     hint: "",
+//     style: "flowpaths",      // a style target (map/mapstyles.js key, or an
+//                              // inline one: ui/stylewindow.js) for the gear
 //     persist: true,           // false: not in layers= and not saved
 //   });
 //   e.visible;  e.set(on);     // a change made by code: in the URL, not saved

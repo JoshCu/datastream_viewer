@@ -1793,6 +1793,61 @@ input[type="range"]::-webkit-slider-thumb {
     text-align: right;
 }
 
+/* The style window (ui/stylewindow.js): centred, over the map, not modal. */
+.style-window {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1000;
+    width: min(320px, calc(100vw - 32px));
+    padding: 10px 14px 12px;
+    background: color-mix(in srgb, var(--bg-secondary) 97%, transparent);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(20px);
+}
+
+.style-window[hidden] {
+    display: none;
+}
+
+.style-window-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.style-window-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.style-window-close {
+    width: 26px;
+    height: 26px;
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.style-window-close:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
 /* A file dragged over the window: anything can be dropped. */
 body.file-dragover #map {
     outline: 3px dashed var(--accent-primary);

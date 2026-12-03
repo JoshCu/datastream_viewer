@@ -92,6 +92,15 @@ export function applyGpkgStyle(pkg, layer) {
   map.setPaintProperty(ids.circle, "circle-stroke-width", 1);
 }
 
+// A table's style controls, keyed like a STYLE_TARGETS entry's props (the Map
+// Styles panel and the style window).
+export const GPKG_STYLE_PROPS = {
+  color: { type: "color", label: "Colour" },
+  opacity: { type: "range", label: "Fill opacity", min: 0, max: 1, step: 0.05 },
+  width: { type: "range", label: "Line width", min: 0, max: 8, step: 0.25 },
+  radius: { type: "range", label: "Point radius", min: 1, max: 16, step: 0.5 },
+};
+
 // The style editor's way in: merge `patch` into a table's style and repaint.
 export function setGpkgLayerStyle(id, key, patch) {
   const pkg = packages.find((p) => p.id === id);

@@ -12,6 +12,7 @@ import {
   groupVisible,
   toggleGroup,
 } from "../map/layers.js";
+import { openStyleWindow } from "./stylewindow.js";
 
 const $ = (id) => document.getElementById(id);
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -75,7 +76,7 @@ function entryRow(e) {
     gear.className = "layers-gear";
     gear.title = `${e.label} style`;
     gear.appendChild(icon(GEAR));
-    gear.addEventListener("click", () => e.style());
+    gear.addEventListener("click", () => openStyleWindow(e.style));
     row.append(gear);
   }
   return row;
@@ -126,7 +127,9 @@ export function setupLayersMenu() {
   button.addEventListener("click", () => setOpen($("layersMenuPanel").hidden));
   onLayerEntriesChange(render);
   document.addEventListener("pointerdown", (e) => {
-    if (!$("layersMenuPanel").hidden && !menu.contains(e.target)) setOpen(false);
+    // The style window a gear opened keeps the menu up while it's used.
+    if ($("layersMenuPanel").hidden || menu.contains(e.target) || $("styleWindow")?.contains(e.target)) return;
+    setOpen(false);
   });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || $("layersMenuPanel").hidden) return;

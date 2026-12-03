@@ -201,6 +201,12 @@ that hides all its entries and restores the same set (or the group's
 package under "GeoPackages"). `persist: false` entries (GeoPackage tables, the
 winds point) stay out of `layers=` and aren't saved. Something an entry's
 `available()` reads changed: `refreshLayerEntries()` redraws the menu.
+An entry's `style` (a `STYLE_TARGETS` key in `map/mapstyles.js`, or an
+inline `{ label, props, values, set }` target, as GeoPackage tables use)
+gives its row a gear that opens that target alone in the **style window**
+(`ui/stylewindow.js`): centred, not modal, closed by × or Esc. The Map
+Styles panel is the other view of the same values and is rebuilt when the
+window closes (`refreshStylePanel`).
 
 **Panels are settings only.** Opening or collapsing one starts, stops or
 hides nothing (an annotation tool is the exception: collapsing gives the map

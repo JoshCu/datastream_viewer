@@ -7,6 +7,8 @@
 // the page away. Map work is in map/gpkg.js; this owns the DOM only.
 // ====================================================================
 import {
+  GPKG_STYLE_PROPS,
+  setGpkgLayerStyle,
   addGpkgFile,
   fitGpkg,
   isGpkgFile,
@@ -91,6 +93,13 @@ function syncEntries() {
         default: layer.visible,
         available: () => pkg.visible,
         hint: "The GeoPackage is hidden",
+        // Styled per session (ui/stylewindow.js's inline target).
+        style: {
+          label: `${pkg.name} · ${layer.name}`,
+          props: GPKG_STYLE_PROPS,
+          values: () => layer.style,
+          set: (k, v) => setGpkgLayerStyle(pkg.id, layer.key, { [k]: v }),
+        },
         show: () => layer.visible || setGpkgLayerVisible(pkg.id, layer.key, true),
         hide: () => layer.visible && setGpkgLayerVisible(pkg.id, layer.key, false),
       });

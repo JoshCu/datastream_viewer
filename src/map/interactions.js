@@ -77,6 +77,7 @@ const flowpathsEntry = layerEntry({
   label: "NextGen flowpaths",
   group: "networks",
   default: true,
+  style: "flowpaths",
   show: () => {
     setLayersVisible(FLOWPATH_LAYERS, true);
     // queryRenderedFeatures sees nothing while the layer is hidden, so the
@@ -94,6 +95,7 @@ const nwmEntry = layerEntry({
   key: "nwm",
   label: "NWM flowlines",
   group: "networks",
+  style: "nwm",
   show: () => {
     setLayersVisible(NWM_LAYERS, true);
     if (state.data) invalidateResultsView();
@@ -108,6 +110,7 @@ const catchmentsEntry = layerEntry({
   key: "catchments",
   label: "Catchments",
   group: "networks",
+  style: "divides",
   show: () => setLayersVisible(CATCHMENT_LAYERS, true),
   hide: () => setLayersVisible(CATCHMENT_LAYERS, false),
 });

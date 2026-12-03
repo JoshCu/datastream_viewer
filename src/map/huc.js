@@ -65,6 +65,7 @@ export function setupHuc() {
         key,
         label: `${label} · ${name}`,
         group: "huc",
+        style: key,
         show: () => apply(key, true),
         hide: () => apply(key, false),
       }),

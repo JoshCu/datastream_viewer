@@ -74,6 +74,7 @@ import { setupPanelSettings } from "../ui/panelsettings.js";
 import { setupSharePanel } from "../ui/sharepanel.js";
 import { setupLayerEntries } from "./layers.js";
 import { setupLayersMenu } from "../ui/layersmenu.js";
+import { setupStyleWindow } from "../ui/stylewindow.js";
 import { syncCredits } from "./credits.js";
 import { invalidateRainView, rainDivideTileLoaded, restoreRainAfterStyle } from "../rain/rain.js";
 import { setupRainPanel } from "../ui/rainpanel.js";
@@ -159,6 +160,7 @@ export function init() {
   setupLayerEntries();
   watchTerrain();
   setupLayersMenu();
+  setupStyleWindow();
 
   // Catchment click -> forcing plot; the forcing hover readout. The upstream
   // highlight moved to the right-click menu (ui/contextmenu.js).
