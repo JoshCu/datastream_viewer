@@ -1,7 +1,7 @@
 // ====================================================================
 // Render an area of the map at a chosen zoom to a PNG, with optional map
-// furniture (title, frame with lon/lat labels, grid, north arrow, scale bar,
-// legend).
+// furniture (title, frame with coordinate labels in a chosen frame, grid,
+// north arrow, scale bar, legend; each box in a chosen corner).
 //
 // The live map does the drawing, so everything on it comes along: the run's
 // feature-state colours, forcings, uploads. For the duration it's resized to
@@ -11,6 +11,7 @@
 // aren't included.
 // ====================================================================
 import { map } from "../state.js";
+import { frameByKey, frameGrid, stepLabel } from "./exportgrid.js";
 
 const TILE = 512; // MapLibre's world is 512 × 2^zoom px
 const IDLE_TIMEOUT_MS = 90_000; // a running animation keeps the map from idling
@@ -97,35 +98,25 @@ export async function renderMapImage(bounds, zoom) {
     map.jumpTo(saved.camera);
   }
 }
-
 // ---- Furniture ---------------------------------------------------------
 
-const GRID_STEPS = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30];
+export const CORNERS = ["tl", "tr", "bl", "br"];
 
-function gridStep(span) {
-  return GRID_STEPS.find((s) => span / s <= 6) ?? 45;
-}
-
-function fmtDeg(v, pos, neg, step) {
-  const digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
-  const a = Math.abs(v);
-  return `${a.toFixed(digits)}°${v > 0 ? pos : v < 0 ? neg : ""}`;
-}
-
-// Gridline positions within the image: [{ px, label }].
-function gridLines([w, s, e, n], width, height) {
-  const step = gridStep(Math.max(e - w, n - s));
-  const ax = merc(w, n);
-  const bx = merc(e, s);
-  const lons = [];
-  for (let lon = Math.ceil(w / step) * step; lon <= e; lon += step) {
-    lons.push({ px: ((merc(lon, 0).x - ax.x) / (bx.x - ax.x)) * width, label: fmtDeg(lon, "E", "W", step) });
+// Every box (north arrow, scale bar, legend) is drawn on this background, with
+// an optional drop shadow so it stands off a busy map.
+function panel(ctx, x, y, w, h, shadow, { radius = 4, circle = false } = {}) {
+  ctx.save();
+  if (shadow) {
+    ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 3;
   }
-  const lats = [];
-  for (let lat = Math.ceil(s / step) * step; lat <= n; lat += step) {
-    lats.push({ px: ((merc(0, lat).y - ax.y) / (bx.y - ax.y)) * height, label: fmtDeg(lat, "N", "S", step) });
-  }
-  return { lons, lats };
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.beginPath();
+  if (circle) ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
+  else ctx.roundRect(x, y, w, h, radius);
+  ctx.fill();
+  ctx.restore();
 }
 
 function niceLength(m) {
@@ -133,113 +124,191 @@ function niceLength(m) {
   return [5, 2, 1].map((k) => k * p).find((v) => v <= m) ?? p;
 }
 
-function drawScaleBar(ctx, x, y, [w, s, e, n], zoom, maxPx) {
+// Each furniture item is { w, h, draw(ctx, x, y) } with (x, y) its box's
+// top-left corner, so the layout can stack any of them in any corner.
+
+function scaleBar([w, s, e, n], zoom, maxPx, shadow) {
   const lat = (s + n) / 2;
   const metresPerPx = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (TILE * 2 ** zoom);
   const metres = niceLength(maxPx * metresPerPx);
   const px = metres / metresPerPx;
   const label = metres >= 1000 ? `${metres / 1000} km` : `${metres} m`;
-  ctx.save();
-  ctx.fillStyle = "rgba(255,255,255,0.85)";
-  ctx.fillRect(x - 6, y - 22, px + 12, 30);
-  ctx.fillStyle = "#111";
-  ctx.fillRect(x, y, px / 2, 5);
-  ctx.strokeStyle = "#111";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, px, 5);
-  ctx.font = `11px ${FONT}`;
-  ctx.textBaseline = "bottom";
-  ctx.fillText("0", x, y - 3);
-  ctx.textAlign = "right";
-  ctx.fillText(label, x + px, y - 3);
-  ctx.restore();
+  return {
+    w: px + 12,
+    h: 30,
+    draw(ctx, x0, y0) {
+      panel(ctx, x0, y0, px + 12, 30, shadow);
+      const x = x0 + 6;
+      const y = y0 + 20;
+      ctx.save();
+      ctx.fillStyle = "#111";
+      ctx.fillRect(x, y, px / 2, 5);
+      ctx.strokeStyle = "#111";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, px, 5);
+      ctx.font = `11px ${FONT}`;
+      ctx.textBaseline = "bottom";
+      ctx.fillText("0", x, y - 3);
+      ctx.textAlign = "right";
+      ctx.fillText(label, x + px, y - 3);
+      ctx.restore();
+    },
+  };
 }
 
-function drawNorthArrow(ctx, cx, cy) {
-  ctx.save();
-  ctx.fillStyle = "rgba(255,255,255,0.85)";
-  ctx.beginPath();
-  ctx.arc(cx, cy + 4, 22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#111";
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - 12);
-  ctx.lineTo(cx + 8, cy + 12);
-  ctx.lineTo(cx, cy + 6);
-  ctx.lineTo(cx - 8, cy + 12);
-  ctx.closePath();
-  ctx.fill();
-  ctx.font = `bold 11px ${FONT}`;
-  ctx.textAlign = "center";
-  ctx.fillText("N", cx, cy + 24);
-  ctx.restore();
+function northArrow(shadow) {
+  const size = 46;
+  return {
+    w: size,
+    h: size,
+    draw(ctx, x, y) {
+      panel(ctx, x, y, size, size, shadow, { circle: true });
+      const cx = x + size / 2;
+      const cy = y + size / 2 - 4;
+      ctx.save();
+      ctx.fillStyle = "#111";
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 12);
+      ctx.lineTo(cx + 8, cy + 12);
+      ctx.lineTo(cx, cy + 6);
+      ctx.lineTo(cx - 8, cy + 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = `bold 11px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.fillText("N", cx, cy + 23);
+      ctx.restore();
+    },
+  };
 }
 
 // legend: { title, min, max, colors }
-function drawLegend(ctx, right, bottom, legend) {
+function legendBox(legend, shadow) {
   const w = 220;
   const h = 54;
-  const x = right - w;
-  const y = bottom - h;
-  ctx.save();
-  ctx.fillStyle = "rgba(255,255,255,0.9)";
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = "#111";
-  ctx.font = `11px ${FONT}`;
-  ctx.textBaseline = "top";
-  ctx.fillText(legend.title, x + 8, y + 6, w - 16);
-  const grad = ctx.createLinearGradient(x + 8, 0, x + w - 8, 0);
-  legend.colors.forEach((c, i) => grad.addColorStop(i / Math.max(1, legend.colors.length - 1), c));
-  ctx.fillStyle = grad;
-  ctx.fillRect(x + 8, y + 22, w - 16, 10);
-  ctx.fillStyle = "#111";
-  ctx.fillText(legend.min, x + 8, y + 36);
-  ctx.textAlign = "right";
-  ctx.fillText(legend.max, x + w - 8, y + 36);
-  ctx.restore();
+  return {
+    w,
+    h,
+    draw(ctx, x, y) {
+      panel(ctx, x, y, w, h, shadow);
+      ctx.save();
+      ctx.fillStyle = "#111";
+      ctx.font = `11px ${FONT}`;
+      ctx.textBaseline = "top";
+      ctx.fillText(legend.title, x + 8, y + 6, w - 16);
+      const grad = ctx.createLinearGradient(x + 8, 0, x + w - 8, 0);
+      legend.colors.forEach((c, i) => grad.addColorStop(i / Math.max(1, legend.colors.length - 1), c));
+      ctx.fillStyle = grad;
+      ctx.fillRect(x + 8, y + 22, w - 16, 10);
+      ctx.fillStyle = "#111";
+      ctx.fillText(legend.min, x + 8, y + 36);
+      ctx.textAlign = "right";
+      ctx.fillText(legend.max, x + w - 8, y + 36);
+      ctx.restore();
+    },
+  };
+}
+
+// Stack each corner's items inward from it, `pad` from the map's edges.
+function placeFurniture(ctx, items, mx, my, width, height) {
+  const pad = 14;
+  const gap = 8;
+  for (const corner of CORNERS) {
+    const right = corner[1] === "r";
+    const bottom = corner[0] === "b";
+    let y = bottom ? my + height - pad : my + pad;
+    for (const item of items.filter((it) => it.corner === corner)) {
+      const x = right ? mx + width - pad - item.w : mx + pad;
+      if (bottom) y -= item.h;
+      item.draw(ctx, x, y);
+      y = bottom ? y - gap : y + item.h + gap;
+    }
+  }
+}
+
+function strokeLine(ctx, points, ox, oy) {
+  ctx.moveTo(ox + points[0][0], oy + points[0][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(ox + points[i][0], oy + points[i][1]);
+}
+
+// Labels along one edge, skipping any that would overlap the last one drawn.
+function edgeLabels(ctx, lines, edge, place, minGap) {
+  let last = -Infinity;
+  const hits = lines.filter((l) => l[edge] !== null).sort((a, b) => a[edge] - b[edge]);
+  for (const l of hits) {
+    const size = minGap ?? ctx.measureText(l.label).width;
+    const pos = l[edge];
+    const lo = minGap ? pos : pos - size / 2;
+    if (lo < last) continue;
+    place(l, pos);
+    last = (minGap ? pos : pos + size / 2) + (minGap ?? 6);
+  }
 }
 
 // Compose the final image: `image` from renderMapImage plus the options
-// { title, frame, grid, north, scale, legend } (legend: see drawLegend).
+// { title, frame, grid, crs, gridStep, north, scale, legend, shadow,
+//   northPos, scalePos, legendPos } (legend: see legendBox; *Pos: a CORNERS
+// key; crs: an exportgrid.js FRAMES key; gridStep in the frame's units, or
+// null for automatic).
 export function composeExport(image, bounds, zoom, opts) {
   const { width, height } = image;
+  const [w, s, e, n] = bounds;
+  const a = merc(w, n);
+  const b = merc(e, s);
+  const toPx = (lng, lat) => {
+    const p = merc(lng, lat);
+    return [((p.x - a.x) / (b.x - a.x)) * width, ((p.y - a.y) / (b.y - a.y)) * height];
+  };
+  const grid = opts.frame || opts.grid ? frameGrid(opts.crs, opts.gridStep, bounds, width, height, toPx) : null;
+
+  // The side margins fit the widest y label (UTM northings run long).
+  const measure = document.createElement("canvas").getContext("2d");
+  measure.font = `11px ${FONT}`;
+  const labelW = grid ? Math.max(0, ...grid.ys.map((l) => measure.measureText(l.label).width)) : 0;
+  const side = opts.frame ? Math.max(64, Math.ceil(labelW) + 18) : 0;
   const margin = opts.frame ? 64 : 0;
   const titleH = opts.title ? 36 : 0;
   const out = document.createElement("canvas");
-  out.width = width + 2 * margin;
+  out.width = width + 2 * side;
   out.height = height + 2 * margin + titleH;
   const ctx = out.getContext("2d");
-  const mx = margin;
+  const mx = side;
   const my = margin + titleH;
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(image, mx, my);
 
-  const { lons, lats } = gridLines(bounds, width, height);
   if (opts.grid) {
     ctx.save();
-    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.beginPath();
+    ctx.rect(mx, my, width, height);
+    ctx.clip();
+    // Dark dashes on a pale halo, so the grid reads on light and dark maps.
+    ctx.beginPath();
+    for (const l of [...grid.xs, ...grid.ys]) strokeLine(ctx, l.points, mx + 0.5, my + 0.5);
+    ctx.strokeStyle = "rgba(255,255,255,0.6)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(20,20,20,0.75)";
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    for (const { px } of lons) {
-      ctx.moveTo(mx + Math.round(px) + 0.5, my);
-      ctx.lineTo(mx + Math.round(px) + 0.5, my + height);
-    }
-    for (const { px } of lats) {
-      ctx.moveTo(mx, my + Math.round(px) + 0.5);
-      ctx.lineTo(mx + width, my + Math.round(px) + 0.5);
-    }
     ctx.stroke();
     if (!opts.frame) {
       // No margin to label in: label the lines inside the map.
       ctx.setLineDash([]);
       ctx.font = `10px ${FONT}`;
-      ctx.fillStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 3;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.fillStyle = "#111";
+      const text = (t, x, y) => {
+        ctx.strokeText(t, x, y);
+        ctx.fillText(t, x, y);
+      };
       ctx.textBaseline = "top";
-      for (const { px, label } of lons) ctx.fillText(label, mx + px + 3, my + 3);
+      edgeLabels(ctx, grid.xs, "top", (l, px) => text(l.label, mx + px + 3, my + 3));
       ctx.textBaseline = "bottom";
-      for (const { px, label } of lats) ctx.fillText(label, mx + 3, my + px - 2);
+      edgeLabels(ctx, grid.ys, "left", (l, py) => text(l.label, mx + 3, my + py - 2), 14);
     }
     ctx.restore();
   }
@@ -253,31 +322,39 @@ export function composeExport(image, bounds, zoom, opts) {
     ctx.font = `11px ${FONT}`;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (const { px, label } of lons) {
-      const x = mx + px;
-      ctx.moveTo(x, my - 6);
-      ctx.lineTo(x, my);
-      ctx.moveTo(x, my + height);
-      ctx.lineTo(x, my + height + 6);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "bottom";
-      ctx.fillText(label, x, my - 8);
-      ctx.textBaseline = "top";
-      ctx.fillText(label, x, my + height + 8);
-    }
-    for (const { px, label } of lats) {
-      const y = my + px;
-      ctx.moveTo(mx - 6, y);
-      ctx.lineTo(mx, y);
-      ctx.moveTo(mx + width, y);
-      ctx.lineTo(mx + width + 6, y);
-      ctx.textBaseline = "middle";
-      ctx.textAlign = "right";
-      ctx.fillText(label, mx - 8, y);
-      ctx.textAlign = "left";
-      ctx.fillText(label, mx + width + 8, y);
-    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    edgeLabels(ctx, grid.xs, "top", (l, px) => {
+      ctx.moveTo(mx + px, my - 6);
+      ctx.lineTo(mx + px, my);
+      ctx.fillText(l.label, mx + px, my - 8);
+    });
+    ctx.textBaseline = "top";
+    edgeLabels(ctx, grid.xs, "bottom", (l, px) => {
+      ctx.moveTo(mx + px, my + height);
+      ctx.lineTo(mx + px, my + height + 6);
+      ctx.fillText(l.label, mx + px, my + height + 8);
+    });
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    edgeLabels(ctx, grid.ys, "left", (l, py) => {
+      ctx.moveTo(mx - 6, my + py);
+      ctx.lineTo(mx, my + py);
+      ctx.fillText(l.label, mx - 8, my + py);
+    }, 14);
+    ctx.textAlign = "left";
+    edgeLabels(ctx, grid.ys, "right", (l, py) => {
+      ctx.moveTo(mx + width, my + py);
+      ctx.lineTo(mx + width + 6, my + py);
+      ctx.fillText(l.label, mx + width + 8, my + py);
+    }, 14);
     ctx.stroke();
+    // Which frame the labels are in, under the bottom labels.
+    ctx.fillStyle = "#555";
+    ctx.font = `10px ${FONT}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`${grid.name} · grid ${stepLabel(frameByKey(opts.crs), grid.step)}`, mx, out.height - 8);
     ctx.restore();
   }
 
@@ -290,9 +367,10 @@ export function composeExport(image, bounds, zoom, opts) {
     ctx.restore();
   }
 
-  const pad = 14;
-  if (opts.north) drawNorthArrow(ctx, mx + width - pad - 22, my + pad + 18);
-  if (opts.scale) drawScaleBar(ctx, mx + pad + 6, my + height - pad - 6, bounds, zoom, Math.min(200, width / 4));
-  if (opts.legend) drawLegend(ctx, mx + width - pad, my + height - pad, opts.legend);
+  const items = [];
+  if (opts.north) items.push({ ...northArrow(opts.shadow), corner: opts.northPos ?? "tr" });
+  if (opts.scale) items.push({ ...scaleBar(bounds, zoom, Math.min(200, width / 4), opts.shadow), corner: opts.scalePos ?? "bl" });
+  if (opts.legend) items.push({ ...legendBox(opts.legend, opts.shadow), corner: opts.legendPos ?? "br" });
+  placeFurniture(ctx, items, mx, my, width, height);
   return out;
 }

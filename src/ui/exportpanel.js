@@ -3,7 +3,8 @@
 // map furniture, then render it to a PNG through map/export.js.
 // ====================================================================
 import { map, state } from "../state.js";
-import { composeExport, exportSize, maxExportSide, renderMapImage } from "../map/export.js";
+import { CORNERS, composeExport, exportSize, maxExportSide, renderMapImage } from "../map/export.js";
+import { FRAMES, frameByKey, frameGrid, stepLabel } from "../map/exportgrid.js";
 import { runColors } from "./colormap.js";
 import { setStatus } from "./panels.js";
 
@@ -13,6 +14,12 @@ const status = (kind, text) => setStatus(kind, text, "export");
 const SOURCE = "export-area";
 const FILL = "export-area-fill";
 const LINE = "export-area-line";
+
+const CORNER_LABELS = { tl: "Top left", tr: "Top right", bl: "Bottom left", br: "Bottom right" };
+
+// Furniture choices kept between visits (never in a link).
+const OPTIONS_KEY = "exportOptions";
+const SAVED_IDS = ["exportCrs", "exportGridStep", "exportNorthPos", "exportScalePos", "exportLegendPos", "exportShadow"];
 
 let bounds = null; // [w, s, e, n]
 let drawing = null; // { start: LngLat } while dragging a box
@@ -81,6 +88,86 @@ function syncReadout() {
     (tooSmall ? " · too small: raise the zoom" : "");
   $("exportSize").classList.toggle("export-warn", tooBig || tooSmall);
   render.disabled = tooBig || tooSmall;
+  syncGridInfo();
+}
+
+// ---- Coordinate frame and grid step ----------------------------------------
+
+function fillStepOptions() {
+  const frame = frameByKey($("exportCrs").value);
+  const select = $("exportGridStep");
+  const keep = select.value;
+  select.replaceChildren(
+    new Option("Auto", ""),
+    ...frame.steps.map((s) => new Option(stepLabel(frame, s), String(s))),
+  );
+  select.value = [...select.options].some((o) => o.value === keep) ? keep : "";
+}
+
+const gridStepValue = () => Number($("exportGridStep").value) || null;
+
+// What the grid will actually be for this area: the auto step, a too-fine
+// step's fallback, and UTM's zone.
+function syncGridInfo() {
+  const info = $("exportGridInfo");
+  if (!bounds || !($("exportFrame").checked || $("exportGrid").checked)) {
+    info.textContent = "";
+    return;
+  }
+  const { width, height } = exportSize(bounds, Number($("exportZoom").value));
+  const asked = gridStepValue();
+  const g = frameGrid($("exportCrs").value, asked, bounds, Math.max(1, width), Math.max(1, height), () => [0, 0]);
+  const frame = frameByKey($("exportCrs").value);
+  info.textContent =
+    `${g.name} · every ${stepLabel(frame, g.step)}` +
+    (asked && g.auto ? " (the chosen step is too fine for this area)" : g.auto ? " (auto)" : "");
+  info.classList.toggle("export-warn", Boolean(asked && g.auto));
+}
+
+function saveOptions() {
+  const out = {};
+  for (const id of SAVED_IDS) {
+    const el = $(id);
+    out[id] = el.type === "checkbox" ? el.checked : el.value;
+  }
+  try {
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify(out));
+  } catch {
+    // Blocked storage: the choices still apply this visit.
+  }
+}
+
+function setupOptions() {
+  $("exportCrs").replaceChildren(...FRAMES.map((f) => new Option(f.label, f.key)));
+  for (const el of document.querySelectorAll("#exportPanel .export-corner")) {
+    el.replaceChildren(...CORNERS.map((c) => new Option(CORNER_LABELS[c], c)));
+    el.value = el.dataset.default;
+  }
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(OPTIONS_KEY)) ?? {};
+  } catch {
+    // Unreadable: defaults.
+  }
+  if (saved.exportCrs) $("exportCrs").value = saved.exportCrs;
+  if (!$("exportCrs").value) $("exportCrs").value = FRAMES[0].key;
+  fillStepOptions();
+  for (const id of SAVED_IDS) {
+    const el = $(id);
+    if (!(id in saved) || id === "exportCrs") continue;
+    if (el.type === "checkbox") el.checked = Boolean(saved[id]);
+    else if ([...el.options].some((o) => o.value === saved[id])) el.value = saved[id];
+  }
+  $("exportCrs").addEventListener("change", () => {
+    fillStepOptions();
+    saveOptions();
+    syncGridInfo();
+  });
+  for (const id of SAVED_IDS.slice(1)) $(id).addEventListener("change", () => {
+    saveOptions();
+    syncGridInfo();
+  });
+  for (const id of ["exportFrame", "exportGrid"]) $(id).addEventListener("change", syncGridInfo);
 }
 
 // ---- Drawing a box -------------------------------------------------------
@@ -147,9 +234,15 @@ async function render() {
     title: $("exportTitle").value.trim(),
     frame: $("exportFrame").checked,
     grid: $("exportGrid").checked,
+    crs: $("exportCrs").value,
+    gridStep: gridStepValue(),
     north: $("exportNorth").checked,
     scale: $("exportScale").checked,
     legend: $("exportLegend").checked ? legendSpec() : null,
+    northPos: $("exportNorthPos").value,
+    scalePos: $("exportScalePos").value,
+    legendPos: $("exportLegendPos").value,
+    shadow: $("exportShadow").checked,
   };
   const overlay = $("exportOverlay");
   const button = $("exportRenderBtn");
@@ -179,6 +272,7 @@ async function render() {
 }
 
 export function setupExportPanel() {
+  setupOptions();
   $("exportDrawBtn").addEventListener("click", () => (drawing ? stopDrawing() : startDrawing()));
   $("exportViewBtn").addEventListener("click", () => {
     const b = map.getBounds();
