@@ -86,7 +86,6 @@ export const nexradState = {
   pointSize: 2,
   opacity: 0.8,
   fade: 0, // alpha = t^fade, t = value's position from threshold to max; 0 = off
-  birdRange: 80, // km: bird mode's points stop this far from the radar
 };
 
 // Flow particles (src/flow/, ui/flowpanel.js): surface runoff traced down the

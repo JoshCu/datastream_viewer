@@ -39,13 +39,11 @@ function writeAlpha(colors, points, product, threshold, fade) {
 }
 
 // Flatten the selected tilt(s) of `volume` into deck attribute arrays,
-// keeping only gates past the threshold (and, for a ranged product like
-// BIRD, within `range` metres of the radar along the ground).
-export function buildPoints(volume, { threshold, cut, fade = 0, range = Infinity }) {
+// keeping only gates past the threshold.
+export function buildPoints(volume, { threshold, cut, fade = 0 }) {
   const product = PRODUCTS[volume.moment];
   const pass = product.signed ? (v) => Math.abs(v) >= threshold : (v) => v >= threshold;
-  const r2 = product.ranged ? range * range : Infinity;
-  const keep = (c, i) => pass(c.v[i]) && c.x[i] * c.x[i] + c.y[i] * c.y[i] <= r2;
+  const keep = (c, i) => pass(c.v[i]);
   const cuts = cut < 0 ? volume.cuts.map((c, i) => [c, i]) : [[volume.cuts[cut], cut]];
 
   let count = 0;
@@ -157,7 +155,6 @@ export async function rebuildNexrad(radars = nexradState.radars) {
           threshold: nexradState.threshold,
           cut: cutFor(r.volume, nexradState.tilt),
           fade: nexradState.fade,
-          range: nexradState.birdRange * 1000,
         })
       : null;
   }

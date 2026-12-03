@@ -91,15 +91,7 @@ velocity / depth on the hydrofabric flowpaths over time.
   velocity / ZDR / CC, one tilt or all, a minimum value, and the vertical
   exaggeration, point size and opacity. Station dots (WSR-88D and TDWR) show on
   the map while the panel is open; click one to add it. The files are
-  bzip2-decoded in the worker pool. **Birds** mode keeps reflectivity gates
-  whose ρHV < 0.95 (not rain), converts them to birds/km³
-  (η = 10^((dBZ + 13.37)/10) cm²/km³ over 11 cm² per bird) and draws them out
-  to a chosen range (up to 150 km). It lists a per-radar vertical profile from
-  the gates 5–40 km out: mean density with a VAD fit of ground speed and
-  heading per 200 m bin, flagging daytime scans, plus the rain and 10 m wind
-  at the radar when forcings covering it are loaded. Subtracting the
-  Open-Meteo wind at each bin's height gives airspeed; bins under 5 m/s are
-  marked as likely insects.
+  bzip2-decoded in the worker pool.
 - **Flow particles** — a wind-map-style animation of surface runoff. Rain
   falls evenly over the view and runs downhill on the map's own DEM tiles (the
   hillshade's raster-dem source, decoded in a worker). Pits and flats are
@@ -248,7 +240,7 @@ src/
       forcing.js              forcing row fetch/decode over range requests (pure)
       hfindex.js              hydrofabric index lookups: catchment id → lon/lat (pure)
       usgscatalog.js          USGS site catalog fetch + station-name normalization (pure)
-      nexrad.js               NEXRAD Level II records → per-tilt gate positions + bird profile sums (pure)
+      nexrad.js               NEXRAD Level II records → per-tilt gate positions (pure)
       bzip2.js                bzip2 decoder for the Level II records (pure)
       flowroute.js            DEM routing: Priority-Flood fill, accumulation, flow direction (pure)
       hand.js                 flowline burn-in + height above nearest drainage per cell (pure)
@@ -319,12 +311,11 @@ src/
     source.js                 bucket listings, scan download, worker fan-out + tilt merge
     layer.js                  deck.gl PointCloudLayer per radar (via map/deck.js)
     products.js               moment labels, ranges, colour ramps
-    birds.js                  bird-mode profile: density + VAD solve, sun elevation
-    surface.js                bird-mode surface context (rain, 10 m wind) from loaded forcings
-  winds/
-    openmeteo.js              Open-Meteo pressure-level fetch + cache, wind interpolation
     sites.js                  station dots/labels, click to pick
     stations.json             station table (GeoJSON), see its `source` field
+  winds/
+    openmeteo.js              Open-Meteo pressure-level fetch + cache, wind interpolation
+    compass.js                bearing → compass point
   sim/
     network.js                live routing: reach collection, step loop, paint + panel
     sim.worker.js             owns the wasm Network; steps it off the main thread

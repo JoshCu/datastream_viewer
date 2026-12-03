@@ -1040,7 +1040,6 @@
               <p class="info-text">
                 Hourly winds on pressure levels from Open-Meteo (forecast models;
                 archived back to 2021-03-23). Arrows point where the air is going.
-                Bird mode in the NEXRAD panel uses these for airspeed.
               </p>
             </div>
           </div>
@@ -1406,7 +1405,6 @@
                     <option value="VEL">Radial velocity</option>
                     <option value="ZDR">Differential reflectivity</option>
                     <option value="RHO">Correlation coefficient</option>
-                    <option value="BIRD">Birds (density)</option>
                   </select>
                 </div>
                 <div class="scale-select-wrap">
@@ -1417,11 +1415,6 @@
                   <label for="nexradThreshold">Min</label>
                   <input type="range" id="nexradThreshold" />
                   <span class="speed-value" id="nexradThresholdValue">-</span>
-                </div>
-                <div class="speed-control" id="nexradBirdRangeRow" title="Bird mode: hide points farther than this from the radar. The profile always uses 5–40 km.">
-                  <label for="nexradBirdRange">Range</label>
-                  <input type="range" id="nexradBirdRange" min="10" max="150" step="5" value="80" />
-                  <span class="speed-value" id="nexradBirdRangeValue">80 km</span>
                 </div>
                 <div class="speed-control">
                   <label for="nexradExaggeration">Height</label>
@@ -1451,8 +1444,6 @@
                     <span id="nexradLegendMax">-</span>
                   </div>
                 </div>
-                <!-- Bird mode: per-radar vertical profiles (density + VAD), built by nexradpanel.js. -->
-                <div id="nexradBirdProfiles"></div>
               </div>
 
               <p class="info-text">
@@ -1461,14 +1452,6 @@
                 the map (right-drag) to see the storm structure. Hover a point for
                 its value. Add stations to show several radars at once; with the
                 lock on, stepping one snaps the others to their nearest scan.
-                Birds mode keeps reflectivity where ρHV &lt; 0.95 (not rain), as
-                birds/km³ (11 cm² per bird), out to the chosen range, with a
-                per-height profile and VAD ground speed and heading from gates
-                5–40 km out. Far gates are drawn but undercount: the beam
-                overshoots and outgrows the migration layer. With forcings loaded,
-                the profile shows the rain and 10 m wind at the radar. Use night
-                scans, 2–4 h after sunset; without winds aloft, insects can't be
-                told apart.
               </p>
             </div>
           </div>

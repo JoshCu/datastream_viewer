@@ -505,12 +505,6 @@ so it only re-renders. State is `nexradState` (`state.js`).
 come from each radar's own Level II header rather than HOMR, because the point
 cloud is placed by that header and HOMR is kilometres off for most TDWRs.
 
-Bird mode (`BIRD`, a pseudo-moment) decodes REF gated by RHO in the worker,
-plus additive per-height sums (`PF` in `data/workers/nexrad.js`) that
-`nexrad/birds.js` solves into a density + VAD profile. Points decode to 150 km
-and `buildPoints` trims them by `nexradState.birdRange` (so the slider never
-re-decodes); the profile only uses 5–40 km.
-
 ### Flow particles (`src/flow/`, `ui/flowpanel.js`)
 
 A fourth independent mode: wind-map-style particles running down the DEM.
@@ -672,8 +666,8 @@ run.
 Open-Meteo hourly pressure-level winds for one point, fetched straight from
 the browser (forecast API for recent days, historical-forecast API back to
 2021) and cached per point and days. `windAt()` interpolates in time and
-height; bird mode subtracts it from the VAD for airspeed. The panel is opened
-at a point by `showWindsAt()` (right-click menu, bird profiles).
+height. The panel is opened at a point by `showWindsAt()` (the right-click
+menu).
 
 ### Annotations (`src/annotate/`, `ui/annotatepanel.js`)
 

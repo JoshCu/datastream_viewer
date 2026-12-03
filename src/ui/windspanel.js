@@ -9,7 +9,7 @@ import { map } from "../state.js";
 import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
 import { setStatus } from "./panels.js";
 import { fetchWinds, EARLIEST_DATE } from "../winds/openmeteo.js";
-import { compass } from "../nexrad/birds.js";
+import { compass } from "../winds/compass.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 const $ = (id) => document.getElementById(id);
