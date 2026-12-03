@@ -1392,14 +1392,19 @@ Each step leaves the app working. Commit per step.
      (`map/layers.js`, `ui/layersmenu.js`; terrain, hillshade, flowpaths,
      NWM flowlines, catchments, gages and labels are entries, and the map's
      toggle buttons are gone).
-   - Replace every `registerPanelLayer` with an entry or a track's
-     `visible`/`setVisible`, and point the timeline's eyes at tracks.
-   - Delete `ui/panellayers.js`, the map's toggle buttons, and every
-     panel's open-means-active `onToggle`.
-   - The hover tooltip's "panel open" condition goes in this step too.
-   - GeoPackage packages and tables become dynamic entries
-     (`persist: false`), and the Map Styles targets get their gear on the
-     matching rows, opening the centred style window.
+   - ✅ Replace every `registerPanelLayer` with an entry or a track's
+     `visible`/`setVisible`, and point the timeline's eyes at tracks. (The
+     run's eye hides its colouring; erosion got an "Erode the terrain"
+     checkbox, since its panel no longer starts it. Track visibility isn't
+     saved yet: that comes with the host's `ctx.time`.)
+   - ✅ Delete `ui/panellayers.js` (and `map/layerprefs.js`), the map's
+     toggle buttons, and every panel's open-means-active `onToggle`. `open`
+     is remembered.
+   - ✅ The hover tooltip's "panel open" condition goes in this step too.
+   - ✅ GeoPackage packages and tables become dynamic entries
+     (`persist: false`, a sub-group per package).
+   - The Map Styles targets get their gear on the matching rows, opening the
+     centred style window.
    - This is visible to users. It's worth landing on its own, before any
      plugin moves.
 5. **Host skeleton.**

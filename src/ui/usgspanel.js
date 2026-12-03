@@ -20,17 +20,14 @@ import {
   onSiteFilterChange,
 } from "../map/usgssites.js";
 import { MAX_BELOW_MI, damBelowMi, hasNoDams } from "../data/usgsdams.js";
-import { setGagesVisible } from "../map/gages.js";
 import {
   DENSITY_RAMP,
   densitySettings,
   loneSitePeak,
   setDensity,
-  setDensityVisible,
+  densityEntry,
 } from "../map/usgsdensity.js";
 import { colormapGradient } from "../color/colormaps.js";
-import { layerOn, saveLayer } from "../map/layerprefs.js";
-import { registerPanelLayer } from "./panellayers.js";
 import { setStatus } from "./panels.js";
 
 const $ = (id) => document.getElementById(id);
@@ -38,15 +35,6 @@ const $ = (id) => document.getElementById(id);
 const rows = []; // per type: { checkbox, count }
 
 export function setupUsgsPanel() {
-  registerPanelLayer("usgsPanel", {
-    name: "gages",
-    isShowing: () => layerOn("gages"),
-    toggle: () => {
-      setGagesVisible(!layerOn("gages"));
-      saveLayer("gages", layerOn("gages"));
-    },
-  });
-
   const days = Math.round(USGS_ACTIVE_WINDOW_MS / 86400000);
   $("usgsRecentOption").textContent = `Reporting in the last ${days} days`;
 
@@ -82,9 +70,7 @@ export function setupUsgsPanel() {
   $("usgsBelowMi").max = MAX_BELOW_MI;
   $("usgsNetwork").addEventListener("change", (e) => setPeriod({ network: e.target.value }));
   $("usgsDensityOn").addEventListener("change", (e) => {
-    setDensityVisible(e.target.checked);
-    saveLayer("density", e.target.checked);
-    syncDensity();
+    densityEntry().setByUser(e.target.checked);
   });
   $("usgsDensityRadius").addEventListener("change", (e) => {
     setDensity({ radiusKm: Number(e.target.value) });
@@ -110,11 +96,12 @@ export function setupUsgsPanel() {
   const { kind, text } = catalogStatus();
   if (text) setStatus(kind, text, "usgs");
   sync();
+  densityEntry().onChange(syncDensity);
   syncDensity();
 }
 
 function syncDensity() {
-  const on = layerOn("density");
+  const on = densityEntry().visible;
   const { radiusKm, maxPer1000 } = densitySettings();
   $("usgsDensityOn").checked = on;
   $("usgsDensityControls").hidden = !on;

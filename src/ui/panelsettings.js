@@ -13,7 +13,6 @@
 // while it's open, and goes away again when collapsed; see .panel-hidden in
 // main.css. The checkbox keeps showing the preference.
 // ====================================================================
-import { stopPanelLayer } from "./panellayers.js";
 import { setting } from "./settings.js";
 
 const COOKIE = "panelLayout";
@@ -88,13 +87,11 @@ function applySavedLayout() {
 }
 
 function setPanelShown(panel, shown) {
-  // Through the title, so the panel's own close handling runs (flow particles
-  // stop, the flood map clears) rather than leaving it on with no way to reach it.
+  // Collapsed through the title, so `open` follows. Its layers stay as they
+  // are: they're shown and hidden from the layers menu and the timeline.
   if (!shown && panel.dataset.urlKey && !panel.classList.contains("collapsed")) {
     panel.querySelector(".panel-title").click();
   }
-  // Started from its icon, it can be running with the panel collapsed.
-  if (!shown) stopPanelLayer(panel.id);
   panel.classList.toggle(HIDDEN, !shown);
 }
 

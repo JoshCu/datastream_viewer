@@ -5,7 +5,7 @@ import { state } from "../state.js";
 import { TIMELINE_COLORS, isValid } from "../config.js";
 import { derived } from "../data/access.js";
 import { listSources } from "../data/sources.js";
-import { scheduleFeatureStateUpdate } from "../map/paint.js";
+import { scheduleFeatureStateUpdate, runColouringShown, setRunColouring } from "../map/paint.js";
 import { updateHydrographCursor } from "./hydrograph.js";
 import { registerTimelineTracks, syncTimeline, trackMoved } from "./timeline.js";
 
@@ -73,7 +73,8 @@ export function setupRunTimeline() {
         relative: !data.timeAbsolute,
         index: () => state.timeIndex,
         seek: setTimeIndex,
-        panel: "dataPanel",
+        visible: runColouringShown,
+        setVisible: setRunColouring,
         wave: runWave,
       },
     ];

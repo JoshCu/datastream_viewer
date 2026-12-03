@@ -10,7 +10,7 @@
 // ====================================================================
 import { map, nexradState } from "../state.js";
 import { TIMELINE_COLORS } from "../config.js";
-import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
+import { layerEntry, layerGroup } from "../map/layers.js";
 import { registerTimelineTracks, syncTimeline } from "./timeline.js";
 import { setStatus } from "./panels.js";
 import { PRODUCTS, legendCss } from "../nexrad/products.js";
@@ -102,7 +102,6 @@ function summary() {
 }
 
 function renderStatus() {
-  syncPanelLayers();
   syncTimeline();
   if (progress.size) status("loading", [...progress.values()].join("\n"));
   else if (errors.size) status("error", [...errors.values()].join("\n"));
@@ -508,6 +507,12 @@ export function setupNexradPanel() {
         color: TIMELINE_COLORS.radar,
         times: r.scans.map((s) => s.time),
         index: () => r.index,
+        // One switch for every radar's points.
+        visible: () => !nexradState.hidden,
+        setVisible: (on) => {
+          nexradState.hidden = !on;
+          renderNexrad();
+        },
         pick: (i) => {
           setActive(r);
           pickScan(r, i);
@@ -516,15 +521,6 @@ export function setupNexradPanel() {
       })),
   );
 
-  registerPanelLayer("nexradPanel", {
-    name: "radar scans",
-    isShowing: () => !nexradState.hidden,
-    canToggle: () => radars.some((r) => r.points),
-    toggle: () => {
-      nexradState.hidden = !nexradState.hidden;
-      renderNexrad();
-    },
-  });
   $("nexradDate").value = isoDate(Date.now());
   $("nexradDate").max = isoDate(Date.now());
 
@@ -532,18 +528,30 @@ export function setupNexradPanel() {
   for (const id of saved) addRadar(id);
   if (!saved.length) addRadar();
 
-  // Station dots show while the panel is open; stations are listed the
-  // first time it opens (or now, if a shared link opened it).
+  // The station dots are a layer entry. Stations are listed the first time
+  // the panel opens or the dots show (or now, if a shared link opened it).
   let listed = false;
-  const onToggle = () => {
-    const open = !panel.classList.contains("collapsed");
-    showSites(open, pickStation);
-    if (!open || listed) return;
+  const listOnce = () => {
+    if (listed) return;
     listed = true;
     refreshStations();
   };
-  panel.querySelector(".panel-title").addEventListener("click", onToggle);
-  onToggle();
+  layerGroup({ id: "nexrad", label: "NEXRAD", order: 45 });
+  layerEntry({
+    key: "nexrad.stations",
+    label: "Radar stations",
+    group: "nexrad",
+    show: () => {
+      showSites(true, pickStation);
+      listOnce();
+    },
+    hide: () => showSites(false, pickStation),
+  });
+  const onOpen = () => {
+    if (!panel.classList.contains("collapsed")) listOnce();
+  };
+  panel.querySelector(".panel-title").addEventListener("click", () => setTimeout(onOpen));
+  onOpen();
 
   $("nexradDate").addEventListener("change", () => refreshStations());
   $("nexradLockBtn").addEventListener("click", () => setLocked(!nexradState.locked));

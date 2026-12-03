@@ -18,8 +18,6 @@ import {
   onFlowpathHover,
   onFlowpathLeave,
   onFlowpathClick,
-  runLayerVisible,
-  toggleRunLayer,
   onGageClick,
   onGageHover,
   onGageLeave,
@@ -79,7 +77,6 @@ import { setupLayersMenu } from "../ui/layersmenu.js";
 import { syncCredits } from "./credits.js";
 import { invalidateRainView, rainDivideTileLoaded, restoreRainAfterStyle } from "../rain/rain.js";
 import { setupRainPanel } from "../ui/rainpanel.js";
-import { registerPanelLayer, syncPanelLayers } from "../ui/panellayers.js";
 import { setupOverlayTooltip } from "../ui/overlaytooltip.js";
 
 
@@ -115,7 +112,6 @@ export function init() {
   onActiveDatasetChange(syncGridToDataset); // before paint: it adds the layer painted
   onActiveDatasetChange(syncPaintToDataset);
   onActiveDatasetChange(updateGageFilter);
-  onActiveDatasetChange(syncPanelLayers);
   onActiveDatasetChange(syncTimeToDataset);
   onActiveDatasetChange(() => {
     rangeStale = true;
@@ -273,12 +269,6 @@ export function init() {
   setupBrush();
   setupSimRain();
   setupOverlayTooltip();
-  registerPanelLayer("dataPanel", {
-    name: "the run",
-    isShowing: runLayerVisible,
-    canToggle: () => !!state.data,
-    toggle: toggleRunLayer,
-  });
 }
 
 function setupEventListeners() {

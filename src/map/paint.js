@@ -12,7 +12,7 @@ import { refreshTooltip } from "./interactions.js";
 import { createStatePainter } from "./statepainter.js";
 import { flowpathPaint, setFlowpathPaint } from "./flowpathstyle.js";
 import { runColors } from "../ui/colormap.js";
-import { gridBounds } from "./grid.js";
+import { gridBounds, setGridVisible } from "./grid.js";
 import { colorDataset, clearView } from "./viewrange.js";
 
 // Feature-state for only the reaches on screen (see map/statepainter.js).
@@ -68,6 +68,33 @@ export function invalidateResultsView() {
 // Pre-run paint of each line layer, saved the first time a run restyles it.
 const originalPaint = {};
 
+// The run's timeline eye: whether its colouring is on the network. Hidden,
+// the lines keep their own paint (the network's layer entry hides the lines
+// themselves). Each run starts shown.
+let runShown = true;
+export const runColouringShown = () => runShown;
+
+export function setRunColouring(on) {
+  runShown = on;
+  if (!state.data) return;
+  const set = reachSetOf(state.data);
+  if (set.fill) {
+    setGridVisible(on);
+    if (on) invalidateResultsView();
+  } else if (on) {
+    applyResultsPaint();
+  } else {
+    restorePaint(set.layer);
+  }
+}
+
+function restorePaint(layer) {
+  const paint = originalPaint[layer];
+  if (!paint || !map.getLayer(layer)) return;
+  setFlowpathPaint("line-color", paint["line-color"], layer);
+  setFlowpathPaint("line-width", paint["line-width"], layer);
+}
+
 // Set once per variable; timestep changes only touch feature-state.
 export function applyResultsPaint() {
   if (!state.data) return;
@@ -87,6 +114,7 @@ export function applyResultsPaint() {
     "line-color": flowpathPaint("line-color", layer),
     "line-width": flowpathPaint("line-width", layer),
   };
+  if (!runShown) return;
 
   setFlowpathPaint("line-color", color, layer);
   setFlowpathPaint("line-width", resultWidthExpression(data, state.variable), layer);
@@ -101,12 +129,10 @@ export function clearResultsPaint() {
       if (map.getSource(set.feature.source)) map.removeFeatureState(set.feature);
       continue;
     }
-    const paint = originalPaint[set.layer];
-    if (!paint) continue;
+    if (!originalPaint[set.layer]) continue;
+    restorePaint(set.layer);
     delete originalPaint[set.layer];
     if (!map.getLayer(set.layer)) continue;
-    setFlowpathPaint("line-color", paint["line-color"], set.layer);
-    setFlowpathPaint("line-width", paint["line-width"], set.layer);
     // Drop the run's values, so reaches the next run doesn't have aren't
     // left showing this one's. (Also clears hover; the next mousemove sets it.)
     map.removeFeatureState(set.feature);
@@ -122,6 +148,7 @@ export function syncPaintToDataset({ data, fitView }) {
   // Always from a clean slate: the previous run may have been on the other
   // network, whose layer must go back to its own paint.
   clearResultsPaint();
+  runShown = true;
   if (!data) return;
   applyResultsPaint();
   // Force a full-viewport requery for the first paint: the run may already be

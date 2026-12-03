@@ -32,11 +32,10 @@ import { onForcingChange } from "../forcing/store.js";
 import { applyForcingPaint, setForcingTimeIndex, setForcingVisible } from "../forcing/paint.js";
 import { MIN_CATCHMENT_ZOOM } from "../map/divides.js";
 import { setStatus } from "./panels.js";
-import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
 import { fillColormapSelect } from "./colormap.js";
 import { colormapColors, colormapGradient } from "../color/colormaps.js";
 import { escapeHtml } from "./dom.js";
-import { registerTimelineTracks, syncTimeline, trackMoved } from "./timeline.js";
+import { registerTimelineTracks, syncTimeline, trackMoved, trackVisibilityChanged } from "./timeline.js";
 import { redrawTimeline } from "./timelinedock.js";
 import { derived } from "../data/access.js";
 
@@ -142,13 +141,6 @@ export function setupForcingPanel() {
     updateLegend();
   });
 
-  registerPanelLayer("forcingPanel", {
-    name: "forcings",
-    isShowing: () => forcingState.visible,
-    canToggle: () => !!forcingState.run,
-    toggle: () => setForcingVisible(!forcingState.visible),
-  });
-
   registerTimelineTracks(() => {
     const run = forcingState.run;
     if (!run) return [];
@@ -161,7 +153,8 @@ export function setupForcingPanel() {
         times: run.time,
         index: () => forcingState.timeIndex,
         seek: setForcingTimeIndex,
-        panel: "forcingPanel",
+        visible: () => forcingState.visible,
+        setVisible: setForcingVisible,
         wave: forcingWave,
       },
     ];
@@ -175,7 +168,6 @@ export function setupForcingPanel() {
     } else if (kind === "run") {
       if (!forcingState.run) setForcingVisible(true);
       syncRun();
-      syncPanelLayers();
       syncTimeline();
     } else if (kind === "rows") {
       redrawTimeline();
@@ -401,7 +393,7 @@ async function runLoad(makePlan, what, { ask = true } = {}) {
     );
     // Asking for more forcings is asking to see them.
     setForcingVisible(true);
-    syncPanelLayers();
+    trackVisibilityChanged();
     const s = plan.plans.length ? await runLoadPlan(plan) : { ...NOTHING, unmatched: plan.unmatched };
     const parts = [
       s.rows ? `${s.rows.toLocaleString()} catchments` : "nothing new to load",

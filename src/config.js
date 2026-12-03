@@ -141,7 +141,7 @@ export const USGS_SITES_LABEL_LAYER = "usgs-sites-label";
 export const USGS_DENSITY_SOURCE = "usgs-density";
 export const USGS_DENSITY_LAYER = "usgs-density";
 // Hydrologic unit boundaries (map/huc.js). `key` is the level's source-layer
-// and its toggle in map/layerprefs.js; `minzoom` is where its tiles start.
+// and its layer entry in map/huc.js; `minzoom` is where its tiles start.
 export const HUC_SOURCE = "huc";
 export const HUC_LEVELS = [
   { key: "huc2", label: "HUC 2", name: "Region", minzoom: 0, color: "#6a1b9a", width: 3 },

@@ -20,7 +20,6 @@ import {
 } from "../rain/rain.js";
 import { fillColormapSelect } from "./colormap.js";
 import { setStatus } from "./panels.js";
-import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
 import { registerTimelineTracks, syncTimeline, trackMoved } from "./timeline.js";
 
 const $ = (id) => document.getElementById(id);
@@ -150,13 +149,6 @@ export function setupRainPanel() {
     syncLegend();
   });
 
-  registerPanelLayer("rainPanel", {
-    name: "rainfall",
-    isShowing: () => rainState.visible,
-    canToggle: () => !!rainState.grid,
-    toggle: () => setRainVisible(!rainState.visible),
-  });
-
   registerTimelineTracks(() => {
     const grid = rainState.grid;
     if (!grid) return [];
@@ -170,7 +162,8 @@ export function setupRainPanel() {
         times: grid.time,
         index: () => rainState.timeIndex,
         seek: setRainTimeIndex,
-        panel: "rainPanel",
+        visible: () => rainState.visible,
+        setVisible: setRainVisible,
       },
     ];
   });
@@ -180,7 +173,6 @@ export function setupRainPanel() {
       trackMoved("rain", rainState.timeIndex);
       return;
     }
-    syncPanelLayers();
     syncTimeline();
     const grid = rainState.grid;
     $("rainControls").style.display = grid ? "" : "none";

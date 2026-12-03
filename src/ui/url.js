@@ -3,13 +3,12 @@
 //   open=<panel keys>                         the expanded panels
 //   bucket=<name>&path=<prefix>               the S3 browser's folder
 //   map=<zoom>/<lat>/<lng>[/<bearing>[/<pitch>]]  the camera
-// (`layers` is map/layerprefs.js's.)
+// (`layers` is map/layers.js's.)
 //
 // `open` lists the collapsible panels (by their `data-url-key`) that are
-// expanded, so a link reopens the same panels. It isn't remembered yet:
-// opening a panel still starts its layer (flow particles, NWM's newest-cycle
-// lookup), so remembering it would start them on every visit. That changes
-// once visibility moves out of panels (docs/plugins.md, migration step 4).
+// expanded, so a link reopens the same panels, and a title click remembers
+// that one panel. Opening a panel only shows its settings: what's drawn is
+// the layers menu's and the timeline's.
 // `bucket`/`path` are only written while the S3 panel is open and the user
 // has actually navigated it, so a plain visit doesn't pick up the default
 // bucket. `map` is the camera, written after each move (MapLibre's own hash
@@ -24,7 +23,6 @@ const open = setting({
   label: "Open panels",
   merge: "keys",
   default: [],
-  remember: false,
   encode: (keys) => (keys.length ? keys.join(",") : null),
   decode: (s) => s.split(",").filter(Boolean),
 });
@@ -50,6 +48,14 @@ const camera = setting({
   summary: (v) => (v ? v.split("/").slice(0, 3).join(" / ") : "default"),
 });
 
+// A click on a panel's title: remember that one panel open or closed.
+export function savePanelOpen(key, on) {
+  open.setKey(key, on);
+}
+
+// The open panels came from a link (they get a highlight).
+export const openFromLink = () => open.fromUrl || s3.fromUrl;
+
 // Panel keys to open on load. A legacy `?bucket=&path=` link implies the S3
 // panel, since that's what it was pointing at.
 export function initialOpenPanels() {
@@ -69,7 +75,9 @@ export function syncUrl() {
   const keys = [...document.querySelectorAll(".panel[data-url-key]:not(.collapsed)")].map(
     (el) => el.dataset.urlKey,
   );
-  open.note(keys);
+  // Unchanged (the remembered set on a plain visit): keep the URL plain.
+  const same = keys.length === open.value.size && keys.every((k) => open.value.has(k));
+  if (!same || open.fromUrl) open.note(keys);
   s3.note(
     keys.includes("s3") && s3State.used && s3State.currentBucket
       ? { bucket: s3State.currentBucket, path: s3State.currentPath }

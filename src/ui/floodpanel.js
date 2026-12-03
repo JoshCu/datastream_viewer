@@ -11,11 +11,15 @@
 //
 // The rest of this comment is about the flat mode.
 // The level is entered relative to sea level or to a reference point picked
-// on the map (its ground elevation). Opening the panel, or turning it on from
-// its icon, turns the 3D terrain on and tilts the camera; while it's on, hovering
-// the map shows the ground elevation, plus the water depth where it's flooded.
+// on the map (its ground elevation).
+//
+// Each mode is a layer entry ("Water level", "Flood map (run)"), and showing
+// one hides the other. Showing the water level turns the 3D terrain on and
+// tilts the camera; while either shows, hovering the map shows the ground
+// elevation, plus the water depth where it's flooded. The panel's mode picker
+// chooses which controls are in view, and switches the map over if one shows.
 // ====================================================================
-import { map } from "../state.js";
+import { map, state } from "../state.js";
 import {
   FLOOD_LAYER,
   FLOOD_DEEP_M,
@@ -23,7 +27,7 @@ import {
   FLOOD_DEEP_COLOR,
 } from "../config.js";
 import { labeledRow } from "./dom.js";
-import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
+import { layerEntry, layerGroup, refreshLayerEntries } from "../map/layers.js";
 import { setStatus } from "./panels.js";
 import { setupFim, setFimActive, setFimFrom, setFimDepthFrom, onFimStatus, fimAt } from "../fim/fim.js";
 import { onActiveDatasetChange } from "../data/sources.js";
@@ -34,7 +38,9 @@ const FT_PER_M = 3.28084;
 const fmt = (m) => `${m.toFixed(1)} m (${(m * FT_PER_M).toFixed(1)} ft)`;
 const signed = (m) => (m < 0 ? m.toFixed(1) : `+${m.toFixed(1)}`);
 
-let active = false; // the panel is open, or its icon turned this on
+let active = false; // one of the two entries shows
+let flatEntry = null; // the layer entries (setupFloodPanel)
+let runEntry = null;
 let mode = "flat"; // "flat" | "nwm"
 let level = null; // water surface, m above sea level; null until first fit
 let ref = null; // { lngLat, elev }: the picked reference point
@@ -227,36 +233,35 @@ function hideTooltip() {
   $("floodTooltip").classList.remove("visible");
 }
 
-// ---- Open / close -----------------------------------------------------
+// ---- Show / hide ------------------------------------------------------
 
-// Opening turns the terrain on (if it was off) and tilts a flat camera so
-// the water reads as 3D.
+// The water level turns the terrain on (if it was off) and tilts a flat
+// camera so the water reads as 3D.
 function enter3d() {
   if (!map.getTerrain()) map.setTerrain({ source: "terrainSource", exaggeration: 1 });
   if (map.getPitch() < 30) map.easeTo({ pitch: 60, duration: 800 });
 }
 
-function setActive(on) {
-  active = on;
-  syncPanelLayers();
-  // A shared link can open the panel before the style has loaded.
-  if (!map.getLayer(FLOOD_LAYER)) {
-    map.once("styledata", () => setActive(active));
-    return;
-  }
-  if (active) {
+// An entry's show / hide (`m` is its mode). Entries only apply once the
+// style has loaded, so FLOOD_LAYER exists.
+function showMode(m) {
+  mode = m;
+  active = true;
+  (m === "flat" ? runEntry : flatEntry).set(false);
+  if (m === "flat") {
     enter3d();
     needsFit = true;
     map.triggerRepaint(); // so an idle follows even if nothing moves
-  } else {
-    setPicking(false);
-    hideTooltip();
   }
   applyMode();
 }
 
-function onToggle() {
-  setActive(!$("floodPanel").classList.contains("collapsed"));
+function hideMode(m) {
+  if (!active || mode !== m) return;
+  active = false;
+  setPicking(false);
+  hideTooltip();
+  applyMode();
 }
 
 // Show the controls for the mode, and switch its layer on (the other's off).
@@ -274,7 +279,12 @@ export function setupFloodPanel() {
   setupFim();
   onFimStatus(({ kind, text }) => setStatus(kind, text, "fim"));
   $("floodMode").addEventListener("change", (e) => {
-    mode = e.target.value;
+    const m = e.target.value;
+    if (active) {
+      (m === "flat" ? flatEntry : runEntry).setByUser(true);
+      return;
+    }
+    mode = m;
     applyMode();
     if (mode === "flat") needsFit = true;
   });
@@ -283,6 +293,7 @@ export function setupFloodPanel() {
   // The depth choice only applies to an ngen run (an NWM run has no depth).
   onActiveDatasetChange(({ data }) => {
     $("floodDepthFromRow").style.display = data && !data.reaches && !data.isDiff ? "" : "none";
+    refreshLayerEntries(); // the run's flood map needs a run
   });
   $("floodLevel").addEventListener("input", (e) => setLevel(baseElev() + Number(e.target.value)));
   $("floodLevelInput").addEventListener("change", (e) => {
@@ -323,14 +334,22 @@ export function setupFloodPanel() {
     fitSlider();
   });
 
-  registerPanelLayer("floodPanel", {
-    name: "the flood map",
-    isShowing: () => active,
-    toggle: () => setActive(!active),
-    stop: () => setActive(false),
+  layerGroup({ id: "flood", label: "Flood", order: 30 });
+  flatEntry = layerEntry({
+    key: "flood.level",
+    label: "Water level",
+    group: "flood",
+    show: () => showMode("flat"),
+    hide: () => hideMode("flat"),
   });
-
-  $("floodPanel").querySelector(".panel-title").addEventListener("click", onToggle);
-  onToggle();
+  runEntry = layerEntry({
+    key: "flood.run",
+    label: "Flood map (run)",
+    group: "flood",
+    available: () => !!state.data,
+    hint: "Load a run first",
+    show: () => showMode("nwm"),
+    hide: () => hideMode("nwm"),
+  });
   syncControls();
 }

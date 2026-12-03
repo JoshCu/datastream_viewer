@@ -23,7 +23,6 @@ import { displayUnits, toDisplay } from "../units.js";
 import { fetchGageMeta, peekGageMeta } from "../data/usgs.js";
 import { catalogMeta } from "../data/usgscatalog.js";
 import { siteFromGageFeature, runReachOfGage } from "./gages.js";
-import { gridVisible, setGridVisible } from "./grid.js";
 import { labeledRow, fmtDay } from "../ui/dom.js";
 import { showFeatureInfo } from "../ui/infopanel.js";
 import { openHydrograph } from "../ui/hydrograph.js";
@@ -127,26 +126,6 @@ export const setFlowpathsVisible = (on) => flowpathsEntry.set(on);
 export const setNwmVisible = (on) => nwmEntry.set(on);
 export const setCatchmentsVisible = (on) => catchmentsEntry.set(on);
 export const setHillshadeVisible = (on) => hillshadeEntry.set(on);
-
-// Is the loaded run's own network on the map? A gridded run's cells have no
-// entry or saved state; the other two networks are entries here.
-export function runLayerVisible() {
-  const set = reachSetOf(state.data);
-  if (set === REACH_SETS.nwm) return nwmEntry.visible;
-  return set === REACH_SETS.grid ? gridVisible() : flowpathsEntry.visible;
-}
-
-// The Dataset Info panel's icon: a click on that network's eye, in effect.
-export function toggleRunLayer() {
-  const set = reachSetOf(state.data);
-  if (set === REACH_SETS.nwm) nwmEntry.toggle();
-  else if (set === REACH_SETS.grid) {
-    const on = !gridVisible();
-    setGridVisible(on);
-    if (on) invalidateResultsView();
-    else onFlowpathLeave(set);
-  } else flowpathsEntry.toggle();
-}
 
 // ---- Hover tooltip -------------------------------------------------
 

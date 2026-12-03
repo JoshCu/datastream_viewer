@@ -63,8 +63,9 @@ velocity / depth on the hydrofabric flowpaths over time.
   list is built the same way by `bun scripts/network-gages.js`, into
   `src/data/networkgages.json`.
 - **HUC boundaries** — the HUC Boundaries panel draws hydrologic unit outlines,
-  with a toggle per level from HUC 2 to HUC 12. Hover with the panel open for
-  each shown level's code and name. The search box finds units by name or code;
+  with a toggle per level from HUC 2 to HUC 12 (also in the layers menu, whose
+  HUC heading hides and restores them all). Hover for each shown level's code
+  and name. The search box finds units by name or code;
   `huc 1027` or `huc8 kansas` asks for nothing else. The list is built offline
   by `bun scripts/huc-index.js` into `hucindex.parquet`, hosted on S3 at
   `map/index/hucindex.parquet`.
@@ -89,10 +90,11 @@ velocity / depth on the hydrofabric flowpaths over time.
   cloud, each gate at its beam height. With the lock on, stepping one station
   moves the others to their scan nearest its time. Choose reflectivity /
   velocity / ZDR / CC, one tilt or all, a minimum value, and the vertical
-  exaggeration, point size and opacity. Station dots (WSR-88D and TDWR) show on
-  the map while the panel is open; click one to add it. The files are
+  exaggeration, point size and opacity. Station dots (WSR-88D and TDWR) are
+  "Radar stations" in the layers menu; click one to add it. The files are
   bzip2-decoded in the worker pool.
-- **Flow particles** — a wind-map-style animation of surface runoff. Rain
+- **Flow particles** — "Particles" in the layers menu; the panel holds its
+  settings. A wind-map-style animation of surface runoff. Rain
   falls evenly over the view and runs downhill on the map's own DEM tiles (the
   hillshade's raster-dem source, decoded in a worker). Pits and flats are
   filled (Priority-Flood) so water always drains, and flow accumulation
@@ -102,7 +104,8 @@ velocity / depth on the hydrofabric flowpaths over time.
   each move (coarse first, then full resolution), and tiles past the DEM's
   coverage fall back to their nearest coarser ancestor. Works pitched, on the
   3D terrain. Steps on the GPU (WebGPU compute) or the CPU, selectable.
-- **Particle erosion** — the flow particles carry momentum and share speed
+- **Particle erosion** — "Erode the terrain" in its panel (which shows the
+  particles). The flow particles carry momentum and share speed
   with their neighbours, so river water drags slow hillslope water along.
   Speed lost against the ground (a turn, a head-on stop) erodes it, less on
   steeper (rockier) ground; particles carry the material and drop it as they
@@ -110,7 +113,8 @@ velocity / depth on the hydrofabric flowpaths over time.
   own DEM tiles (3D terrain and hillshade, re-encoded in a worker and served
   through a MapLibre protocol) and the flow is rerouted over it. Brushes
   raise or lower the terrain or rain particles into one spot.
-- **Flood mapping** — either a flat water level over the 3D terrain, or
+- **Flood mapping** — "Water level" or "Flood map (run)" in the layers menu:
+  either a flat water level over the 3D terrain, or
   flooding from the loaded run: height above nearest drainage (HAND) is
   computed for the view from the map's DEM tiles with the NWM flowlines burned
   in (a half-resolution preview first). Each timestep gives a reach a depth —
@@ -262,7 +266,6 @@ src/
     sharepanel.js             Share popover: pick settings, copy a link to this view
     layersmenu.js             the layers menu at the map's bottom left: an eye per layer entry
     panelsettings.js          show/hide + reorder the panels (the `panels` setting)
-    panellayers.js            panel icons: glow while the panel's layer shows, click to toggle it
     overlaytooltip.js         forcing / rainfall / HUC hover tooltip + catchment / cell outline
     colormap.js               colour-map picker shared by the run and forcing panels
     time.js                   setTimeIndex() + current-timestep readout

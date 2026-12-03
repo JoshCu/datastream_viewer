@@ -25,7 +25,10 @@
 // that key, so opening a link doesn't overwrite someone's usual layers.
 //
 // Groups are the menu's headings. A group with `eye: true` gets a header eye
-// that hides all its entries and later restores the same set (the HUC levels).
+// that hides all its entries and later restores the same set (the HUC levels),
+// or, given `visible()` / `toggle()`, does what those say (a GeoPackage's
+// switch). A group with a `parent` is listed inside that group (a package
+// under "GeoPackages"); removeLayerGroup() drops one with its entries.
 // ====================================================================
 import { map } from "../state.js";
 import { setting } from "../ui/settings.js";
@@ -69,16 +72,29 @@ function changed() {
   for (const fn of listeners) fn();
 }
 
+// Something an entry's `available()` reads changed: redraw the menu.
+export function refreshLayerEntries() {
+  changed();
+}
+
 // fn(): an entry or group was added, removed, shown or hidden.
 export function onLayerEntriesChange(fn) {
   listeners.add(fn);
 }
 
-export function layerGroup({ id, label, order = 100, eye = false }) {
-  if (!groups.has(id)) groups.set(id, { id, label, order, eye, restore: null });
-  else Object.assign(groups.get(id), { label, order, eye });
+// `defaults`: the keys a group eye turns on when it has nothing to restore.
+export function layerGroup({ id, label, order = 100, eye = false, defaults = null, parent = null, visible, toggle }) {
+  const g = { id, label, order, eye, defaults, parent, visible, toggle };
+  if (!groups.has(id)) groups.set(id, { ...g, restore: null });
+  else Object.assign(groups.get(id), g);
   changed();
   return groups.get(id);
+}
+
+export function removeLayerGroup(id) {
+  for (const e of layerEntries()) if (e.group === id) e.remove();
+  groups.delete(id);
+  changed();
 }
 
 export function layerEntry(opts) {
@@ -158,17 +174,24 @@ export const getLayerEntry = (key) => entries.get(key) ?? null;
 // all and remembers which were on; on restores those (or the group's
 // defaults, if nothing was remembered).
 export function groupVisible(id) {
+  const g = groups.get(id);
+  if (g?.visible) return g.visible();
   return layerEntries().some((e) => e.group === id && e.visible);
 }
 
 export function toggleGroup(id) {
   const g = groups.get(id);
+  if (g.toggle) {
+    g.toggle();
+    changed();
+    return;
+  }
   const members = layerEntries().filter((e) => e.group === id);
   if (groupVisible(id)) {
     g.restore = members.filter((e) => e.visible).map((e) => e.key);
     for (const e of members) e.setByUser(false);
   } else {
-    const keys = g.restore ?? [];
+    const keys = g.restore ?? g.defaults ?? [];
     const on = keys.length ? members.filter((e) => keys.includes(e.key)) : members.slice(0, 1);
     for (const e of on) e.setByUser(true);
   }

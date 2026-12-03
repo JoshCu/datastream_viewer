@@ -21,7 +21,7 @@ import { USGS_DENSITY_SOURCE, USGS_DENSITY_LAYER } from "../config.js";
 import { colormapColors } from "../color/colormaps.js";
 import { getCatalog, onCatalogChange } from "../data/usgscatalog.js";
 import { filteredMasks, siteFilter, onSiteFilterChange } from "./usgssites.js";
-import { initialLayer, noteLayer } from "./layerprefs.js";
+import { layerEntry } from "./layers.js";
 
 const SETTINGS_KEY = "usgs-density-settings";
 const GAUSS_COEF = 0.3989422804014327; // MapLibre's heatmap shader
@@ -42,7 +42,6 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).joi
 export const DENSITY_RAMP = [`rgba(${rgb(colors[0])}, 0)`, ...colors.slice(1)];
 
 const settings = loadSettings();
-let visible = initialLayer("density");
 
 function loadSettings() {
   const defaults = { radiusKm: 25, maxPer1000: 10 };
@@ -75,12 +74,12 @@ export function setDensity(patch) {
   applyPaint();
 }
 
-// Doesn't save: only a click on the checkbox does (map/layerprefs.js).
-export function setDensityVisible(on) {
-  visible = on;
-  noteLayer("density", on);
-  apply();
-}
+// A layer entry (map/layers.js), in the gages group. Created in
+// setupUsgsDensity, after map/gages.js has made the group.
+let entry = null;
+const visible = () => !!entry?.visible;
+
+export const densityEntry = () => entry;
 
 // ---- Paint ----------------------------------------------------------------
 
@@ -135,8 +134,8 @@ function toGeoJSON(catalog, masks) {
 let installedFor = null;
 function apply() {
   if (!map?.getLayer(USGS_DENSITY_LAYER)) return;
-  map.setLayoutProperty(USGS_DENSITY_LAYER, "visibility", visible ? "visible" : "none");
-  if (!visible) return;
+  map.setLayoutProperty(USGS_DENSITY_LAYER, "visibility", visible() ? "visible" : "none");
+  if (!visible()) return;
   map.setFilter(USGS_DENSITY_LAYER, siteFilter());
   const masks = filteredMasks();
   if (!masks || masks === installedFor) return;
@@ -146,10 +145,14 @@ function apply() {
 
 // Called once from map/init.js, before the style has loaded.
 export function setupUsgsDensity() {
+  entry = layerEntry({
+    key: "density",
+    label: "Gage density",
+    group: "gages",
+    show: apply,
+    hide: apply,
+  });
   onSiteFilterChange(apply);
   onCatalogChange(apply);
-  map.once("load", () => {
-    applyPaint();
-    apply();
-  });
+  map.once("load", applyPaint);
 }

@@ -29,11 +29,11 @@ const $ = (id) => document.getElementById(id);
 const CURSOR_GAP = 15;
 const EDGE_PAD = 8;
 
-const isOpen = (panelId) => !$(panelId).classList.contains("collapsed");
-const forcingOn = () => !!forcingState.run && forcingState.visible && isOpen("forcingPanel");
-const rainOn = () => !!rainState.grid && rainState.visible && isOpen("rainPanel");
+// A section shows while its data does, whatever its panel is doing.
+const forcingOn = () => !!forcingState.run && forcingState.visible;
+const rainOn = () => !!rainState.grid && rainState.visible;
 const rainByCatchment = () => rainOn() && rainState.display === "catchments";
-const hucOn = () => isOpen("hucPanel") && shownHucLevels().length > 0;
+const hucOn = () => shownHucLevels().length > 0;
 
 const fmtTime = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")}Z`;
 const row = (label, value) => labeledRow(label, value, { prefix: "tooltip" });

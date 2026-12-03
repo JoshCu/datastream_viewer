@@ -8,7 +8,6 @@
 // ====================================================================
 import { CURRENT_TIME_COLOR } from "../config.js";
 import { state } from "../state.js";
-import { isPanelLayerShowing, onPanelLayersSync, togglePanelLayer } from "./panellayers.js";
 import {
   axisIsAbsolute,
   canStepTimeline,
@@ -22,6 +21,8 @@ import {
   stepTimeline,
   timelineDomain,
   timelineTracks,
+  toggleTrack,
+  trackVisible,
 } from "./timeline.js";
 import { togglePlay } from "./playback.js";
 
@@ -245,7 +246,7 @@ function drawClip(ctx, track, top, colors) {
   const h = ROW_H - 2 * CLIP_PAD;
   const x0 = xOf(axis[0]);
   const w = Math.max(MIN_CLIP_PX, xOf(axis[axis.length - 1]) - x0);
-  const showing = !track.panel || isPanelLayerShowing(track.panel);
+  const showing = trackVisible(track);
 
   ctx.save();
   roundedClip(ctx, x0, y0, w, h);
@@ -399,7 +400,7 @@ let rowsKey = "";
 
 function buildRows() {
   const list = timelineTracks();
-  const key = list.map((tr) => `${tr.key}|${tr.label}|${tr.panel ?? ""}`).join(",");
+  const key = list.map((tr) => `${tr.key}|${tr.label}|${tr.setVisible ? 1 : 0}`).join(",");
   if (key === rowsKey) return;
   rowsKey = key;
   rowEls = list.map((track) => {
@@ -417,15 +418,19 @@ function buildRows() {
     held.textContent = "held";
     root.append(swatch, name, held);
     let eye = null;
-    if (track.panel) {
+    if (track.setVisible) {
       eye = document.createElement("button");
       eye.type = "button";
       eye.className = "tl-eye";
       eye.innerHTML = EYE_ICON;
-      eye.addEventListener("click", () => togglePanelLayer(track.panel));
+      // The current descriptor for this key: tracks are rebuilt on every sync.
+      eye.addEventListener("click", () => {
+        const now = timelineTracks().find((tr) => tr.key === track.key);
+        if (now) toggleTrack(now);
+      });
       root.append(eye);
     }
-    return { root, name, held, eye, panel: track.panel };
+    return { root, name, held, eye };
   });
   els.rows.replaceChildren(...rowEls.map((r) => r.root));
 }
@@ -440,7 +445,7 @@ function syncRows() {
       ? `The playhead is outside ${track.label}: the map holds its nearest step`
       : (track.detail ?? track.label);
     if (row.eye) {
-      const on = isPanelLayerShowing(track.panel);
+      const on = trackVisible(track);
       row.eye.classList.toggle("off", !on);
       row.eye.title = on ? `Hide ${track.label}` : `Show ${track.label}`;
     }
@@ -653,11 +658,6 @@ export function setupTimeline() {
   setupScrollbar();
 
   onTimelineChange(onChange);
-  onPanelLayersSync(() => {
-    if (!view) return;
-    syncRows();
-    scheduleDraw();
-  });
 
   const observer = new ResizeObserver(() => {
     syncDockHeight();

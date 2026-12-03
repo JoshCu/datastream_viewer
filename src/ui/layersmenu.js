@@ -81,43 +81,36 @@ function entryRow(e) {
   return row;
 }
 
+function groupBox(g, entries, groups) {
+  const members = entries.filter((e) => e.group === g.id);
+  const children = groups.filter((c) => c.parent === g.id).map((c) => groupBox(c, entries, groups)).filter(Boolean);
+  if (!members.length && !children.length) return null;
+  const box = document.createElement("div");
+  box.className = g.parent ? "layers-group layers-subgroup" : "layers-group";
+  box.dataset.group = g.id;
+  const title = document.createElement("div");
+  title.className = "layers-group-title";
+  if (g.eye) title.append(eyeButton(groupVisible(g.id), g.label, () => toggleGroup(g.id)));
+  const name = document.createElement("span");
+  name.className = "layers-group-name";
+  name.textContent = g.label;
+  name.title = g.label;
+  title.append(name);
+  box.append(title, ...members.map(entryRow), ...children);
+  return box;
+}
+
 function render() {
   const list = $("layersMenuList");
   if (!list || $("layersMenuPanel").hidden) return;
   const entries = layerEntries();
-  const out = [];
-  const known = new Set();
-  for (const g of layerGroups()) {
-    known.add(g.id);
-    const members = entries.filter((e) => e.group === g.id);
-    if (!members.length) continue;
-    const box = document.createElement("div");
-    box.className = "layers-group";
-    box.dataset.group = g.id;
-    const title = document.createElement("div");
-    title.className = "layers-group-title";
-    if (g.eye) {
-      const on = groupVisible(g.id);
-      title.append(eyeButton(on, g.label, () => toggleGroup(g.id)));
-    }
-    const name = document.createElement("span");
-    name.textContent = g.label;
-    title.append(name);
-    box.append(title, ...members.map(entryRow));
-    out.push(box);
-  }
+  const groups = layerGroups();
+  const out = groups.filter((g) => !g.parent || !groups.some((p) => p.id === g.parent)).map((g) => groupBox(g, entries, groups));
   // Entries naming no known group go last, under "Other".
+  const known = new Set(groups.map((g) => g.id));
   const loose = entries.filter((e) => !known.has(e.group));
-  if (loose.length) {
-    const box = document.createElement("div");
-    box.className = "layers-group";
-    const title = document.createElement("div");
-    title.className = "layers-group-title";
-    title.textContent = "Other";
-    box.append(title, ...loose.map(entryRow));
-    out.push(box);
-  }
-  list.replaceChildren(...out);
+  if (loose.length) out.push(groupBox({ id: null, label: "Other" }, loose.map((e) => ({ ...e, group: null, toggle: e.toggle })), []));
+  list.replaceChildren(...out.filter(Boolean));
 }
 
 function setOpen(open) {

@@ -30,7 +30,9 @@ import { resultColorStops } from "../color/expressions.js";
 import { DEFAULT_COLORMAP, colormapColors, colormapGradient } from "../color/colormaps.js";
 import { flowpathPaint, mapWidthStops, setFlowpathPaint } from "../map/flowpathstyle.js";
 import { clearData } from "../data/loader.js";
-import { registerPanelLayer, syncPanelLayers } from "../ui/panellayers.js";
+import { layerEntry, layerGroup, refreshLayerEntries } from "../map/layers.js";
+
+let simEntry = null; // the layer entry (setupSimPanel)
 import { setStatus } from "../ui/panels.js";
 
 let worker = null;
@@ -419,8 +421,10 @@ export async function startSim() {
   // The sim owns the flowpaths paint and feature-state while it runs.
   clearData();
   map.removeFeatureState(FLOWPATH_FEATURE);
-  applySimPaint();
   state.simActive = true;
+  // Starting it is asking to see it.
+  if (simEntry.visible) applySimPaint();
+  else simEntry.set(true);
   simSeconds = 0;
   resetSession();
   rebuild();
@@ -472,7 +476,7 @@ function resetWater() {
 // ---- Panel ----------------------------------------------------------
 
 function syncControls() {
-  syncPanelLayers();
+  refreshLayerEntries(); // the entry is available only while it runs
   const active = state.simActive;
   document.getElementById("simStartBtn").textContent = active
     ? "Stop simulation"
@@ -519,14 +523,21 @@ function updateStats() {
 }
 
 export function setupSimPanel() {
-  // Stop only: starting clears the loaded run, so that stays the panel's
-  // button (with nothing running, the icon just opens the panel).
-  registerPanelLayer("simPanel", {
-    name: "the live routing sim",
-    offVerb: "Stop",
-    isShowing: () => state.simActive,
-    canToggle: () => state.simActive,
-    toggle: stopSim,
+  // The eye hides the sim's colouring (the lines keep their own paint);
+  // starting and stopping stay the panel's and the map buttons', since
+  // starting clears the loaded run.
+  layerGroup({ id: "sim", label: "Live routing", order: 10 });
+  simEntry = layerEntry({
+    key: "sim.flow",
+    label: "Simulated flow",
+    group: "sim",
+    default: true,
+    available: () => state.simActive,
+    hint: "Start the simulation in its panel",
+    show: () => {
+      if (state.simActive && !originalPaint) applySimPaint();
+    },
+    hide: restorePaint,
   });
   document.getElementById("simStartBtn").addEventListener("click", () => {
     if (state.simActive) stopSim();

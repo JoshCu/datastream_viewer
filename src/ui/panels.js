@@ -6,7 +6,7 @@ import { SCALE_LABELS } from "../config.js";
 import { colormapGradient } from "../color/colormaps.js";
 import { hasVariable, variableInfo } from "../data/access.js";
 import { fillColormapSelect, runColormapId, runColors } from "./colormap.js";
-import { initialOpenPanels, syncUrl } from "./url.js";
+import { initialOpenPanels, openFromLink, savePanelOpen, syncUrl } from "./url.js";
 import { displayUnits, toDisplay } from "../units.js";
 import { colorDataset } from "../map/viewrange.js";
 
@@ -25,11 +25,12 @@ export function initCollapsiblePanels() {
     const panel = title.closest(".panel");
     if (toOpen.has(panel.dataset.urlKey)) {
       panel.classList.remove("collapsed");
-      highlightPanel(panel);
+      if (openFromLink()) highlightPanel(panel);
     }
     title.addEventListener("click", () => {
       panel.classList.toggle("collapsed");
       panel.classList.remove("url-highlight");
+      if (panel.dataset.urlKey) savePanelOpen(panel.dataset.urlKey, !panel.classList.contains("collapsed"));
       syncUrl();
     });
   });

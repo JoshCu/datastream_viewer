@@ -6,7 +6,7 @@
 // aloft here" was picked in the right-click menu (ui/contextmenu.js).
 // ====================================================================
 import { map } from "../state.js";
-import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
+import { layerEntry, layerGroup } from "../map/layers.js";
 import { setStatus } from "./panels.js";
 import { fetchWinds, EARLIEST_DATE } from "../winds/openmeteo.js";
 import { compass } from "../winds/compass.js";
@@ -44,7 +44,7 @@ let profile = null; // fetchWinds() result for the picked day
 let hour = 0; // the selected column
 let seq = 0;
 let marker = null;
-let markerOn = false;
+let markerEntry = null; // the marker's layer entry (setupWindsPanel)
 
 const meanKm = (level) => {
   const zs = level.height.filter((z) => z != null);
@@ -175,8 +175,7 @@ function drawTable() {
 }
 
 function showMarker() {
-  syncPanelLayers();
-  if (!point || !markerOn) {
+  if (!point || !markerEntry?.visible) {
     marker?.remove();
     return;
   }
@@ -215,7 +214,7 @@ export function showWindsAt(lat, lon, time) {
   }
   const panel = $("windsPanel");
   if (panel.classList.contains("collapsed")) panel.querySelector(".panel-title").click();
-  markerOn = true;
+  markerEntry.set(true);
   load();
 }
 
@@ -229,23 +228,18 @@ export function setupWindsPanel() {
     const c = map.getCenter();
     showWindsAt(c.lat, c.lng);
   });
-  // Up while the panel is open, or by the icon.
-  const panel = $("windsPanel");
-  markerOn = !panel.classList.contains("collapsed");
-  panel.querySelector(".panel-title").addEventListener("click", () => {
-    markerOn = !panel.classList.contains("collapsed");
-    showMarker();
-  });
-  const setMarker = (on) => {
-    markerOn = on;
-    showMarker();
-  };
-  registerPanelLayer("windsPanel", {
-    name: "the winds marker",
-    isShowing: () => markerOn,
-    canToggle: () => !!point,
-    toggle: () => setMarker(!markerOn),
-    stop: () => setMarker(false),
+  // The point's marker: a layer entry, shown when a point is picked. The
+  // point isn't in a link, so neither is the marker.
+  layerGroup({ id: "winds", label: "Winds aloft", order: 60 });
+  markerEntry = layerEntry({
+    key: "winds.marker",
+    label: "Profile point",
+    group: "winds",
+    persist: false,
+    available: () => !!point,
+    hint: "Pick a point in the Winds Aloft panel first",
+    show: showMarker,
+    hide: showMarker,
   });
   new ResizeObserver(() => profile && drawChart()).observe($("windsChart"));
   $("windsLegendGradient").style.background =

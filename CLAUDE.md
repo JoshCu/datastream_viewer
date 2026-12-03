@@ -174,8 +174,9 @@ unless a link brought it; `url: false` (`panels`) is never in a URL.
 Core components: `layers` (`map/layers.js`), `open`, `s3`
 (`bucket`+`path`) and `map` (`ui/url.js`), `units` (`units.js`), `styles`
 (`map/mapstyles.js`), `panels` (`ui/panelsettings.js`) and `nwm`
-(`ui/nwmpanel.js`). `open` isn't remembered yet: opening a panel still
-starts its layer. `map`, `s3` and `nwm` aren't remembered by design.
+(`ui/nwmpanel.js`). A title click remembers that one panel open or closed
+(`savePanelOpen`); only a link's `open=` gets the highlight. `map`, `s3` and
+`nwm` aren't remembered by design.
 
 The Share button in the sidebar header lists every component with a
 summary and builds a link from the ticked ones (`shareLink(keys)`). A
@@ -194,10 +195,26 @@ shows a layer itself (the context menu's catchments, the flood panel's
 terrain) uses `set` — the `set…Visible` exports of `map/interactions.js` and
 `map/gages.js` — never `setByUser`. `show` / `hide` run once the map has
 loaded, then on every change. A group with `eye: true` gets a header eye
-that hides all its entries and restores the same set.
-`map/layerprefs.js` is the old API (`noteLayer` / `saveLayer`) kept for the
-toggles that aren't entries yet; it routes through an entry when there is
-one.
+that hides all its entries and restores the same set (or the group's
+`defaults`: HUC 2/4/8), or does what the group's own `visible`/`toggle` say
+(a GeoPackage's switch). A group with a `parent` is listed inside it (each
+package under "GeoPackages"). `persist: false` entries (GeoPackage tables, the
+winds point) stay out of `layers=` and aren't saved. Something an entry's
+`available()` reads changed: `refreshLayerEntries()` redraws the menu.
+
+**Panels are settings only.** Opening or collapsing one starts, stops or
+hides nothing (an annotation tool is the exception: collapsing gives the map
+its clicks back). What's drawn is shown from the menu, or from a timeline
+track's eye. Entries per mode: base map, networks, gages (+ labels, density),
+the sim's colouring (start/stop stay in its panel), HUC levels, flood (water
+level, which turns terrain on and tilts the camera, and the run's flood map;
+showing one hides the other), flow particles (erosion has its own checkbox,
+which shows them), NEXRAD stations, annotations, the winds point and the
+GeoPackages. Forcings, rain, NEXRAD scans and the run are tracks. Forcings and
+rain hide by **opacity**, not `visibility`: `FORCING_LAYER` must stay
+rendered for catchment clicks and viewport queries. The run's eye hides its
+colouring (`setRunColouring` in `map/paint.js`; the network's entry hides the
+lines). Track visibility isn't saved yet.
 
 ### Panel settings (`ui/panelsettings.js`)
 
@@ -209,21 +226,8 @@ DOM nodes, so panels stay direct children of `.sidebar-content` and each needs a
 saved layout takes its `index.html` place. `.panel-hidden` only applies to a collapsed
 panel, so code that opens a panel (`open=`, `showWindsAt`) still reveals it.
 
-### Panel icons as layer switches (`ui/panellayers.js`)
-
-A panel with something on the map calls `registerPanelLayer(panelId, { name,
-isShowing, canToggle, toggle, stop })`. Its title icon then glows while the
-layer shows, and a click toggles the layer without moving the panel; with
-nothing to toggle the click falls through and opens the panel. Code that changes
-a layer calls `syncPanelLayers()` (changes through `map/layerprefs.js` are
-picked up). So flow particles, erosion and the flood map can now run with the
-panel collapsed, though the title still starts and stops them. Forcings and rain
-hide by **opacity**, not `visibility`: `FORCING_LAYER` must stay rendered for
-catchment clicks and viewport queries. The live sim's icon only stops it, since
-starting clears the loaded run.
-
-`ui/overlaytooltip.js` is the forcing/rain/HUC hover tooltip, up while the panel is
-open and its layer showing. The catchment outline is a line layer on `divides`
+`ui/overlaytooltip.js` is the forcing/rain/HUC hover tooltip: a section shows
+while its data does, whatever the panel is doing. The catchment outline is a line layer on `divides`
 driven by feature-state, because a `setFilter` per hover would reload its tiles.
 
 ### Module dependency notes
@@ -606,8 +610,7 @@ A new task module needs a `build.sh` line, named as its source file, and a
 ### Flow particles (`src/flow/`, `ui/flowpanel.js`)
 
 A fourth independent mode: wind-map-style particles running down the DEM.
-Opening the panel starts it, collapsing stops it, its icon does either without
-moving the panel; settings are `flowState`
+The "Particles" layer entry starts and stops it; settings are `flowState`
 (`state.js`). On the DEM service:
 
 - **`flow/field.js`** decides what to route: one mosaic over the view plus a
@@ -669,8 +672,9 @@ It also gives the map a small `map.transform` with just `elevation`, which
 
 ### Particle erosion (`flow/brush.js`, `ui/erosionpanel.js`)
 
-Settings are `erosionState` (`state.js`) and apply only while the erosion
-panel is open (opening it opens the flow panel). Both particle steps carry a
+Settings are `erosionState` (`state.js`) and apply while the erosion panel's
+"Erode the terrain" box is ticked and the particles show (ticking it shows
+them). Both particle steps carry a
 per-particle speed and sediment (the GPU's in a `motion` vec4) as well as
 the heading:
 - **Interaction**: the field is binned ~`range` css px; each particle's
@@ -766,8 +770,9 @@ where each crosses an edge. The north arrow, scale bar and legend are
 
 The one transport, docked along the map's bottom and hidden until a layer with a
 clock is loaded. No panel has its own playback. A mode registers a function
-returning its tracks (`registerTimelineTracks`, like `registerPanelLayer`; the
-descriptor is documented at the top of `ui/timeline.js`), calls `syncTimeline()`
+returning its tracks (`registerTimelineTracks`; the descriptor is documented
+at the top of `ui/timeline.js`, including `visible()` / `setVisible()` for the
+row's eye, and `trackVisibilityChanged()` for a change made elsewhere), calls `syncTimeline()`
 when they change, and `trackMoved(key, i)` when its own clock moves, so a seek
 from the hydrograph or forcing plot brings the rest along. A new mode with a
 clock needs nothing else.
@@ -779,7 +784,7 @@ clock needs nothing else.
   layer. So the finest layer sets the pace, a gap between layers takes no time,
   and `state.playSpeed` is steps per second.
 - **A layer the playhead has left holds its nearest step**, its row marked
-  "held". It isn't hidden, so its eye / panel icon has one meaning.
+  "held". It isn't hidden, so its eye has one meaning.
 - **Loading a layer outside the playhead pulls the playhead to its start.**
 - **NEXRAD doesn't follow** (`pick` instead of `seek`): each scan is a download.
   Its row shows ticks for the listed scans; a click loads one.

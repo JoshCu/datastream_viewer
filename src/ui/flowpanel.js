@@ -1,12 +1,11 @@
 // ====================================================================
-// Flow particles panel: opening it starts the particles over the view,
-// collapsing it stops them, and its icon does either without moving the panel.
-// The settings live in flowState (state.js).
+// Flow particles panel: the particles' settings (flowState, state.js). The
+// particles themselves are a layer entry, "Particles" in the layers menu.
 // ====================================================================
 import { map, flowState } from "../state.js";
 import { colormapColors, colormapGradient } from "../color/colormaps.js";
 import { fillColormapSelect } from "./colormap.js";
-import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
+import { layerEntry, layerGroup } from "../map/layers.js";
 import { setStatus } from "./panels.js";
 import { bindSlider } from "./sliders.js";
 import {
@@ -45,7 +44,12 @@ function bindSelect(id, key, apply, parse = String) {
   });
 }
 
-export function setFlowActive(on) {
+let particles = null; // the layer entry (setupFlowPanel)
+
+// The particles' entry, for erosion, which needs them running.
+export const flowParticles = () => particles;
+
+function setFlowActive(on) {
   if (on === flowState.active) return;
   flowState.active = on;
   if (on) {
@@ -53,8 +57,8 @@ export function setFlowActive(on) {
       // deck.gl didn't load (offline, CDN blocked): nothing would draw.
       flowState.active = false;
       clearFlowField();
-      setStatus("error", `${err.message}. Close and reopen to retry.`, "flow");
-      syncPanelLayers();
+      setStatus("error", `${err.message}. Hide and show the particles to retry.`, "flow");
+      particles.set(false);
     });
     refreshFlowField();
   } else {
@@ -62,11 +66,6 @@ export function setFlowActive(on) {
     clearFlowField();
   }
   applyFlowDebug();
-  syncPanelLayers();
-}
-
-function onToggle() {
-  setFlowActive(!$("flowPanel").classList.contains("collapsed"));
 }
 
 export function setupFlowPanel() {
@@ -102,15 +101,12 @@ export function setupFlowPanel() {
     if (flowState.active) rebuildSpawnGrid();
   });
 
-  registerPanelLayer("flowPanel", {
-    name: "flow particles",
-    isShowing: () => flowState.active,
-    toggle: () => setFlowActive(!flowState.active),
-    stop: () => setFlowActive(false),
+  layerGroup({ id: "flow", label: "Flow", order: 40 });
+  particles = layerEntry({
+    key: "flow.particles",
+    label: "Particles",
+    group: "flow",
+    show: () => setFlowActive(true),
+    hide: () => setFlowActive(false),
   });
-
-  $("flowPanel").querySelector(".panel-title").addEventListener("click", onToggle);
-  // A shared link can open the panel before the style has loaded; the field
-  // waits for the DEM source itself.
-  onToggle();
 }

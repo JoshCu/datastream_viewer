@@ -188,35 +188,6 @@ body {
     height: var(--space-md);
 }
 
-/* A panel's icon as its map layer's switch (ui/panellayers.js). */
-.panel-layer-toggle {
-    background: none;
-    border: none;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    color: inherit;
-    cursor: inherit;
-    transition: color var(--transition-fast);
-}
-
-.panel-layer-toggle.can-toggle {
-    cursor: pointer;
-}
-
-.panel-layer-toggle.can-toggle:hover {
-    color: var(--text-primary);
-}
-
-.panel-layer-toggle.on,
-.panel-layer-toggle.on:hover {
-    color: #4da6ff;
-}
-
-.panel-layer-toggle.on svg {
-    filter: drop-shadow(0 0 2px #4da6ff) drop-shadow(0 0 5px #1f8bff);
-}
-
 /* Collapsible panels (S3 browser, upload) */
 .panel-collapse-toggle {
     margin-left: auto;
@@ -3029,6 +3000,25 @@ body.hydro-open .layers-menu {
     gap: var(--space-xs);
     padding: 2px var(--space-xs);
     color: var(--text-muted);
+}
+
+.layers-subgroup {
+    margin-left: var(--space-sm);
+    padding: 0;
+    border-top: none;
+}
+
+.layers-subgroup .layers-group-title {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 12px;
+}
+
+.layers-group-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .layers-row {

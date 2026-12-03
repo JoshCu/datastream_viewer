@@ -18,7 +18,7 @@ import {
   setupGpkg,
 } from "../map/gpkg.js";
 import { setStatus } from "./panels.js";
-import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
+import { getLayerEntry, layerEntry, layerGroup, layerGroups, removeLayerGroup } from "../map/layers.js";
 
 const $ = (id) => document.getElementById(id);
 const status = (kind, text) => setStatus(kind, text, "gpkg");
@@ -47,21 +47,55 @@ export function setupGpkgPanel() {
   });
   setupWindowDrop();
 
-  registerPanelLayer("gpkgPanel", {
-    name: "GeoPackages",
-    isShowing: () => listGpkgs().some((p) => p.visible),
-    canToggle: () => listGpkgs().length > 0,
-    toggle: () => {
-      const on = !listGpkgs().some((p) => p.visible);
-      for (const p of listGpkgs()) setGpkgVisible(p.id, on);
-    },
-  });
-
+  layerGroup({ id: "gpkg", label: "GeoPackages", order: 15 });
   onGpkgChange(() => {
     render();
-    syncPanelLayers();
+    syncEntries();
   });
   render();
+}
+
+// The layers menu: a sub-group per package, whose header eye is the
+// package's switch, and an entry per feature table. Local files can't be in
+// a link, so none of it is in `layers=` or saved.
+const groupId = (pkg) => `gpkg:${pkg.id}`;
+const entryKey = (pkg, layer) => `gpkg:${pkg.id}:${layer.key}`;
+
+function syncEntries() {
+  const pkgs = listGpkgs();
+  const live = new Set(pkgs.map(groupId));
+  for (const g of layerGroups()) {
+    if (g.parent === "gpkg" && !live.has(g.id)) removeLayerGroup(g.id);
+  }
+  for (const pkg of pkgs) {
+    layerGroup({
+      id: groupId(pkg),
+      label: pkg.name,
+      parent: "gpkg",
+      eye: true,
+      visible: () => pkg.visible,
+      toggle: () => setGpkgVisible(pkg.id, !pkg.visible),
+    });
+    for (const layer of pkg.layers) {
+      const key = entryKey(pkg, layer);
+      const entry = getLayerEntry(key);
+      if (entry) {
+        entry.set(layer.visible);
+        continue;
+      }
+      layerEntry({
+        key,
+        label: layer.name,
+        group: groupId(pkg),
+        persist: false,
+        default: layer.visible,
+        available: () => pkg.visible,
+        hint: "The GeoPackage is hidden",
+        show: () => layer.visible || setGpkgLayerVisible(pkg.id, layer.key, true),
+        hide: () => layer.visible && setGpkgLayerVisible(pkg.id, layer.key, false),
+      });
+    }
+  }
 }
 
 // The whole window accepts a drop. dragover has to be cancelled everywhere

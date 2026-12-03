@@ -1,12 +1,12 @@
 // ====================================================================
 // Particle erosion panel: the flow particles' interaction and erosion
 // settings (erosionState, state.js), the terrain brushes and the terrain
-// reset. Its settings apply while it's open; opening it opens the Flow
-// Particles panel, whose speed and momentum sliders it shares.
+// reset. Erosion runs while its checkbox is on and the particles show
+// (turning it on shows them); it shares the Flow Particles panel's speed and
+// momentum sliders.
 // ====================================================================
 import { flowState, erosionState } from "../state.js";
-import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
-import { setFlowActive } from "./flowpanel.js";
+import { flowParticles } from "./flowpanel.js";
 import { setStatus } from "./panels.js";
 import { bindSlider } from "./sliders.js";
 import { setBrushTool, setupFlowBrush } from "../flow/brush.js";
@@ -34,24 +34,14 @@ function selectTool(tool) {
 
 function setErosionActive(on) {
   // The particles are what erode.
-  if (on) setFlowActive(true);
+  if (on) flowParticles().set(true);
+  $("eroActive").checked = on;
   if (on === erosionState.active) return;
   erosionState.active = on;
   if (!on) {
     commitFlowErosion();
     selectTool("none");
   }
-  syncPanelLayers();
-}
-
-function onToggle() {
-  const open = !$("erosionPanel").classList.contains("collapsed");
-  // Opening this one brings up the flow panel it shares its sliders with.
-  const flow = $("flowPanel");
-  if (open && !flowState.active && flow.classList.contains("collapsed")) {
-    flow.querySelector(".panel-title").click();
-  }
-  setErosionActive(open);
 }
 
 export function setupErosionPanel() {
@@ -77,15 +67,5 @@ export function setupErosionPanel() {
   onTerrainChange(showEdits);
   showEdits();
 
-  const eroding = () => erosionState.active && flowState.active;
-  registerPanelLayer("erosionPanel", {
-    name: "erosion",
-    isShowing: eroding,
-    toggle: () => setErosionActive(!eroding()),
-    stop: () => setErosionActive(false),
-  });
-
-  $("erosionPanel").querySelector(".panel-title").addEventListener("click", onToggle);
-  // A shared link can open the panel at load.
-  onToggle();
+  $("eroActive").addEventListener("change", (e) => setErosionActive(e.target.checked));
 }
