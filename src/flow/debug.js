@@ -2,7 +2,7 @@
 // Flow debug overlays (flowState.debug), drawn as plain MapLibre layers on
 // top of the style:
 //   "rgb"  the DEM source's tiles as raw RGB images, from the same URLs the
-//          flow worker fetches (so what it decodes, before decoding). Past
+//          DEM worker fetches (so what it decodes, before decoding). Past
 //          the data's real zoom the tiles 404 and nothing is drawn: those
 //          are the areas the worker fills from coarser ancestors.
 //   "dir"  the routed field's direction grid, one pixel per field cell:
@@ -11,7 +11,8 @@
 //          Redrawn whenever a field lands (flow/field.js).
 // ====================================================================
 import { map, flowState } from "../state.js";
-import { demSource, onFlowField } from "./field.js";
+import { demSource } from "../dem/source.js";
+import { onFlowField } from "./field.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 const RGB_SOURCE = "flow-debug-rgb";

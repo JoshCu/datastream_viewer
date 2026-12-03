@@ -1,7 +1,7 @@
 // ====================================================================
-// DEM tile fetch + decode, for the workers that read the map's raster-dem
-// tiles themselves (flow.worker.js for the field, terrain.worker.js for the
-// edited map tiles). Worker-side: OffscreenCanvas / VideoFrame, no DOM.
+// DEM tile fetch + decode, for the DEM worker (dem.worker.js), which reads
+// the map's raster-dem tiles itself: for task mosaics and for the edited map
+// tiles. Worker-side: OffscreenCanvas / VideoFrame, no DOM.
 // ====================================================================
 
 function decode(rgba, encoding) {

@@ -20,7 +20,7 @@
 //   into, less on steeper ground (there it's rock; on the flats it's
 //   mud), and the particle carries it, dropping a fixed amount a frame where
 //   it is and the rest where it ends. The erosion sums into a grid that is
-//   applied to the terrain (flow/terrain.js) every erosionState.interval
+//   applied to the terrain (dem/terrain.js) every erosionState.interval
 //   seconds, when the field is rerouted over it.
 //
 // Positions are Mercator [0, 1] so they survive a field swap. A trail is
@@ -39,12 +39,12 @@
 // ====================================================================
 import { map, flowState, erosionState } from "../state.js";
 import { FLOW_LIFE_FRAMES, FLOW_LIFT_M } from "../config.js";
-import { packFlowCells, FLOW_LUT_SIZE as LUT_SIZE } from "../data/workers/flowcells.js";
+import { packFlowCells, FLOW_LUT_SIZE as LUT_SIZE } from "./cells.js";
 import { colormapColors } from "../color/colormaps.js";
 import { loadDeck, setDeckLayers, deckDevice } from "../map/deck.js";
 import { onFlowField, rebuildFlowField } from "./field.js";
 import { createFlowGpu, GPU_NO_QUAD, GPU_MIN_BIN } from "./gpusim.js";
-import { addTerrainDelta } from "./terrain.js";
+import { addTerrainDelta } from "../dem/terrain.js";
 
 const OWNER = "flow";
 const OVERLAY_PROPS = { useDevicePixels: 1 };
@@ -327,8 +327,7 @@ function spawn(p) {
 // Move every particle one frame and write its segment (where it was drawn
 // last frame → where it is now) into `buf`. This is most of a frame's CPU
 // time, so the sampling is inlined with everything it reads in locals:
-// bilinear direction and speed from the packed `cells` (data/workers/
-// flowcells.js), and an end off the field or over an outlet (the nearest
+// bilinear direction and speed from the packed `cells` (cells.js), and an end off the field or over an outlet (the nearest
 // cell decides: water that's reached the sea has left). The speed keeps
 // momentum^frames of itself and is pulled toward its bin's mean; the
 // heading keeps momentum^(frames per sub-step) of itself each sub-step.
@@ -551,7 +550,7 @@ function stepOptions(dt) {
   };
 }
 
-// Apply the erosion so far to the terrain (flow/terrain.js), and reroute
+// Apply the erosion so far to the terrain (dem/terrain.js), and reroute
 // the field over it.
 function commitErosion() {
   if (!eroded || !field) return;

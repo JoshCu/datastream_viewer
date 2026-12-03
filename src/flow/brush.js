@@ -5,14 +5,15 @@
 // to the map.
 //
 // Raise and lower add a smooth bump (erosionState.strength metres a second
-// at the centre, 0 at the rim) to the terrain edits (flow/terrain.js) at
+// at the centre, 0 at the rim) to the terrain edits (dem/terrain.js) at
 // the flow field's zoom, or a coarser one for a brush too big for it. The
 // map's tiles refresh as it goes; the field is rerouted when the stroke
 // ends. Rain sets erosionState.rain, which the particles spawn into.
 // ====================================================================
 import { map, flowState, erosionState } from "../state.js";
-import { addTerrainDelta } from "./terrain.js";
-import { demSource, fieldZoom, rebuildFlowField } from "./field.js";
+import { addTerrainDelta } from "../dem/terrain.js";
+import { demSource } from "../dem/source.js";
+import { fieldZoom, rebuildFlowField } from "./field.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 const SOURCE = "flow-brush";

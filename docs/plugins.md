@@ -1,7 +1,7 @@
 # Plugin spec (draft)
 
-Status: **draft**, nothing implemented yet, subject to change. Written
-against `aca11e5`. This describes how the viewer's optional modes become
+Status: **draft**, subject to change. Written against `aca11e5`; migration
+steps 0–2 are done (see *Migration*). This describes how the viewer's optional modes become
 plugins that can be enabled individually, and what the host has to provide
 so they stop importing each other.
 
@@ -158,7 +158,7 @@ one plugin owns, so they move into core:
 
 | Today | Used by | Becomes |
 |---|---|---|
-| `flow/flow.worker.js` (tile fetch, LRU, ancestor fill, `buildMosaic`), `flow/demio.js`, `flow/terrain.js` + `terrain.worker.js` (terrain edits, `flowdem://`), `data/workers/flowroute.js` (`drainageTree`) | flow particles, flood's HAND field, erosion | **`src/dem/`**: one DEM worker that owns the tile cache, mosaics, terrain deltas and Priority-Flood routing. It takes task modules from plugins: flow's field packing, flood's `hand`. Terrain edits are core state that any plugin may read (flood) or write (erosion, through `flow`). |
+| `flow/flow.worker.js` (tile fetch, LRU, ancestor fill, `buildMosaic`), `flow/demio.js`, `flow/terrain.js` + `terrain.worker.js` (terrain edits, `flowdem://`), `data/workers/flowroute.js` (`drainageTree`) | flow particles, flood's HAND field, erosion | **`src/dem/`**: one DEM worker script that owns the tile cache, mosaics, terrain deltas and Priority-Flood routing (an instance per user, so one's routing doesn't block another's). It takes task modules from plugins: flow's field packing, flood's `hand`. Terrain edits are core state that any plugin may read (flood) or write (erosion, through `flow`). |
 | `data/workers/hdf5layout.js`, `rangeFetcher` (in `workers/forcing.js`), `planRuns` | forcing, NWM | `data/workers/hdf5.js` + `data/workers/ranges.js` |
 | `matchScore` (`data/usgscatalog.js`), `compact`/`nameWords` (`workers/usgscatalog.js`) | USGS, HUC search | `data/namematch.js` (main thread and worker) |
 | `ngenCrosswalk()`, `nwmFeatureTable()` (`data/nwm.js`), `workers/crosswalk.js` | flood (ngen FIM), NWM retrospective, later diffs | `data/networks.js`: facts about the two core networks |
@@ -1353,10 +1353,21 @@ Each step leaves the app working. Commit per step.
    - the divides query: `map/divides.js`. It queries `FORCING_LAYER`, the
      always-rendered fill on `divides`; that fill stays core (renamed) when
      forcing moves out.
-2. **DEM service.** Split tile fetching, mosaics, terrain edits and
+2. **DEM service.** *(done)* Split tile fetching, mosaics, terrain edits and
    routing out of `flow/` into `src/dem/`, with flow's field and flood's
    HAND as task modules. This is the biggest pure refactor; flow and flood
    should behave identically after it.
+   - `src/dem/`: `dem.worker.js` (the old flow and terrain workers in one
+     script), `mosaic.js`, `tileio.js`, `route.js`, `deltas.js`,
+     `terrain.js`, `source.js` (`demSource`, `visibleBox`, `boxAt`) and
+     `worker.js` (`newDemWorker`). Config: `DEM_SOURCE`, `DEM_MAX_ZOOM`,
+     `DEM_EDIT_SOURCES`.
+   - Task modules: `flow/fieldtask.js` (`field`, with `flow/cells.js`) and
+     `fim/handtask.js` (`hand`, with `fim/hand.js`), sent as
+     `{ type: "task", module, task, … }`. `ctx.dem.run` (step 5) wraps that.
+   - One worker *script*, one *instance* per user (field, flood, map tiles),
+     as before: sharing an instance would queue flood's HAND behind the
+     field's routing and both behind the map's edited tiles.
 3. **Settings store.**
    - `ui/settings.js` with the URL → saved → default rule, `set`/`note`,
      and per-key merge.

@@ -246,11 +246,7 @@ src/
       usgscatalog.js          USGS site catalog fetch + station-name normalization (pure)
       nexrad.js               NEXRAD Level II records → per-tilt gate positions (pure)
       bzip2.js                bzip2 decoder for the Level II records (pure)
-      flowroute.js            DEM routing: Priority-Flood fill, accumulation, flow direction (pure)
-      hand.js                 flowline burn-in + height above nearest drainage per cell (pure)
       crosswalk.js            NextGen ↔ NWM crosswalk: each COMID's outlet wb-N (pure)
-      flowcells.js            routed field packed for the particles: per-cell record + colour (pure)
-      flowterrain.js          terrain-edit deltas: resampling onto a grid, DEM + PNG encoding (pure)
       parsers/
         netcdf.js             NetCDF4/HDF5 parser (worker-side, pure)
         grid.js               qkrig hourly lat/lon grid → one dataset of cells
@@ -298,17 +294,26 @@ src/
     loader.js                 load planning/orchestration (viewport, VPU, catchment)
     viewport.js               VPUs in view
     paint.js                  catchment fill expression + feature-state, forcing clock
+  dem/                        the DEM service, shared by flow particles, erosion and flood
+    source.js                 the DEM source's tiles, the view as a box to build over
+    worker.js                 newDemWorker(): one DEM worker per user
+    dem.worker.js             mosaics for task modules (field, hand); edited map tiles
+    mosaic.js                 DEM tile LRU, mosaic with ancestor fallback, terrain edits added
+    tileio.js                 DEM tile fetch + decode (fingerprint-safe)
+    route.js                  DEM routing: Priority-Flood fill, accumulation, flow direction (pure)
+    deltas.js                 terrain-edit deltas: resampling onto a grid, DEM + PNG encoding (pure)
+    terrain.js                terrain-edit store, flowdem:// protocol, map tile refresh
   flow/
     field.js                  which DEM box/zoom to route for the view; coarse → fine requests
-    flow.worker.js            DEM tile LRU, mosaic with ancestor fallback, terrain edits, routing
-    demio.js                  DEM tile fetch + decode (fingerprint-safe), shared by the workers
+    fieldtask.js              DEM worker task: route the mosaic, pack it for the particles
+    cells.js                  routed field packed for the particles: per-cell record + colour (pure)
     particles.js              particle sim + trails, drawn as a deck.gl LineLayer; CPU step
     gpusim.js                 the same step as a WebGPU compute shader
-    terrain.js                terrain-edit store, flowdem:// protocol, map tile refresh
-    terrain.worker.js         edited DEM tiles for the map: original + edits → PNG
     brush.js                  raise / lower / rain brushes
   fim/
     fim.js                    NWM-run flood map: HAND field per view, depth image per timestep
+    handtask.js               DEM worker task: HAND over the mosaic, half-resolution preview first
+    hand.js                   flowline burn-in + height above nearest drainage per cell (pure)
     stage.js                  stage from flow / velocity or depth through the RouteLink channel (pure)
     gpupaint.js               WebGL2 depth image: HAND + reach textures, per-step stage texture
   nexrad/

@@ -1,6 +1,6 @@
 // ====================================================================
 // Flood inundation from a loaded run (report.md, Part 2): HAND over the
-// view, computed in a flow worker, and per timestep a depth image
+// view, computed in a DEM worker, and per timestep a depth image
 //   depth = stage[reach of cell] − HAND[cell]
 // drawn on a canvas source (FIM_SOURCE), which drapes on the 3D terrain.
 //
@@ -20,9 +20,10 @@
 //   either way measured against the NWM channel.
 // - The NWM tiles are read from an invisible layer (FIM_NWM_LOADER) on
 //   their source, so they load whatever the NWM line layer's toggle says.
-// - The worker is its own instance of flow/flow.worker.js (a "hand"
-//   request), not the particle field's: that one comes and goes with the
-//   flow panel. Its tiles are HTTP-cache hits once the map has drawn them.
+// - The worker is its own DEM worker (src/dem/) running the `hand` task
+//   (fim/handtask.js), not the particle field's: that one comes and goes
+//   with the flow panel. Its tiles are HTTP-cache hits once the map has
+//   drawn them.
 // - The HAND field is computed once per view. Each timestep only computes
 //   the per-reach stages and redraws the image, on the GPU when WebGL2 is
 //   there (fim/gpupaint.js: HAND and reach numbers are textures, the stages
@@ -46,8 +47,9 @@ import {
   isValid,
 } from "../config.js";
 import { valueAt, hasVariable } from "../data/access.js";
-import { demSource, visibleBox, boxAt, newFlowWorker } from "../flow/field.js";
-import { deltasFor } from "../flow/terrain.js";
+import { demSource, visibleBox, boxAt } from "../dem/source.js";
+import { newDemWorker } from "../dem/worker.js";
+import { deltasFor } from "../dem/terrain.js";
 import { onTimeChange } from "../ui/time.js";
 import { onActiveDatasetChange } from "../data/sources.js";
 import { ngenCrosswalk, outletWbOf } from "../data/networks.js";
@@ -58,6 +60,8 @@ import { createGpuPainter } from "./gpupaint.js";
 // because the flowlines are only read from tiles already loaded for the view.
 const MARGIN = 0.1;
 const DEBOUNCE_MS = 400;
+// The DEM worker task that computes HAND.
+const HAND_TASK = new URL("./handtask.js", import.meta.url).href;
 const EARTH_CIRCUMFERENCE_M = 40075016.686;
 // The flooded-area readout waits this long after the last repaint.
 const AREA_DELAY_MS = 250;
@@ -124,7 +128,7 @@ const LUT = (() => {
 
 function getWorker() {
   if (worker) return worker;
-  worker = newFlowWorker();
+  worker = newDemWorker();
   worker.onmessage = onMessage;
   worker.onerror = (e) => status("error", e.message || "Flood worker failed");
   return worker;
@@ -275,7 +279,7 @@ async function refresh(force = false) {
   const { z, x0, y0, w, h } = p;
   getWorker().postMessage(
     {
-      type: "hand", epoch: my, id: my, z, x0, y0, w, h,
+      type: "task", module: HAND_TASK, task: "hand", epoch: my, id: my, z, x0, y0, w, h,
       url: dem.url, encoding: dem.encoding, tileSize: dem.tileSize,
       deltas: deltasFor(world, x0, y0, w, h),
       lines,

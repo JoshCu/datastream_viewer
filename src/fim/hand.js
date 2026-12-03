@@ -2,15 +2,16 @@
 // Height above nearest drainage (HAND) over a DEM mosaic, for flood
 // inundation mapping (src/fim/).
 //
-// Pure: no DOM, no map. Runs in src/flow/flow.worker.js on the same mosaic
-// the flow field is built from. Steps:
+// Pure: no DOM, no map. Runs in the DEM worker (src/dem/dem.worker.js), via
+// the `hand` task (fim/handtask.js), on the same kind of mosaic the flow
+// field is built from. Steps:
 //
 // 1. Burn: rasterize the reach polylines into the grid (8-connected, so D8
 //    can follow them) and lower those cells BURN_M before routing, so the
 //    drainage follows the mapped rivers (OWP's hydro-conditioning does the
 //    same). Where reaches cross a cell, the higher stream order keeps it, so
 //    a main stem stays continuous through its confluences.
-// 2. Route: Priority-Flood + steepest descent (drainageTree in flowroute.js).
+// 2. Route: Priority-Flood + steepest descent (drainageTree in dem/route.js).
 // 3. HAND: walk the tree from the outlets up (the topological order read
 //    backwards). A burned cell is its own drainage: it records its own
 //    (unburned) elevation and reach. Every other cell takes both from its
@@ -19,7 +20,7 @@
 // A cell whose path leaves the grid, or reaches the sea, without crossing a
 // burned line has no reach (0) and NaN HAND.
 // ====================================================================
-import { drainageTree } from "./flowroute.js";
+import { drainageTree } from "../dem/route.js";
 
 // How far burned cells are lowered before routing (m). Enough to beat the
 // DEM's noise and a levee or road fill beside a channel; it never shows in

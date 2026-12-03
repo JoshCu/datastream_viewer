@@ -265,12 +265,17 @@ export const SIM_CHANNEL_BY_ORDER = [
   { bw: 110, tw: 250, cs: 0.12, n: 0.04 }, // order 10+
 ];
 
-// Flow particles (src/flow/). The DEM source they route over (the hillshade's,
+// The DEM service (src/dem/). The source its workers read (the hillshade's,
 // so the tiles are the ones the map already fetched).
-export const FLOW_DEM_SOURCE = "hillshadeSource";
-// Deepest zoom the field is built at; past the data's own depth, tiles fall
+export const DEM_SOURCE = "hillshadeSource";
+// Deepest zoom a mosaic is built at; past the data's own depth, tiles fall
 // back to their ancestors anyway.
-export const FLOW_MAX_ZOOM = 16;
+export const DEM_MAX_ZOOM = 16;
+// The raster-dem sources terrain edits (dem/terrain.js) are drawn on: the
+// 3D terrain's and the hillshade's.
+export const DEM_EDIT_SOURCES = ["terrainSource", "hillshadeSource"];
+
+// Flow particles (src/flow/).
 // Field size cap (cells); the zoom steps down until the view fits. Routing
 // costs ~0.25 s per million cells.
 export const FLOW_MAX_CELLS = 3_000_000;
@@ -281,9 +286,6 @@ export const FLOW_MANNING_EXP = 0.27;
 export const FLOW_LIFE_FRAMES = [120, 480];
 // Particles lifted this far above the terrain (m, before exaggeration).
 export const FLOW_LIFT_M = 3;
-// The raster-dem sources terrain edits (flow/terrain.js) are drawn on: the
-// 3D terrain's and the hillshade's.
-export const FLOW_EDIT_SOURCES = ["terrainSource", "hillshadeSource"];
 
 // ---- NWM operational output (src/data/nwm.js) -------------------------
 //

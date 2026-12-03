@@ -508,26 +508,35 @@ so it only re-renders. State is `nexradState` (`state.js`).
 come from each radar's own Level II header rather than HOMR, because the point
 cloud is placed by that header and HOMR is kilometres off for most TDWRs.
 
-### Flow particles (`src/flow/`, `ui/flowpanel.js`)
+### The DEM service (`src/dem/`)
 
-A fourth independent mode: wind-map-style particles running down the DEM.
-Opening the panel starts it, collapsing stops it, its icon does either without
-moving the panel; settings are `flowState`
-(`state.js`). Three layers:
+Core code the flow particles, the erosion brushes and the flood map share:
+DEM tiles → mosaics → routing, and terrain edits. Each user starts **its own
+instance** of `dem/dem.worker.js` (`newDemWorker()` in `dem/worker.js`), so
+flood's multi-second HAND never holds up the particle field or the map's
+edited tiles. What to compute over a mosaic lives with its owner as a **task
+module**: flow's `field` (`flow/fieldtask.js`) and flood's `hand`
+(`fim/handtask.js`). A request is `{ type: "task", module, task, epoch, id,
+z, x0, y0, w, h, url, encoding, tileSize, deltas, … }`; the worker
+`import()`s the module by URL once and calls `fn(req, dem)`, where `dem`
+gives `mosaic()`, `rowMetres()`, `stale()` and `reply()` (for a preview).
+Every top-level typed array of a result is transferred. The protocol is at the
+top of `dem.worker.js`. Task modules follow the worker-side rules (pure, no
+DOM/map/`state.js`), and `src/dem/` worker-side modules (`dem.worker.js`,
+`mosaic.js`, `tileio.js`, `route.js`, `deltas.js`) import only each other.
+A new task module needs a `build.sh` line, named as its source file, and a
+`new URL("./<name>.js", import.meta.url)` from a module in its own folder.
 
-- **`flow/field.js`** decides what to route: one mosaic over the view plus a
-  margin, in global pixels of the DEM source's tiles at a zoom tied to the
-  map's (`flowState.detail` below it), stepped down until it fits
-  `FLOW_MAX_CELLS`. Pitched far ground is clipped a few screen-widths out. A
-  view the current field doesn't mostly cover gets a coarse field (two zooms
-  down) first, then the fine one. Requests carry an epoch, and the higher id wins.
-- **`flow/flow.worker.js`** fetches the same tile URLs as `FLOW_DEM_SOURCE`
-  (the hillshade's raster-dem source: its `tiles`/`encoding`/`tileSize` are
-  read off `map.getSource()`), so they're HTTP-cache hits. It does **not**
-  read MapLibre's own loaded tiles: those are private, live in MapLibre's
-  workers, and come at whatever mixed zooms the terrain/hillshade picked.
-  It decodes them via `createImageBitmap` with no colour conversion or
-  premultiplication, and keeps an LRU. Browsers with fingerprinting
+- **`dem/source.js`**: `demSource()` (`DEM_SOURCE`, the hillshade's
+  raster-dem source: its `tiles`/`encoding`/`tileSize` are read off
+  `map.getSource()`), `visibleBox()` and `boxAt()` for planning a box over
+  the view.
+- **`dem/mosaic.js`** (worker-side) fetches the same tile URLs, so they're
+  HTTP-cache hits. It does **not** read MapLibre's own loaded tiles: those
+  are private, live in MapLibre's workers, and come at whatever mixed zooms
+  the terrain/hillshade picked. `dem/tileio.js` decodes them via
+  `createImageBitmap` with no colour conversion or premultiplication, and the
+  mosaic keeps an LRU keyed by URL. Browsers with fingerprinting
   protection perturb canvas readback (a flipped red byte is a 256 m spike),
   so when a probe detects that, pixels are read through `VideoFrame`
   instead, as MapLibre does. Tiles that 404 (past the data's
@@ -536,21 +545,50 @@ moving the panel; settings are `flowState`
   DEM resolution is seamless. Fetch failures are counted separately so the
   field gets retried.
   It's its own worker, not the parse pool, because the tile cache lives there.
-- **`data/workers/flowroute.js`** (pure) routes the mosaic. It runs
-  Priority-Flood + ε from the edges and the cells at or below 0 m / no data,
-  which are outlets, so closed basins below sea level end there. Receivers
-  are then re-picked as steepest descent on the filled surface; the flood's
-  own receiver is the *lowest* neighbour, which biases flow about 40° toward
-  the diagonals. Accumulation is a Kahn pass. Direction is the filled-surface
-  Horn gradient on hillslopes, blended as accumulation grows into the
-  direction toward the cell `LOOKAHEAD` steps down the receiver chain. Aiming
-  at the next cell instead makes the bilinearly sampled field stall where D8
-  receivers converge, so keep the look-ahead.
+- **`dem/route.js`** (pure) routes a mosaic. `routeFlow()` (the particles)
+  runs Priority-Flood + ε from the edges and the cells at or below 0 m / no
+  data, which are outlets, so closed basins below sea level end there.
+  Receivers are then re-picked as steepest descent on the filled surface; the
+  flood's own receiver is the *lowest* neighbour, which biases flow about 40°
+  toward the diagonals. Accumulation is a Kahn pass. Direction is the
+  filled-surface Horn gradient on hillslopes, blended as accumulation grows
+  into the direction toward the cell `LOOKAHEAD` steps down the receiver
+  chain. Aiming at the next cell instead makes the bilinearly sampled field
+  stall where D8 receivers converge, so keep the look-ahead.
+  `drainageTree()` (flood's HAND) is the flood and tree on their own.
+- **Terrain edits** (`dem/terrain.js`) are per-DEM-tile metre deltas at the
+  zoom they were made at (`dem/deltas.js` resamples and sums across zooms).
+  At the first edit it **switches `DEM_EDIT_SOURCES` to the `flowdem://`
+  protocol** via `setTiles`; untouched tiles are the original bytes, edited
+  ones come from a DEM worker's `tile` message (decode, add, re-encode as a
+  hand-written PNG, since canvas exports are perturbed by fingerprinting
+  protection). So `map.getSource(...).tiles` is no longer the real URL: go
+  through `demSource()` / `demTemplate()`. `map.refreshTiles` only reloads
+  tiles in view, so served tiles are versioned and stale ones are refreshed
+  on `moveend`. Every task request carries `deltasFor()` its box. Erosion and
+  the brushes write edits (`addTerrainDelta()`); flood reads them.
+
+### Flow particles (`src/flow/`, `ui/flowpanel.js`)
+
+A fourth independent mode: wind-map-style particles running down the DEM.
+Opening the panel starts it, collapsing stops it, its icon does either without
+moving the panel; settings are `flowState`
+(`state.js`). On the DEM service:
+
+- **`flow/field.js`** decides what to route: one mosaic over the view plus a
+  margin, in global pixels of the DEM source's tiles at a zoom tied to the
+  map's (`flowState.detail` below it), stepped down until it fits
+  `FLOW_MAX_CELLS`. Pitched far ground is clipped a few screen-widths out. A
+  view the current field doesn't mostly cover gets a coarse field (two zooms
+  down) first, then the fine one. Requests carry an epoch, and the higher id wins.
+- **`flow/fieldtask.js`** is the DEM worker task that builds the field:
+  `routeFlow()` over the mosaic, then `flow/cells.js` packs it for the
+  particles.
 
 `flow/particles.js` simulates on the CPU (positions in Mercator [0, 1], so
 they survive a field swap). Its `step()` is the hot loop, with sampling
 inlined over one interleaved `[dirX, dirY, ±speed, elev]` record per cell
-(`data/workers/flowcells.js`, packed in the flow worker for the settings
+(`flow/cells.js`, packed in the DEM worker for the settings
 the field was requested with; outlets carry negated speed). Keep it free of
 per-sample property lookups and module-global writes: those, not memory
 traffic, were most of its cost. Trails are a **ring of `LineLayer`s**, one per
@@ -594,7 +632,7 @@ pinned one and deck refuses to run.
 It also gives the map a small `map.transform` with just `elevation`, which
 `@deck.gl/mapbox` reads while terrain is on and MapLibre 6 removed.
 
-### Particle erosion and terrain edits (`flow/terrain.js`, `flow/brush.js`, `ui/erosionpanel.js`)
+### Particle erosion (`flow/brush.js`, `ui/erosionpanel.js`)
 
 Settings are `erosionState` (`state.js`) and apply only while the erosion
 panel is open (opening it opens the flow panel). Both particle steps carry a
@@ -616,16 +654,7 @@ The WGSL is at WebGPU's default **8 storage buffers per stage**: read-only
 per-cell data shares one `aux` buffer and the bins + erosion grid share one
 atomic `acc` buffer. Don't add a binding; pack into those.
 
-`flow/terrain.js` keeps edits as per-DEM-tile metre deltas at the zoom they
-were made at (`data/workers/flowterrain.js` resamples and sums across zooms).
-At the first edit it **switches `FLOW_EDIT_SOURCES` to the `flowdem://`
-protocol** via `setTiles`; untouched tiles are the original bytes, edited ones
-come from `terrain.worker.js` (decode, add, re-encode as a hand-written PNG,
-since canvas exports are perturbed by fingerprinting protection). So
-`map.getSource(...).tiles` is no longer the real URL: go through
-`demSource()` / `demTemplate()`. `map.refreshTiles` only reloads tiles in
-view, so served tiles are versioned and stale ones are refreshed on
-`moveend`. Field builds carry `deltasFor()` their box.
+Terrain edits themselves are the DEM service's (above).
 
 ### Flood mapping from a run (`src/fim/`, `ui/floodpanel.js`)
 
@@ -634,14 +663,14 @@ The flood panel's "the loaded run" mode (its other mode is the flat
 tied to the map's (`FIM_MIN_ZOOM`..`FIM_MAX_ZOOM`, stepped down to
 `FIM_MAX_CELLS` and `FIM_MAX_SIDE`), collects every NWM flowline in the loaded
 tiles (`querySourceFeatures`; an invisible `FIM_NWM_LOADER` layer keeps them
-loading whatever the NWM toggle says) and sends a `hand` request to **its own
-instance of `flow/flow.worker.js`** — not the particle field's, which lives
-and dies with the flow panel — sharing the mosaic code (`buildMosaic`), the
+loading whatever the NWM toggle says) and sends a `hand` task
+(`fim/handtask.js`) to **its own DEM worker** — not the particle field's,
+which lives and dies with the flow panel — so it shares the mosaic, the
 ancestor fallback and the terrain deltas. Above `HAND_PREVIEW_CELLS` the
-worker first replies with a half-resolution field (`preview: true`, z − 1,
+task first replies with a half-resolution field (`preview: true`, z − 1,
 from the same mosaic, so no extra tiles); the request stays pending for the
-full one. `data/workers/hand.js` burns the lines in (lowered `BURN_M`; higher
-order wins a shared cell), routes with `drainageTree()` from `flowroute.js`
+full one. `fim/hand.js` burns the lines in (lowered `BURN_M`; higher
+order wins a shared cell), routes with `drainageTree()` from `dem/route.js`
 and walks its topological `order` backwards: a burned cell is its own
 drainage, others copy their receiver's. It returns HAND + a per-cell reach
 number, once per view. `drainageTree`'s flood uses an inlined bucket queue

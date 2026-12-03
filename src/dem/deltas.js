@@ -1,7 +1,7 @@
 // ====================================================================
-// Terrain edits (flow/terrain.js): elevation deltas laid over the DEM, and
-// the DEM re-encoded as a PNG with them applied. Pure, so the flow worker
-// (field mosaics) and the terrain worker (map tiles) share it.
+// Terrain edits (dem/terrain.js): elevation deltas laid over the DEM, and
+// the DEM re-encoded as a PNG with them applied. Pure, so the DEM worker
+// uses it both for task mosaics and for the edited map tiles.
 //
 // A delta is one DEM tile's worth of metres at the zoom it was made at:
 // { scale, x0, y0, size, d } with `scale` its world size in pixels

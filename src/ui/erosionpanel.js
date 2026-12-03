@@ -10,7 +10,7 @@ import { setFlowActive } from "./flowpanel.js";
 import { setStatus } from "./panels.js";
 import { bindSlider } from "./sliders.js";
 import { setBrushTool, setupFlowBrush } from "../flow/brush.js";
-import { onTerrainChange, terrainEdits, resetTerrain, setupTerrainEdits } from "../flow/terrain.js";
+import { onTerrainChange, terrainEdits, resetTerrain, setupTerrainEdits } from "../dem/terrain.js";
 import { rebuildFlowField } from "../flow/field.js";
 import { commitFlowErosion } from "../flow/particles.js";
 

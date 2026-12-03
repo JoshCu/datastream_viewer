@@ -12,7 +12,7 @@ The field is a single rectangular mosaic of DEM pixels. It covers the visible gr
 - **Fast first paint:** if the existing field covers less than 90% of the new view, it first requests a coarse field two zooms down (1/16 of the cells, mostly cached ancestor tiles). Particles appear straight away and the full-resolution field replaces it when ready.
 - **Stale requests:** each request carries an epoch. The worker drops an outdated request after its tiles load and before the expensive routing step.
 
-## 2. Building the mosaic (`flow/flow.worker.js`)
+## 2. Building the mosaic (`dem/mosaic.js`, in the DEM worker)
 
 This runs in a dedicated worker, separate from the parse pool, because it keeps its own tile cache.
 
@@ -22,7 +22,7 @@ This runs in a dedicated worker, separate from the parse pool, because it keeps 
 - **Missing tiles:** a tile that 404s (past the data's maximum zoom) is filled from its nearest ancestor, bilinearly upsampled. The upsampling reads the ancestor's neighbouring tiles across its edges, so there are no flat strips or steps at coarse seams. Failed fetches (network or 5xx) are counted separately so the field gets retried later.
 - **Cell sizes:** a per-row metres-per-cell array is passed along, because a Web Mercator cell shrinks with cos(latitude).
 
-## 3. Routing the water (`data/workers/flowroute.js`, pure)
+## 3. Routing the water (`dem/route.js`, pure)
 
 1. **Priority-Flood + ε (Barnes 2014).**
    - The flood starts from the grid edges and from every cell at or below 0 m or with no data. Those are outlets, so the sea and closed basins below sea level (Death Valley, the Salton Sink) absorb water instead of filling up.
@@ -38,7 +38,7 @@ This runs in a dedicated worker, separate from the parse pool, because it keeps 
    - A final smoothing pass weights each neighbour by √acc. Only neighbours flowing roughly the same way count, so the two sides of a ridge don't cancel out.
 5. **Slope:** √S, taking the larger of the gradient and the drop to the receiver. This is used for speed, since Manning's equation gives v ∝ S^½.
 
-## 4. Packing the field (`data/workers/flowcells.js`)
+## 4. Packing the field (`flow/cells.js`, the `field` task in `flow/fieldtask.js`)
 
 - **Speed:** √slope, or in Manning mode √slope × area^`FLOW_MANNING_EXP`. It's normalised per field so the 90th percentile equals 1, then clamped to the range 0.04 to 3.
 - **Cell records:** each cell is packed into one interleaved record `[dirX, dirY, ±speed, elev]`. A bilinear sample then touches two cache lines instead of one per array. Outlets store a negative speed, which is free because speed is always positive.

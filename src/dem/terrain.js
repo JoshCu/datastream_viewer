@@ -3,25 +3,28 @@
 // shown by the map's 3D terrain and hillshade and routed by the flow field.
 //
 // Edits are kept per DEM tile at the zoom they were made at (the flow
-// field's), as metres to add (data/workers/flowterrain.js). Edits at other
+// field's), as metres to add (dem/deltas.js). Edits at other
 // zooms are resampled and summed, so an area edited at z12 and again at z14
 // shows both at either zoom.
 //
-// The map: at the first edit, the raster-dem sources (FLOW_EDIT_SOURCES)
+// The map: at the first edit, the raster-dem sources (DEM_EDIT_SOURCES)
 // are switched to the `flowdem://<source>/{z}/{x}/{y}` protocol. A tile with
 // no edits over it is the source's own bytes, fetched as MapLibre would;
-// an edited one comes from terrain.worker.js (decoded, edited, re-encoded).
+// an edited one comes from a DEM worker (dem.worker.js: decoded, edited,
+// re-encoded).
 // After each batch of edits the tiles MapLibre has that they touch are
 // reloaded (map.refreshTiles). That only reloads tiles in view, so tiles
 // cached out of view are remembered with the edit version they were served
 // at and refreshed when the map stops moving over them again.
 //
-// The field: flow/field.js sends deltasFor() its box with every build; the
-// callers that edit ask it to rebuild (rebuildFlowField).
+// Mosaics: every DEM task request carries deltasFor() its box (flow/field.js,
+// fim/fim.js); the callers that edit ask the flow field to rebuild
+// (rebuildFlowField).
 // ====================================================================
 import { map } from "../state.js";
-import { FLOW_EDIT_SOURCES } from "../config.js";
-import { deltaOverlaps } from "../data/workers/flowterrain.js";
+import { DEM_EDIT_SOURCES } from "../config.js";
+import { deltaOverlaps } from "./deltas.js";
+import { newDemWorker } from "./worker.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 const PROTOCOL = "flowdem";
@@ -50,7 +53,7 @@ export function terrainEdits() {
 }
 
 // The source's own tile template, once the map has been switched to the
-// protocol (so the flow worker keeps fetching the originals).
+// protocol (so DEM tasks keep fetching the originals).
 export function demTemplate(sourceId) {
   return installed ? originals[sourceId].url : null;
 }
@@ -122,7 +125,7 @@ export function addTerrainDelta(z, tileSize, x0, y0, w, h, grid) {
   return true;
 }
 
-// To the terrain worker; posting copies them, so the store keeps adding
+// To the tile worker; posting copies them, so the store keeps adding
 // into its own.
 function sendDeltas(list) {
   getWorker().postMessage({
@@ -141,7 +144,7 @@ export function resetTerrain() {
   worker?.postMessage({ type: "clear" });
   if (installed) {
     installed = false;
-    for (const id of FLOW_EDIT_SOURCES) map.getSource(id)?.setTiles([originals[id].url]);
+    for (const id of DEM_EDIT_SOURCES) map.getSource(id)?.setTiles([originals[id].url]);
     served.clear();
   }
   for (const fn of listeners) fn();
@@ -151,7 +154,7 @@ export function resetTerrain() {
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL("./terrain.worker.js", import.meta.url), { type: "module" });
+  worker = newDemWorker();
   worker.onmessage = ({ data }) => {
     const r = requests.get(data.id);
     if (!r) return;
@@ -201,7 +204,7 @@ async function loadTile(params, abort) {
 function install() {
   if (installed) return true;
   const found = {};
-  for (const id of FLOW_EDIT_SOURCES) {
+  for (const id of DEM_EDIT_SOURCES) {
     const src = map.getSource(id);
     if (!src?.tiles?.length) return false;
     found[id] = { url: src.tiles[0], encoding: src.encoding ?? "mapbox", tileSize: src.tileSize ?? 512 };
@@ -212,7 +215,7 @@ function install() {
   served.clear();
   sendDeltas([...tiles.values()]);
   // setTiles reloads every tile, so there's nothing to refresh.
-  for (const id of FLOW_EDIT_SOURCES) map.getSource(id).setTiles([`${PROTOCOL}://${id}/{z}/{x}/{y}`]);
+  for (const id of DEM_EDIT_SOURCES) map.getSource(id).setTiles([`${PROTOCOL}://${id}/{z}/{x}/{y}`]);
   dirtyBox = null;
   return true;
 }

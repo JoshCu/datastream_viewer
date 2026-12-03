@@ -1,7 +1,8 @@
 // ====================================================================
-// Surface-flow routing over a DEM grid, for the flow particles (src/flow/).
+// Surface-flow routing over a DEM grid: routeFlow for the flow particles
+// (src/flow/), drainageTree for flood's HAND (src/fim/).
 //
-// Pure: no DOM, no map. Runs in src/flow/flow.worker.js on one mosaic of DEM
+// Pure: no DOM, no map. Runs in the DEM worker's tasks on one mosaic of DEM
 // tiles (row-major, `w` × `h` cells, metres). Steps:
 //
 // 1. Priority-Flood + ε (Barnes et al. 2014): flood inward from the outlets
@@ -65,7 +66,7 @@ const SQRT1_2 = Math.SQRT1_2;
 //   acc      Float32Array(wh)  upstream area in cells, self included
 //   order    Int32Array(wh)    every cell, each before its receiver (so
 //                              read backwards, receivers come first)
-// data/workers/hand.js walks `order` backwards for height above drainage.
+// fim/hand.js walks `order` backwards for height above drainage.
 export function drainageTree(elev, w, h) {
   const n = w * h;
   const filled = new Float64Array(n);
