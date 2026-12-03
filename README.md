@@ -139,6 +139,18 @@ velocity / depth on the hydrofabric flowpaths over time.
   and hover for a readout of every line. KGE / NSE / r / PBIAS / RMSE are
   scored for each run against the observations and for any chosen pair of
   lines (with an optional A − B diff strip), over the visible time window.
+- **Export image** — render an area at any zoom to a PNG, whatever the
+  screen size, with a title, a frame labelled in lon/lat (decimal or
+  degrees-minutes-seconds), Web Mercator or UTM coordinates, a grid at an
+  automatic or chosen step, and a north arrow, scale bar and legend, each in
+  a chosen corner, with an optional drop shadow. The panel shows the map's
+  live zoom beside the export's.
+- **Annotate** — draw on the map: labelled markers (pin or icon badges), text
+  boxes, freehand strokes, lines, arrows, rectangles, circles and polygons,
+  with colour, width, dashes, fill and text size. Select and drag to move,
+  undo/redo, length and area of the selected mark. Marks are map layers, so
+  exported images include them; they're kept in the browser and can be saved
+  to or loaded from GeoJSON.
 - **Live routing (experimental)** — a Muskingum-Cunge "paintbrush": hold the
   mouse over rivers to add lateral inflow and watch it route downstream live.
   The kernel is [rs_route](https://github.com/CIROH-UA/rs_route)'s, compiled to
@@ -202,6 +214,9 @@ src/
     search.js                 search box + suggestions: gages, river groups, catchments
     usgssites.js              always-on USGS catalog gage layer, filtered/coloured by type
     huc.js                    HUC boundary layers per level, and the units under a point
+    export.js                 map image at a zoom + furniture (frame, grid, north arrow, scale, legend)
+    exportgrid.js             export coordinate frames (lon/lat, DMS, Web Mercator, UTM) + grid lines (pure)
+    images.js                 the map's one missing-image resolver, shared by gages and annotations (leaf)
   color/
     colormaps.js              shared colour maps (sequential, diverging)
     scales.js                 continuous transforms (log, sqrt, symlog, …), signed for diffs
@@ -271,6 +286,13 @@ src/
     floodpanel.js             flood mapping panel: flat level, or flooding from the NWM run
     erosionpanel.js           particle erosion panel: interaction, erosion, brushes, terrain reset
     sliders.js                range inputs bound to settings keys, kept in step across panels
+    exportpanel.js            Export Image panel: area, zoom, frame, grid, furniture corners
+    annotatepanel.js          Annotate panel: tools, style of the selected / next mark, undo, GeoJSON
+  annotate/
+    store.js                  annotations as GeoJSON features, selection, undo/redo, saved in localStorage
+    layers.js                 the annotation source + layers, arrowheads, picking
+    tools.js                  pointer input per tool, taking the map's clicks while one is on
+    icons.js                  marker, arrowhead and text-box images drawn on demand
   rain/
     rain.js                   rainfall on the map: canvas cells or catchment means, its clock
     credit.js                 a product's credit as DOM (panel, hydrograph)

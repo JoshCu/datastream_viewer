@@ -116,7 +116,10 @@ The host is the run viewer:
   - `color/*`, `data/access.js`, `map/statepainter.js`, `map/deck.js`;
   - `ui/dom.js`, `ui/sliders.js`, `ui/colormap.js`;
   - `ui/variablecontrol.js`, `ui/timeplot.js`;
-  - `s3/client.js`, the parse worker pool.
+  - `s3/client.js`, the parse worker pool;
+  - `map/images.js`, the map's one missing-image resolver, which modules
+    drawing images on demand (the run's gage icon, annotations) register
+    with.
 - **New shared libraries**, extracted because more than one mode uses them
   (see *Shared libraries to extract*):
   - the DEM service;
@@ -142,7 +145,8 @@ The host is the run viewer:
 | `nexrad` | `src/nexrad/`, `ui/nexradpanel.js`, `workers/nexrad.js`, `bzip2.js` | — | Layer: station dots (an ordinary entry, off by default); one track per radar (`pick`, not `seek`). No cross-plugin deps once bird mode is removed (Migration 0). |
 | `sim` | `src/sim/`, `sim.worker.js`, `vendor/mc_route` | optional `forcing` | Layer: simulated flow (not a track: its clock has no dates). Rain mode turns off without `forcing`. Claims the flowpaths paint. |
 | `gpkg` | `map/gpkg.js`, `ui/gpkgpanel.js`, `workers/gpkg.js` | — | Dynamic layers: one group per uploaded package, one entry per feature table; style targets per table (this session only); accepts `.gpkg` drops. |
-| `export` | `map/export.js`, `ui/exportpanel.js` | — | Layer: the export area box. Renders the map to PNG with the visible layers' legends. Draws its box through a click capture. |
+| `export` | `map/export.js`, `map/exportgrid.js`, `ui/exportpanel.js` | — | Layer: the export area box. Renders the map to PNG with the visible layers' legends. Draws its box through a click capture. |
+| `annotate` | `src/annotate/`, `ui/annotatepanel.js` | — | Layer: the annotations (one entry). Its tools take the map's clicks and drags through a capture (they do it by hand today, in the capture phase on the map container). Images through the core's image resolver. Export includes it for free, being map layers. |
 
 qkrig isn't a plugin. It loads through the S3 browser and the core parsers
 as an ordinary run (or a `grid` run), so it's part of the run pipeline.
@@ -868,7 +872,7 @@ A handler whose layer entry or track is hidden doesn't take part.
 | 10 | catchment → hydrograph on that catchment (forcing plots) | forcing |
 
 Captures: flood's reference pick, the sim water brush, the erosion
-terrain brushes and the export area box. `state.brushActive` goes away.
+terrain brushes, the export area box and the annotation tools. `state.brushActive` goes away.
 
 The brushes and the export box are drags, not clicks. So a capture can ask
 for pointer gestures (`ctx.clicks.capture({ down, move, up })`). The host

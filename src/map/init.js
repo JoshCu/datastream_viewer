@@ -42,6 +42,8 @@ import { setupHuc } from "./huc.js";
 import { setupHucPanel } from "../ui/hucpanel.js";
 import { setupGpkgPanel } from "../ui/gpkgpanel.js";
 import { setupExportPanel } from "../ui/exportpanel.js";
+import { setupAnnotatePanel } from "../ui/annotatepanel.js";
+import { addImageResolver, resolveImage } from "./images.js";
 import { setupStylePanel } from "../ui/stylepanel.js";
 import { setupS3Browser } from "../s3/browser.js";
 import { setupUploadPanel } from "../ui/upload.js";
@@ -139,7 +141,8 @@ export function init() {
   setMap(map);
   syncCredits();
   map.on("style.load", restoreRainAfterStyle);
-  map.setMissingStyleImageResolver(addGageIcon);
+  addImageResolver(addGageIcon);
+  map.setMissingStyleImageResolver(resolveImage);
   map.setStyle("https://tiles.openfreemap.org/styles/liberty", {
     transformStyle: updateIncomingStyle,
   });
@@ -264,6 +267,7 @@ export function init() {
   setupUsgsPanel();
   setupHucPanel();
   setupGpkgPanel();
+  setupAnnotatePanel();
   setupExportPanel();
   setupStylePanel();
   setupSimPanel();

@@ -3238,3 +3238,173 @@ body.hydro-open .sim-map-controls {
     color: var(--accent-primary);
     border-color: var(--accent-primary);
 }
+
+/* Annotate panel */
+.annot-tools {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 4px;
+}
+
+.annot-tool {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    padding: 0;
+    color: var(--text-secondary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.annot-tool svg {
+    width: 17px;
+    height: 17px;
+}
+
+.annot-tool:hover {
+    color: var(--text-primary);
+    border-color: var(--accent-primary);
+}
+
+.annot-tool.active {
+    color: var(--bg-primary);
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+}
+
+.annot-hint {
+    margin: 8px 0;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+.annot-style {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    background: var(--bg-primary);
+    border-radius: var(--radius-md);
+}
+
+.annot-style[hidden],
+.annot-style [hidden] {
+    display: none !important;
+}
+
+.annot-style-title {
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.annot-row {
+    display: grid;
+    grid-template-columns: 84px 1fr;
+    align-items: start;
+    gap: 8px;
+    padding: 4px 0;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.annot-row .style-label {
+    padding-top: 4px;
+}
+
+.annot-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.annot-swatch {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.annot-swatch.active {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 1px;
+}
+
+.annot-swatch-custom {
+    background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+    overflow: hidden;
+}
+
+.annot-swatch-custom::-webkit-color-swatch-wrapper {
+    padding: 0;
+    opacity: 0;
+}
+
+.annot-icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(28px, 1fr));
+    gap: 4px;
+}
+
+.annot-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    padding: 0;
+    background: var(--bg-secondary);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.annot-icon img {
+    max-width: 22px;
+    max-height: 24px;
+}
+
+.annot-icon.active {
+    border-color: var(--accent-primary);
+}
+
+#annotLabel {
+    width: 100%;
+    resize: vertical;
+    font-size: 12px;
+    padding: 6px 8px;
+    cursor: text;
+}
+
+#annotLabel:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.annot-select {
+    padding: 3px 6px;
+    font-size: 11px;
+}
+
+.annot-actions .btn {
+    flex: 1;
+}
+
+#annotInfo {
+    white-space: pre-line;
+}
+
+/* While an annotation tool is on, the map's cursor is the tool's. */
+#map.annot-drawing .maplibregl-canvas-container canvas {
+    cursor: crosshair !important;
+}
+
+#map.annot-selecting .maplibregl-canvas-container canvas {
+    cursor: default !important;
+}

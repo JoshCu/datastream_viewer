@@ -675,6 +675,32 @@ the browser (forecast API for recent days, historical-forecast API back to
 height; bird mode subtracts it from the VAD for airspeed. The panel is opened
 at a point by `showWindsAt()` (right-click menu, bird profiles).
 
+### Annotations (`src/annotate/`, `ui/annotatepanel.js`)
+
+Markers, text boxes, freehand, lines, arrows, rectangles, circles and
+polygons, held as GeoJSON features (`annotate/store.js`) whose properties
+carry their whole look, drawn by one GeoJSON source and a layer per kind
+(`annotate/layers.js`). Being map layers, Export Image includes them. Every
+undoable change goes through `commit()` (or `checkpoint()` then `touch()`
+for a drag); the list and the new-mark style are in localStorage. Images
+(markers per icon + colour, arrowheads, the stretchable text box) are drawn
+on demand from their id (`annotate/icons.js`) through `map/images.js`:
+MapLibre 6 takes **one** `setMissingStyleImageResolver`, so anything else
+drawing images on demand registers there with `addImageResolver` rather
+than replacing the resolver. While a tool is on, `annotate/tools.js` takes
+left mousedown / click / dblclick on the canvas in the **capture phase on the
+map container**, before MapLibre's handlers, so no other click handler fires
+(drag tools also stop the pan). Collapsing the panel turns the tool off.
+
+### Export image (`map/export.js`, `map/exportgrid.js`, `ui/exportpanel.js`)
+
+The live map is resized to the output's pixel size and read back (see the
+file header). The frame and grid are lines of constant x / y in a chosen
+frame (`exportgrid.js`: lon/lat, DMS, Web Mercator, UTM in the area's
+centre zone), drawn as sampled polylines so UTM's slant is true, labelled
+where each crosses an edge. The north arrow, scale bar and legend are
+`{ w, h, draw }` items stacked in their chosen corners.
+
 ### The timeline (`ui/timeline.js`, `ui/timelinedock.js`, `ui/playback.js`)
 
 The one transport, docked along the map's bottom and hidden until a layer with a
