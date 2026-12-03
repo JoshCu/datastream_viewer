@@ -1,7 +1,7 @@
 # Plugin spec (draft)
 
 Status: **draft**, subject to change. Written against `aca11e5`; migration
-steps 0–2 are done (see *Migration*). This describes how the viewer's optional modes become
+steps 0–3 are done (see *Migration*). This describes how the viewer's optional modes become
 plugins that can be enabled individually, and what the host has to provide
 so they stop importing each other.
 
@@ -1368,13 +1368,25 @@ Each step leaves the app working. Commit per step.
    - One worker *script*, one *instance* per user (field, flood, map tiles),
      as before: sharing an instance would queue flood's HAND behind the
      field's routing and both behind the map's edited tiles.
-3. **Settings store.**
+3. **Settings store.** *(done)*
    - `ui/settings.js` with the URL → saved → default rule, `set`/`note`,
      and per-key merge.
    - Port `layerprefs.js`, `open=`, `map=`, `bucket`/`path`, `nwm=`,
      flow units, the style editor's saved values (`styles`) and the
      `panelLayout` cookie (`panels`, migrated once from the cookie) onto it.
    - Then add the Share popover.
+   - As built: everything saved is one localStorage entry (`settings`);
+     the old `layerToggles`, `flowUnits` and `mapStyles` entries and the
+     cookie are migrated once by each component's `legacy()`. A component
+     reaches the address bar once it has changed or came in the URL
+     (`layers` gets there at load, as its controls note their state).
+     `open` is **not remembered yet**: until step 4, opening a panel starts
+     its layer, so a remembered one would start flow particles or the NWM
+     cycle lookup on every visit. Make it `remember: true` in step 4.
+     Components take a `live()` getter for the popover (the camera, which
+     is only noted on `moveend`), and `url: false` (`panels`).
+     `plugins`, `time` and `run` come with the host, the timeline and the
+     variable control.
 4. **Layers menu, visibility out of panels.**
    - Build the menu on the store and move the core toggles into it.
    - Replace every `registerPanelLayer` with an entry or a track's

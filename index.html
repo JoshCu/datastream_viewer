@@ -42,10 +42,14 @@
         document.querySelector('.sidebar').classList.toggle('hide');
     }
     // Keep the panels out of sight until a saved layout is applied, which waits
-    // on the CDN module above (src/ui/panelsettings.js).
-    if (document.cookie.includes('panelLayout=')) {
-        document.documentElement.classList.add('panel-layout-pending');
-    }
+    // on the CDN module above (src/ui/panelsettings.js): the `panels` setting
+    // in the settings store (src/ui/settings.js), or the cookie it replaced.
+    try {
+        var saved = JSON.parse(localStorage.getItem('settings') || '{}');
+        if ((saved && saved.panels) || document.cookie.includes('panelLayout=')) {
+            document.documentElement.classList.add('panel-layout-pending');
+        }
+    } catch (e) {}
     </script>
   </head>
   <body>
@@ -60,6 +64,15 @@
               <path d="M2 12l10 5 10-5" />
             </svg>
             <span>Datastream Viewer</span>
+            <button id="shareBtn" type="button" title="Share this view" aria-label="Share this view" aria-expanded="false" aria-controls="sharePopover">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+                <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+              </svg>
+            </button>
             <button id="panelSettingsBtn" type="button" title="Panel settings" aria-label="Panel settings" aria-expanded="false" aria-controls="panelSettings">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                 <line x1="4" y1="6" x2="20" y2="6" />
@@ -83,6 +96,21 @@
             <button id="panelSettingsReset" type="button">Reset</button>
           </div>
           <ul id="panelSettingsList"></ul>
+        </div>
+
+        <!-- A link to this view with the chosen settings (src/ui/sharepanel.js). -->
+        <div class="panel-settings share-popover" id="sharePopover" hidden>
+          <div class="panel-settings-header">
+            <span>Share this view</span>
+          </div>
+          <ul id="shareList"></ul>
+          <div class="share-link">
+            <input id="shareLink" type="text" readonly aria-label="Link to share" />
+            <div class="share-actions">
+              <button id="shareCopy" type="button">Copy</button>
+              <a id="shareOpen" href="#" target="_blank" rel="noopener">Open in new tab</a>
+            </div>
+          </div>
         </div>
 
           <div class="sidebar-content">

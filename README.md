@@ -257,7 +257,9 @@ src/
     timeline.js               every layer's clock on one axis: tracks, playhead, seek, step
     timelinedock.js           the timeline dock: clips, ruler, zoom, scrubbing
     panels.js                 data-info summary, legend, status lines
-    panelsettings.js          show/hide + reorder the panels, saved in a cookie
+    settings.js               the settings store: URL → saved → default, per-component set/note
+    sharepanel.js             Share popover: pick settings, copy a link to this view
+    panelsettings.js          show/hide + reorder the panels (the `panels` setting)
     panellayers.js            panel icons: glow while the panel's layer shows, click to toggle it
     overlaytooltip.js         forcing / rainfall / HUC hover tooltip + catchment / cell outline
     colormap.js               colour-map picker shared by the run and forcing panels

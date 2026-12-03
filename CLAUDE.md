@@ -155,24 +155,46 @@ Flow is always m³/s in memory, in paint expressions and in colour scales. The
 is `m³/s` (so qkrig's mm/h passes through). Subscribe with
 `onFlowUnitsChange` to re-render. The live sim still shows m³/s.
 
-### URL and layer toggles (`ui/url.js`, `map/layerprefs.js`)
+### Settings, links and sharing (`ui/settings.js`, `ui/sharepanel.js`)
 
-The query string carries the open panels, the S3 location, the camera
-(`map=zoom/lat/lng[/bearing[/pitch]]`, written on `moveend`) and the layer
-toggle buttons (`layers=` the keys that are on). A toggle's starting state is
-the URL's `layers=`, else the last-used set in localStorage, else
-`LAYER_DEFAULTS`. Every change goes to the URL through `noteLayer()`, but only
-a button click calls `saveLayer()`, so opening a link doesn't overwrite
-someone's saved settings. Code that toggles a layer itself (the context
-menu's catchments, the flood panel's terrain) must not save.
+Every link-able or remembered piece of state is a **component** of the
+settings store: `setting({ key, label, default, encode, decode, … })`. Its
+value starts from the URL if it has the parameter (and it decodes; a bad one
+is warned and ignored), else what's saved, else the default. `set(v)` is an
+app change (URL + saved if `remember`), `note(v)` a change made by code
+(URL only), so opening a link changes nothing saved until the user changes
+something, and then only that component. Everything saved is one
+localStorage entry, `settings`; a component's `legacy()` reads where it used
+to be saved, once. A component is mirrored to the address bar once it has
+changed or if it came in the URL, so a plain visit's URL stays plain.
+`merge: "keys"` components (`layers`, `open`) are a Set saved per key
+(`setKey`/`noteKey`). `mirror: false` (`styles`) stays out of the address bar
+unless a link brought it; `url: false` (`panels`) is never in a URL.
+
+Core components: `layers` (`map/layerprefs.js`), `open`, `s3`
+(`bucket`+`path`) and `map` (`ui/url.js`), `units` (`units.js`), `styles`
+(`map/mapstyles.js`), `panels` (`ui/panelsettings.js`) and `nwm`
+(`ui/nwmpanel.js`). `open` isn't remembered yet: opening a panel still
+starts its layer. `map`, `s3` and `nwm` aren't remembered by design.
+
+The Share button in the sidebar header lists every component with a
+summary and builds a link from the ticked ones (`shareLink(keys)`). A
+component at its default starts unticked, ticks are remembered, and Map
+styles start unticked every time.
+
+Layer toggles (`map/layerprefs.js`) keep their API on top of `layers`:
+every change goes to the URL through `noteLayer()`, but only a button click
+calls `saveLayer()`. Code that toggles a layer itself (the context menu's
+catchments, the flood panel's terrain) must not save.
 
 ### Panel settings (`ui/panelsettings.js`)
 
-The sidebar header's menu shows/hides and reorders the panels, saved in the
-`panelLayout` cookie (ids in order, hidden ones prefixed `-`). It moves the real
+The sidebar header's menu shows/hides and reorders the panels, saved as the
+`panels` setting (ids in order, hidden ones prefixed `-`; migrated once from
+the old `panelLayout` cookie). It moves the real
 DOM nodes, so panels stay direct children of `.sidebar-content` and each needs an
 `id` and a `.panel-title`. A new panel needs nothing else: one missing from the
-cookie takes its `index.html` place. `.panel-hidden` only applies to a collapsed
+saved layout takes its `index.html` place. `.panel-hidden` only applies to a collapsed
 panel, so code that opens a panel (`open=`, `showWindsAt`) still reveals it.
 
 ### Panel icons as layer switches (`ui/panellayers.js`)
@@ -194,7 +216,8 @@ driven by feature-state, because a `setFilter` per hover would reload its tiles.
 
 ### Module dependency notes
 
-Keep `state.js` / `config.js` as leaves to avoid cycles. `ui/dom.js` is also a
+Keep `state.js` / `config.js` as leaves to avoid cycles. `ui/settings.js`
+imports nothing either, so any module can register a component. `ui/dom.js` is also a
 leaf (shared `labeledRow`/`iconButton`/`escapeHtml` builders) — build panel rows
 through it rather than concatenating HTML, so escaping stays structural.
 

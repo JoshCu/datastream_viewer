@@ -6,7 +6,7 @@ import { fetchS3Folders, listTrouteFileUrls, listQkrigChoices } from "./client.j
 import { loadFiles } from "../data/loader.js";
 import { setStatus } from "../ui/panels.js";
 import { escapeHtml } from "../ui/dom.js";
-import { syncUrl } from "../ui/url.js";
+import { syncUrl, initialS3Location } from "../ui/url.js";
 
 // Reset the file list back to "no VPU chosen". Four call sites used to
 // inline these three steps, and one of them had already drifted (it left the
@@ -37,9 +37,7 @@ function canLoadLatest() {
 }
 
 export function setupS3Browser() {
-  const urlParams = new URLSearchParams(window.location.search);
-  const bucket = urlParams.get("bucket");
-  const path = urlParams.get("path");
+  const { bucket, path } = initialS3Location() ?? {};
 
   document
     .getElementById("bucketSelect")

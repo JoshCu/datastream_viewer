@@ -1,9 +1,11 @@
 // ====================================================================
 // The sidebar's panel settings menu: show/hide each panel and rearrange them.
 //
-// The layout is saved in a cookie as the panel ids in display order, hidden
-// ones prefixed with "-" (dataPanel.-varPanel.s3Panel...). No cookie means the
-// order in index.html, all shown. The DOM is the live state: the menu's rows
+// The layout is the `panels` setting (ui/settings.js; saved, never in a
+// URL): the panel ids in display order, hidden ones prefixed with "-"
+// (dataPanel.-varPanel.s3Panel...). Nothing saved means the order in
+// index.html, all shown. It used to be the `panelLayout` cookie, which is read
+// once into the store and deleted. The DOM is the live state: the menu's rows
 // are rebuilt from it on opening, and saving reads it back.
 //
 // Hiding is a preference, not a lock. A hidden collapsible panel that something
@@ -12,10 +14,29 @@
 // main.css. The checkbox keeps showing the preference.
 // ====================================================================
 import { stopPanelLayer } from "./panellayers.js";
+import { setting } from "./settings.js";
 
 const COOKIE = "panelLayout";
-const COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
 const HIDDEN = "panel-hidden";
+
+function readCookie() {
+  const prefix = `${COOKIE}=`;
+  const entry = document.cookie.split("; ").find((c) => c.startsWith(prefix));
+  return entry ? entry.slice(prefix.length) : null;
+}
+
+const layoutSetting = setting({
+  key: "panels",
+  label: "Panel layout",
+  default: null,
+  url: false,
+  legacy: () => {
+    const raw = readCookie();
+    if (raw == null) return undefined;
+    document.cookie = `${COOKIE}=; max-age=0; SameSite=Lax`;
+    return raw || undefined;
+  },
+});
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,23 +45,17 @@ let defaultOrder; // Panel ids as index.html has them.
 
 const panelElements = () => [...container.children].filter((el) => el.classList.contains("panel"));
 
-// ---- Cookie ----------------------------------------------------------
-
-function readCookie() {
-  const prefix = `${COOKIE}=`;
-  const entry = document.cookie.split("; ").find((c) => c.startsWith(prefix));
-  return entry ? entry.slice(prefix.length) : null;
-}
+// ---- Saving ----------------------------------------------------------
 
 function saveLayout() {
   const layout = panelElements()
     .map((el) => (el.classList.contains(HIDDEN) ? "-" : "") + el.id)
     .join(".");
-  document.cookie = `${COOKIE}=${layout}; max-age=${COOKIE_MAX_AGE_S}; SameSite=Lax`;
+  layoutSetting.set(layout);
 }
 
 // Saved ids in order, without any panel that no longer exists. A panel newer
-// than the cookie goes after whichever panel it follows in index.html.
+// than the saved layout goes after whichever panel it follows in index.html.
 function savedOrder(tokens) {
   const order = tokens.map((t) => t.replace(/^-/, "")).filter((id) => defaultOrder.includes(id));
   defaultOrder.forEach((id, i) => {
@@ -63,16 +78,13 @@ function applyOrder(ids) {
 }
 
 function applySavedLayout() {
-  const raw = readCookie();
+  const raw = layoutSetting.value;
   if (!raw) return;
   const tokens = raw.split(".");
   applyOrder(savedOrder(tokens));
   for (const token of tokens) {
     if (token.startsWith("-")) $(token.slice(1))?.classList.add(HIDDEN);
   }
-  // Browsers cap a script-set cookie's lifetime (Brave 180 days, below the
-  // max-age asked for), so renew it on each visit rather than only on a change.
-  saveLayout();
 }
 
 function setPanelShown(panel, shown) {
@@ -186,7 +198,8 @@ function setMenuOpen(open) {
 }
 
 function resetLayout() {
-  document.cookie = `${COOKIE}=; max-age=0; SameSite=Lax`;
+  layoutSetting.note(null);
+  layoutSetting.clearSaved();
   applyOrder(defaultOrder);
   for (const panel of panelElements()) setPanelShown(panel, true);
   buildRows();
@@ -199,7 +212,7 @@ export function setupPanelSettings() {
   defaultOrder = panelElements().map((el) => el.id);
 
   applySavedLayout();
-  // Set by the inline script in index.html when there's a cookie to apply.
+  // Set by the inline script in index.html when there's a layout to apply.
   document.documentElement.classList.remove("panel-layout-pending");
 
   const menu = $("panelSettings");

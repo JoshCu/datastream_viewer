@@ -87,8 +87,8 @@ body {
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
+#shareBtn,
 #panelSettingsBtn {
-    margin-left: auto;
     background: none;
     border: none;
     padding: 0;
@@ -97,6 +97,11 @@ body {
     cursor: pointer;
 }
 
+#shareBtn {
+    margin-left: auto;
+}
+
+#shareBtn svg,
 #panelSettingsBtn svg {
     width: 20px;
     height: 20px;
@@ -273,7 +278,8 @@ body {
 
 .panel-settings[hidden],
 .sidebar.hide .panel-settings,
-.sidebar.hide #panelSettingsBtn {
+.sidebar.hide #panelSettingsBtn,
+.sidebar.hide #shareBtn {
     display: none;
 }
 
@@ -370,6 +376,71 @@ body {
 
 .panel-settings-row input:not(:checked) ~ * {
     opacity: 0.5;
+}
+
+/* Share popover (ui/sharepanel.js): the panel menu's look, a row per setting
+   with a summary of its value, and the link. */
+#shareList {
+    list-style: none;
+}
+
+.share-popover .panel-settings-row label {
+    padding: 6px var(--space-sm);
+}
+
+.share-summary {
+    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.share-label {
+    flex: none;
+}
+
+.share-link {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    border-top: 1px solid var(--border-color);
+    margin-top: var(--space-xs);
+}
+
+.share-link input {
+    width: 100%;
+    padding: 4px 6px;
+    font: inherit;
+    font-size: 11px;
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+}
+
+.share-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: 12px;
+}
+
+.share-actions button {
+    background: none;
+    border: 1px solid var(--accent-primary);
+    border-radius: var(--radius-sm);
+    padding: 2px var(--space-sm);
+    font: inherit;
+    color: var(--accent-primary);
+    cursor: pointer;
+}
+
+.share-actions a {
+    color: var(--text-secondary);
 }
 
 /* Aura on panels opened by a shared link (?open=...). Removed on animationend

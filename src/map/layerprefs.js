@@ -4,7 +4,8 @@
 // recorded.
 //
 // Starting state: the URL's `layers=` (the keys that are on) when present,
-// else the last-used settings in localStorage, else LAYER_DEFAULTS.
+// else the last-used settings, else LAYER_DEFAULTS: the `layers` component of
+// the settings store (ui/settings.js), saved per key.
 //
 // Every change, from a click or from code (the context menu's upstream
 // highlight turning catchments on, the flood panel turning terrain on), is
@@ -13,9 +14,9 @@
 // with other settings doesn't overwrite the last-used ones until you
 // change something yourself.
 // ====================================================================
-import { setUrlParam } from "../ui/url.js";
+import { setting } from "../ui/settings.js";
 
-const STORAGE_KEY = "layerToggles";
+const LEGACY_KEY = "layerToggles";
 
 // Also the URL's key order.
 export const LAYER_DEFAULTS = {
@@ -34,62 +35,50 @@ export const LAYER_DEFAULTS = {
   huc10: false,
   huc12: false,
 };
+const KEYS = Object.keys(LAYER_DEFAULTS);
 
-function readSaved() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    return saved && typeof saved === "object" ? saved : {};
-  } catch {
-    return {};
-  }
-}
+// The `layers` component (ui/settings.js): the set of keys that are on,
+// saved per key.
+const layers = setting({
+  key: "layers",
+  label: "Visible layers",
+  merge: "keys",
+  default: KEYS.filter((k) => LAYER_DEFAULTS[k]),
+  encode: (on) => KEYS.filter((k) => on.includes(k)).join(","),
+  decode: (s) => s.split(",").filter((k) => k in LAYER_DEFAULTS),
+  // Before the store: { key: bool } under "layerToggles".
+  legacy: () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LEGACY_KEY) || "null");
+      localStorage.removeItem(LEGACY_KEY);
+      return saved && typeof saved === "object" ? saved : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+});
 
-function readUrl() {
-  const p = new URLSearchParams(window.location.search);
-  if (!p.has("layers")) return null;
-  const on = new Set(p.get("layers").split(",").filter(Boolean));
-  return Object.fromEntries(Object.keys(LAYER_DEFAULTS).map((k) => [k, on.has(k)]));
-}
-
-const initial = readUrl() ?? { ...LAYER_DEFAULTS, ...readSaved() };
-const current = { ...initial };
+const initial = new Set(layers.value);
 
 export function initialLayer(key) {
-  return initial[key] === true;
+  return initial.has(key);
 }
 
 export function layerOn(key) {
-  return current[key] === true;
+  return layers.has(key);
 }
-
-const listeners = new Set();
 
 // fn(): a layer's state changed, from a click or from code.
 export function onLayerChange(fn) {
-  listeners.add(fn);
+  layers.onChange(() => fn());
 }
 
 // Record a layer's state in the URL.
 export function noteLayer(key, on) {
-  if (current[key] === on) return;
-  current[key] = on;
-  writeUrl();
-  listeners.forEach((fn) => fn());
+  layers.noteKey(key, on);
 }
 
 // A click on the layer's button: record it and remember it as last used.
 export function saveLayer(key, on) {
-  noteLayer(key, on);
-  const saved = readSaved();
-  saved[key] = on;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-  } catch {
-    // Storage full or blocked: the URL still has it.
-  }
-}
-
-export function writeUrl() {
-  const on = Object.keys(LAYER_DEFAULTS).filter((k) => current[k]);
-  setUrlParam("layers", on.join(","));
+  layers.setKey(key, on);
 }

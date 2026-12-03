@@ -8,7 +8,8 @@
 // reaches the view's tiles hold, and the tiles already thin by stream order
 // with zoom, so there's no order option either.
 //
-// URL: nwm=<config>/<YYYYMMDDHH>[/<member>]
+// URL: nwm=<config>/<YYYYMMDDHH>[/<member>] (the `nwm` component,
+// ui/settings.js; not remembered).
 // ====================================================================
 import { map } from "../state.js";
 import { NWM_CONFIGS, NWM_CONFIRM_BYTES, REACH_SETS } from "../config.js";
@@ -17,7 +18,7 @@ import { setNwmVisible } from "../map/interactions.js";
 import { layerOn, saveLayer } from "../map/layerprefs.js";
 import { registerPanelLayer } from "./panellayers.js";
 import { setStatus } from "./panels.js";
-import { setUrlParam } from "./url.js";
+import { setting } from "./settings.js";
 
 const $ = (id) => document.getElementById(id);
 const status = (kind, text) => setStatus(kind, text, "nwm");
@@ -88,20 +89,35 @@ function syncConfigControls() {
   $("nwmHour").value = String(Number.isFinite(h) ? h - (h % cfg.every) : 0);
 }
 
+const cycleSetting = setting({
+  key: "nwm",
+  label: "NWM forecast",
+  default: null,
+  remember: false,
+  decode: (raw) => {
+    const [key, stamp] = raw.split("/");
+    return NWM_CONFIGS[key] && /^\d{10}$/.test(stamp ?? "") ? raw : undefined;
+  },
+  summary: (v) => {
+    if (!v) return "—";
+    const [key, stamp, member] = v.split("/");
+    const when = `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)} ${stamp.slice(8, 10)}z`;
+    return [NWM_CONFIGS[key].label, when, member && `member ${member}`].filter(Boolean).join(" · ");
+  },
+});
+
 function writeUrl() {
   const s = settings();
   if (!s.cycle) return;
   const c = s.cycle;
   const stamp = `${c.getUTCFullYear()}${pad(c.getUTCMonth() + 1)}${pad(c.getUTCDate())}${pad(c.getUTCHours())}`;
   const member = config().members ? [s.member] : [];
-  setUrlParam("nwm", [s.config, stamp, ...member].join("/"));
+  cycleSetting.set([s.config, stamp, ...member].join("/"));
 }
 
 function readUrl() {
-  const raw = new URLSearchParams(window.location.search).get("nwm");
-  if (!raw) return false;
-  const [key, stamp, member] = raw.split("/");
-  if (!NWM_CONFIGS[key] || !/^\d{10}$/.test(stamp ?? "")) return false;
+  if (!cycleSetting.fromUrl) return false;
+  const [key, stamp, member] = cycleSetting.value.split("/");
   $("nwmConfig").value = key;
   syncConfigControls();
   const d = new Date(

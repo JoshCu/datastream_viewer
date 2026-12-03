@@ -2,33 +2,46 @@
 // Display units for flow: m³/s (as loaded) or ft³/s. Data stays in m³/s
 // everywhere; only what's shown converts. Conversion is keyed on the unit
 // string, so anything not in m³/s (qkrig's mm/h, velocity, depth) passes
-// through untouched. The choice is remembered in localStorage.
+// through untouched. The choice is the `units` setting (ui/settings.js):
+// remembered, and carried by a link.
 // ====================================================================
 import { CFS_TO_CMS } from "./config.js";
+import { setting } from "./ui/settings.js";
 
-const KEY = "flowUnits";
+const LEGACY_KEY = "flowUnits";
 const CMS = "m³/s";
 const CFS = "ft³/s";
 const listeners = new Set();
 
-function saved() {
-  try {
-    return localStorage.getItem(KEY) === "cfs" ? "cfs" : "cms";
-  } catch {
-    return "cms";
-  }
-}
+// The `units` component (ui/settings.js): remembered, and in a link.
+const units = setting({
+  key: "units",
+  label: "Flow units",
+  default: "cms",
+  decode: (s) => (s === "cfs" || s === "cms" ? s : undefined),
+  summary: (v) => (v === "cfs" ? CFS : CMS),
+  legacy: () => {
+    try {
+      const v = localStorage.getItem(LEGACY_KEY);
+      localStorage.removeItem(LEGACY_KEY);
+      return v === "cfs" || v === "cms" ? v : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+});
 
-let current = saved();
+let current = units.value;
+units.onChange((v) => {
+  current = v;
+  for (const fn of listeners) fn(current);
+});
 
 export const flowUnits = () => current;
 
-export function setFlowUnits(units) {
-  current = units === "cfs" ? "cfs" : "cms";
-  try {
-    localStorage.setItem(KEY, current);
-  } catch {}
-  for (const fn of listeners) fn(current);
+// The units picker: an app change, so it's saved.
+export function setFlowUnits(next) {
+  units.set(next === "cfs" ? "cfs" : "cms");
 }
 
 export const onFlowUnitsChange = (fn) => listeners.add(fn);

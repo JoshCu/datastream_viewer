@@ -74,7 +74,7 @@ import { setupErosionPanel } from "../ui/erosionpanel.js";
 import { setRunColormapId } from "../ui/colormap.js";
 import { initialMapView, syncMapView } from "../ui/url.js";
 import { setupPanelSettings } from "../ui/panelsettings.js";
-import { writeUrl as writeLayersUrl } from "./layerprefs.js";
+import { setupSharePanel } from "../ui/sharepanel.js";
 import { syncCredits } from "./credits.js";
 import { invalidateRainView, rainDivideTileLoaded, restoreRainAfterStyle } from "../rain/rain.js";
 import { setupRainPanel } from "../ui/rainpanel.js";
@@ -103,6 +103,7 @@ export function init() {
   // Before anything that can fail on a missing CDN library: it also uncovers
   // the panels (panel-layout-pending).
   setupPanelSettings();
+  setupSharePanel();
 
   // Each module owns its own reaction to the active run changing; the loader
   // just announces it. Order matters only in that a live sim must hand the
@@ -231,9 +232,6 @@ export function init() {
   // Keep the camera in the URL. Not written until the first move, so a plain
   // visit's URL stays plain.
   map.on("moveend", () => syncMapView(map));
-  // Each layer control applies its starting state on load; then put the
-  // whole set in the URL, so the link reproduces it.
-  map.once("load", writeLayersUrl);
 
   // Warm the shared parquet-wasm binary once the map has settled, so its 6.5MB
   // fetch doesn't contend with the basemap style, glyphs and first tiles. It

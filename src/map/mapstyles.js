@@ -1,7 +1,8 @@
 // ====================================================================
 // User style choices for the map's own layers: one declarative entry per
 // target, each with its controls' defaults and an apply(values) that paints
-// them. Saved in localStorage and re-applied after a style load.
+// them. Saved as the `styles` setting (ui/settings.js) and re-applied after
+// a style load.
 //
 // GeoPackage tables are styled through map/gpkg.js (setGpkgLayerStyle),
 // per session, since a package's tables only exist while it's loaded.
@@ -10,10 +11,12 @@
 // (the HUC levels), as the plugin spec lists targets by owner.
 // ====================================================================
 import { map } from "../state.js";
+import { setting } from "../ui/settings.js";
 import { HUC_LEVELS, hucLineLayer } from "../config.js";
 import { BASE_FLOWPATH_PAINT, BASE_NWM_PAINT, mapWidthStops, setFlowpathCustom } from "./flowpathstyle.js";
 import { ORDER_FADE_OPACITY } from "./basemap-style.js";
 
+// Where the values were saved before the settings store.
 const STORAGE_KEY = "mapStyles";
 
 // "rgb(0, 119, 187)" -> "#0077bb", for <input type="color">.
@@ -83,31 +86,53 @@ export const STYLE_TARGETS = [
 
 const defaults = (t) => Object.fromEntries(Object.entries(t.props).map(([k, p]) => [k, p.def]));
 
-function loadSaved() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? {};
-  } catch {
-    return {};
-  }
-}
-
-const saved = loadSaved();
-const values = Object.fromEntries(STYLE_TARGETS.map((t) => [t.key, { ...defaults(t), ...saved[t.key] }]));
-
-function save() {
-  // Only what differs from the defaults, so a changed default still reaches
-  // everyone who never touched that control.
+// What differs from the defaults: { targetKey: { prop: value } }. Only that
+// is kept, so a changed default still reaches everyone who never touched that
+// control.
+function changedValues() {
   const out = {};
   for (const t of STYLE_TARGETS) {
     const d = defaults(t);
     const changed = Object.entries(values[t.key]).filter(([k, v]) => v !== d[k]);
     if (changed.length) out[t.key] = Object.fromEntries(changed);
   }
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
-  } catch {
-    // Private mode / blocked storage: the choice still applies this session.
-  }
+  return out;
+}
+
+// The `styles` component (ui/settings.js): remembered, but personal, so it's
+// only in a link when ticked in the Share popover (mirror: false).
+const styles = setting({
+  key: "styles",
+  label: "Map styles",
+  default: {},
+  mirror: false,
+  encode: (v) => (Object.keys(v).length ? JSON.stringify(v) : null),
+  decode: (s) => {
+    const v = JSON.parse(s);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
+  },
+  summary: (v) => {
+    const keys = Object.keys(v);
+    const names = STYLE_TARGETS.filter((t) => keys.includes(t.key)).map((t) => t.label);
+    return keys.length ? `${keys.length} changed (${names.join(", ")})` : "defaults";
+  },
+  // Before the store: the same object under "mapStyles".
+  legacy: () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_KEY);
+      return raw && raw !== "{}" ? raw : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+});
+
+const saved = styles.value;
+const values = Object.fromEntries(STYLE_TARGETS.map((t) => [t.key, { ...defaults(t), ...saved[t.key] }]));
+
+function save() {
+  styles.set(changedValues());
 }
 
 export const styleValues = (key) => values[key];
