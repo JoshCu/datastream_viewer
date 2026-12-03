@@ -6,8 +6,7 @@
 // ====================================================================
 import { HUC_LEVELS } from "../config.js";
 import { runTask } from "./loader.js";
-import { matchScore } from "./usgscatalog.js";
-import { compact, nameWords } from "./workers/usgscatalog.js";
+import { compact, matchScore, nameWords } from "./namematch.js";
 
 const LEVEL_BY_LENGTH = new Map(HUC_LEVELS.map((level) => [Number(level.key.slice(3)), level]));
 const MAX_RESULTS = 6;

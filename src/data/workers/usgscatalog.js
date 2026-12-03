@@ -8,9 +8,6 @@
 // cursor-chained, so it's split into id ranges fetched in parallel (~5 s
 // cold vs ~12 s as one chain). POST/CQL-JSON is blocked; cql-text on GET
 // works.
-//
-// The name helpers at the bottom are shared with the main thread's search
-// (data/usgscatalog.js), so both sides normalize names the same way.
 // ====================================================================
 import { USGS_API, USGS_OBS_TYPES } from "../../config.js";
 
@@ -147,73 +144,4 @@ function buildCatalog(slices) {
     if (Number.isNaN(span[2])) span[2] = null;
   }
   return { fetchedAt: Date.now(), params, sites: [...sites.values()] };
-}
-
-// ---- Name normalization (shared with the main thread) -------------------
-
-// USGS station-name abbreviations, expanded so "TOMBIGBEE R" and "Tombigbee
-// River" read the same.
-const ABBREV = {
-  R: "RIVER", RV: "RIVER", RIV: "RIVER",
-  CR: "CREEK", CK: "CREEK", CRK: "CREEK", C: "CREEK",
-  BR: "BRANCH", BRN: "BRANCH", BK: "BROOK",
-  NB: "NORTH BRANCH", SB: "SOUTH BRANCH", EB: "EAST BRANCH", WB: "WEST BRANCH", MB: "MIDDLE BRANCH",
-  FK: "FORK", TR: "TRIBUTARY", TRIB: "TRIBUTARY",
-  LK: "LAKE", RES: "RESERVOIR", RESV: "RESERVOIR",
-  BYU: "BAYOU", CNL: "CANAL", SL: "SLOUGH", SLO: "SLOUGH",
-  DIV: "DIVERSION", DR: "DRAIN", BRK: "BROOK",
-  N: "NORTH", S: "SOUTH", E: "EAST", W: "WEST",
-  NO: "NORTH", SO: "SOUTH", M: "MIDDLE", MID: "MIDDLE",
-  NF: "NORTH FORK", SF: "SOUTH FORK", EF: "EAST FORK", WF: "WEST FORK", MF: "MIDDLE FORK",
-  L: "LITTLE", LTL: "LITTLE", LIT: "LITTLE",
-  ST: "SAINT", STE: "SAINTE", FT: "FORT", MT: "MOUNT", MTN: "MOUNTAIN",
-  SPG: "SPRING", SPGS: "SPRINGS", HBR: "HARBOR", PT: "POINT",
-};
-
-// Words that end the waterbody part of a station name ("X RIVER AT Y").
-const LOCATORS = new Set([
-  "AT", "NEAR", "NR", "ABOVE", "ABV", "AB", "BELOW", "BLW", "BL", "BLO", "BEL",
-  "UPSTREAM", "DOWNSTREAM", "US", "DS", "IN", "ON", "OFF", "AND", "TO",
-]);
-
-// A waterbody part has to name one, or it's not worth grouping by ("15N 20E
-// 23ABC1", lake-gage station codes, etc.).
-const WATERBODY = /\b(RIVER|CREEK|BRANCH|FORK|RUN|BROOK|LAKE|RESERVOIR|BAYOU|CANAL|SLOUGH|DRAIN|DITCH|WASH|STREAM|KILL|SPRINGS?|BAY|HARBOR|INLET|SOUND|CHANNEL|TRIBUTARY|POND|ARROYO|DRAW|GULCH|PRONG|DIVERSION|ESTUARY|LAGOON|OUTLET|FALLS|SWAMP|HOLLOW|DRAFT)\b/;
-// ...and something besides these, or "UNNAMED TRIBUTARY" would group a
-// hundred unrelated streams.
-const GENERIC = new Set([
-  "TRIBUTARY", "UNNAMED", "UT", "BRANCH", "FORK",
-  "NORTH", "SOUTH", "EAST", "WEST", "MIDDLE", "THE", "OF", "TO",
-]);
-
-// Uppercase words with abbreviations expanded: "Tombigbee R. nr Coffeeville"
-// -> ["TOMBIGBEE", "RIVER", "NR", "COFFEEVILLE"]. "@" is kept as a word.
-export function nameWords(text) {
-  const words = String(text || "")
-    .toUpperCase()
-    .replace(/@/g, " AT ")
-    .split(/[^A-Z0-9]+/)
-    .filter(Boolean);
-  return words.flatMap((w) => (ABBREV[w] ? ABBREV[w].split(" ") : [w]));
-}
-
-// Letters and digits only: "TOM BIGBEE" and "TOMBIGBEE" compare equal.
-export function compact(words) {
-  return words.join("");
-}
-
-// The waterbody a station is on, normalized ("TOMBIGBEE RIVER"), or null.
-// It's the words before the first locator ("... AT ...", "... NR ...").
-// A name with no locator before its first comma ("SOUCOOK RIVER, AT ...")
-// takes that whole first part.
-export function waterbodyOf(name) {
-  const parts = String(name || "").split(",");
-  const words = nameWords(parts[0]);
-  let stop = words.findIndex((w, i) => i > 0 && LOCATORS.has(w));
-  if (stop < 0) stop = parts.length > 1 ? words.length : 0;
-  if (stop <= 0) return null;
-  const head = words.slice(0, stop);
-  const body = head.join(" ");
-  if (!WATERBODY.test(body) || head.every((w) => GENERIC.has(w))) return null;
-  return body;
 }

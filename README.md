@@ -223,6 +223,7 @@ src/
     metrics.js                series alignment + KGE / NSE / PBIAS / … (pure)
     usgs.js                   USGS gage metadata + observed discharge client
     usgscatalog.js            USGS site catalog: IndexedDB cache, river groups, fuzzy search
+    namematch.js              name normalization + match scoring for search (USGS, HUC; pure leaf)
     usgsdams.js               gages just below a dam / with no dams upstream (usgsdams.json)
     hucindex.js               hydrologic units by name or code, for search
     diff.js                   A − B diff of two loaded runs

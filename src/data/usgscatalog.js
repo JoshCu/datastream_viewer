@@ -18,7 +18,7 @@ import {
   USGS_ACTIVE_WINDOW_MS,
   USGS_OBS_TYPES,
 } from "../config.js";
-import { nameWords, compact, waterbodyOf } from "./workers/usgscatalog.js";
+import { compact, matchScore, nameWords } from "./namematch.js";
 
 const DB_NAME = "datastream-viewer-usgs";
 const STORE = "catalog";
@@ -274,33 +274,41 @@ export function catalogMeta(id) {
   };
 }
 
+// ---- Waterbodies -----------------------------------------------------------
+
+// Words that end the waterbody part of a station name ("X RIVER AT Y").
+const LOCATORS = new Set([
+  "AT", "NEAR", "NR", "ABOVE", "ABV", "AB", "BELOW", "BLW", "BL", "BLO", "BEL",
+  "UPSTREAM", "DOWNSTREAM", "US", "DS", "IN", "ON", "OFF", "AND", "TO",
+]);
+
+// A waterbody part has to name one, or it's not worth grouping by ("15N 20E
+// 23ABC1", lake-gage station codes, etc.).
+const WATERBODY = /\b(RIVER|CREEK|BRANCH|FORK|RUN|BROOK|LAKE|RESERVOIR|BAYOU|CANAL|SLOUGH|DRAIN|DITCH|WASH|STREAM|KILL|SPRINGS?|BAY|HARBOR|INLET|SOUND|CHANNEL|TRIBUTARY|POND|ARROYO|DRAW|GULCH|PRONG|DIVERSION|ESTUARY|LAGOON|OUTLET|FALLS|SWAMP|HOLLOW|DRAFT)\b/;
+// ...and something besides these, or "UNNAMED TRIBUTARY" would group a
+// hundred unrelated streams.
+const GENERIC = new Set([
+  "TRIBUTARY", "UNNAMED", "UT", "BRANCH", "FORK",
+  "NORTH", "SOUTH", "EAST", "WEST", "MIDDLE", "THE", "OF", "TO",
+]);
+
+// The waterbody a station is on, normalized ("TOMBIGBEE RIVER"), or null.
+// It's the words before the first locator ("... AT ...", "... NR ...").
+// A name with no locator before its first comma ("SOUCOOK RIVER, AT ...")
+// takes that whole first part.
+export function waterbodyOf(name) {
+  const parts = String(name || "").split(",");
+  const words = nameWords(parts[0]);
+  let stop = words.findIndex((w, i) => i > 0 && LOCATORS.has(w));
+  if (stop < 0) stop = parts.length > 1 ? words.length : 0;
+  if (stop <= 0) return null;
+  const head = words.slice(0, stop);
+  const body = head.join(" ");
+  if (!WATERBODY.test(body) || head.every((w) => GENERIC.has(w))) return null;
+  return body;
+}
+
 // ---- Search ---------------------------------------------------------------
-
-// Share of the query's trigrams found in `text`: catches typos the
-// substring tests miss ("TOMBIGBE", "TOMBIGBY").
-function trigramScore(q, text) {
-  if (q.length < 4) return 0;
-  let hits = 0;
-  const n = q.length - 2;
-  for (let i = 0; i < n; i++) if (text.includes(q.slice(i, i + 3))) hits++;
-  return hits / n;
-}
-
-// How well normalized query words match a name (0 = not at all). Spaces are
-// ignored for the main test, so "TOM BIGBEE" finds "TOMBIGBEE RIVER". Without
-// `fuzzy` the typo test, by far the slowest part, is skipped.
-export function matchScore(qWords, qCompact, words, compactName, fuzzy = true) {
-  const at = compactName.indexOf(qCompact);
-  if (at === 0) return 4;
-  if (at > 0) return 3;
-  // Every query word starts a name word; better when the first leads.
-  if (qWords.every((q) => words.some((w) => w.startsWith(q)))) {
-    return words[0].startsWith(qWords[0]) ? 2.5 : 2;
-  }
-  if (!fuzzy) return 0;
-  const tri = trigramScore(qCompact, compactName);
-  return tri >= 0.7 ? tri : 0;
-}
 
 // Sites and river groups matching free text, best first:
 //   { groups: [group], sites: [site] }
