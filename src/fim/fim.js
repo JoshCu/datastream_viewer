@@ -15,7 +15,7 @@
 //   stream's cells drain to the next reach down.
 // - An NWM run's stage is from flow / velocity. An ngen (hydrofabric) run's
 //   reach is the outlet wb-N of each COMID (the NextGen ↔ NWM crosswalk,
-//   data/nwm.js), and its stage is t-route's own depth where the run has it
+//   data/networks.js), and its stage is t-route's own depth where the run has it
 //   (else flow / velocity), or flow / velocity by choice (setFimDepthFrom);
 //   either way measured against the NWM channel.
 // - The NWM tiles are read from an invisible layer (FIM_NWM_LOADER) on
@@ -50,7 +50,7 @@ import { demSource, visibleBox, boxAt, newFlowWorker } from "../flow/field.js";
 import { deltasFor } from "../flow/terrain.js";
 import { onTimeChange } from "../ui/time.js";
 import { onActiveDatasetChange } from "../data/sources.js";
-import { ngenCrosswalk, outletWbOf } from "../data/nwm.js";
+import { ngenCrosswalk, outletWbOf } from "../data/networks.js";
 import { channelOf, stageFor, stageForDepth } from "./stage.js";
 import { createGpuPainter } from "./gpupaint.js";
 

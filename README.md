@@ -227,7 +227,8 @@ src/
     usgsdams.js               gages just below a dam / with no dams upstream (usgsdams.json)
     hucindex.js               hydrologic units by name or code, for search
     diff.js                   A − B diff of two loaded runs
-    nwm.js                    NWM file names, newest cycle, COMID table + crosswalk cache, load plan + run
+    networks.js               core network facts: NWM file names, COMID table, NextGen crosswalk (IndexedDB)
+    nwm.js                    NWM newest cycle, load plan + run
     retro.js                  NWM retrospective single-reach series + HEAD-measured estimate
     rain.js                   rainfall stores: STAC lookup, load plans from shard indexes, grid + point reads
     loader.js                 load orchestration + the parse/merge worker pool

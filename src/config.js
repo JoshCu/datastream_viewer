@@ -300,7 +300,7 @@ export const NWM_VARIABLES = { flow: "streamflow", velocity: "velocity" };
 // so these come from ncdump (identical in every configuration).
 export const NWM_SCALE = 0.01;
 export const NWM_FILL = -999900;
-// Configurations. `folder`/`file` build the object key (see data/nwm.js):
+// Configurations. `folder`/`file` build the object key (see data/networks.js):
 //   nwm.YYYYMMDD/<folder>/nwm.tHHz.<product>.<file>.<step>.conus.nc
 // `{m}` is the ensemble member. `steps` lists the step suffixes, `every` is
 // the cycle interval in hours, `stride` the default time stride.

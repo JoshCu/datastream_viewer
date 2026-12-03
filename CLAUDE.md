@@ -272,7 +272,9 @@ v3, v1 B-tree) and `decodeChunk()` undoes the filters. Variable attributes
 are in dense storage the reader doesn't walk, so scale/fill are constants
 in `config.js` (`NWM_SCALE`, `NWM_FILL`). `feature_id` is the same sorted
 COMID list in every file: it's read once and cached in IndexedDB, and its
-compressed size is a fingerprint each hour re-checks. The main thread maps
+compressed size is a fingerprint each hour re-checks. That table, the file
+names (`nwmFileUrl`) and the NextGen crosswalk are core network facts in
+`data/networks.js`, since the retrospective and the flood map need them too. The main thread maps
 COMIDs to file rows and sends a sorted row list; the worker fetches only
 the chunks those rows fall in. "Load viewport" takes the COMIDs in
 the NWM flowline tiles loaded for the view (`querySourceFeatures`, turning
@@ -651,7 +653,7 @@ Per timestep (`onTimeChange` in `ui/time.js`, the subscription
 RouteLink compound channel (z = 1 / `ChSlp`), less the bankfull depth by
 default: an NWM run's from flow ÷ velocity; an **ngen run's** from t-route's
 `depth` (else flow ÷ velocity) on the reach's **outlet wb-N**, looked up in the
-NextGen ↔ NWM crosswalk (`ngenCrosswalk()` in `data/nwm.js`, parse-worker
+NextGen ↔ NWM crosswalk (`ngenCrosswalk()` in `data/networks.js`, parse-worker
 task `crosswalk`, one 2.4 MB GET then IndexedDB; exactly one flowpath per
 COMID is its outlet). The image is drawn by `fim/gpupaint.js` (WebGL2: HAND
 and reach numbers uploaded as textures once per field, the stages as a small
