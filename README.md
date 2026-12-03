@@ -233,7 +233,8 @@ src/
     workers/
       parse.worker.js         module worker hosting the parsers, merge + forcing fetches
       merge.js                mergeDatasets + bounds (worker-side, pure)
-      hdf5layout.js           async HDF5 layout reader: forcing files + chunked NWM output (pure)
+      hdf5.js                 async HDF5 layout reader: forcing files + chunked NWM output (pure)
+      ranges.js               byte-range fetcher (URL or File) + row-run planning (pure)
       nwm.js                  NWM channel_rt hour reads over range requests (pure)
       retro.js                retrospective zarr chunk reads + column extraction (pure)
       rain.js                 Icechunk rainfall reads: metadata, shard indexes, sampled tiles (pure)

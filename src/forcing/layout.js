@@ -2,7 +2,7 @@
 // Forcing file layouts: which bytes hold which catchment rows.
 //
 // A layout ({ ids, variables }) is scanned once per file in a worker
-// (data/workers/hdf5layout.js, ~1–2 MB of range reads) and cached in memory
+// (data/workers/hdf5.js, ~1–2 MB of range reads) and cached in memory
 // and IndexedDB keyed by the file URL. Offsets differ between files, even
 // between forecast cycles of the same VPU, so the URL is the only safe key.
 // Dropped local files are scanned every time (it's a local read).

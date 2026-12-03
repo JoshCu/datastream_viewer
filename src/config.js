@@ -434,8 +434,8 @@ export const FIM_MAX_CELLS = 4_000_000;
 // The image is one WebGL texture, so neither side may pass this.
 export const FIM_MAX_SIDE = 4096;
 // What one extra range request is worth in transferred bytes, when deciding
-// whether to merge nearby rows into one request (data/workers/forcing.js).
-export const FORCING_REQUEST_COST_BYTES = 64 * 1024;
+// whether to merge nearby rows into one request (data/workers/ranges.js).
+export const RANGE_REQUEST_COST_BYTES = 64 * 1024;
 // When a scattered fetch would move at least this fraction of the bytes of
 // fetching every remaining row, fetch the whole variable blocks instead.
 export const FORCING_WHOLE_FILE_FRACTION = 0.6;

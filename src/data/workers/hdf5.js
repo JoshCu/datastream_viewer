@@ -1,19 +1,19 @@
 // ====================================================================
-// HDF5 byte-layout reader for ngen forcing files and NWM channel_rt output
-// (worker-side, pure).
+// HDF5 byte-layout reader over async range reads (worker-side, pure): ngen
+// forcing files (readForcingLayout in forcing.js) and NWM channel_rt output
+// (nwm.js).
 //
-// Walks just enough HDF5 metadata, over async range reads, to find where each
-// 2-D variable's bytes live and what the catchment ids are — so rows can then
-// be fetched with plain HTTP Range requests instead of downloading the file.
-// It is deliberately a subset of HDF5, the subset the datastream forcing
-// writer produces:
+// Walks just enough HDF5 metadata to find where each variable's bytes live,
+// so they can then be fetched with plain HTTP Range requests instead of
+// downloading the file. It is deliberately a subset of HDF5, the subset the
+// datastream forcing writer and the NWM output use:
 //
 //   superblock v2/v3 → root object header (v1 or v2 headers, with
 //   continuations) → links, either compact (Link messages) or dense (Link
 //   Info → fractal heap + name-index v2 B-tree) → each dataset's dataspace,
 //   datatype, layout (contiguous, or chunked with a layout-v3 v1 B-tree
-//   index), filter pipeline and compact numeric attributes → the `ids`
-//   variable's variable-length strings from the global heap.
+//   index), filter pipeline and compact numeric attributes → variable-length
+//   strings from the global heap (readVlenStrings).
 //
 // Chunked data (the NWM files) is listed by chunkList() and decoded by
 // decodeChunk(): deflate via DecompressionStream, then unshuffle.
@@ -24,8 +24,6 @@
 // `read(offset, length)` must resolve to a Uint8Array of exactly `length`
 // bytes; createBlockReader() adapts a byte-range fetcher to that.
 // ====================================================================
-
-const ID_VAR = "ids";
 
 // ---- Range-backed reader --------------------------------------------
 
@@ -106,7 +104,7 @@ export function createBlockReader(fetchRange, { blockSize = 32 * 1024 } = {}) {
 
 // ---- Little-endian cursor -------------------------------------------
 
-const UNDEFINED = -1; // an all-ones address ("undefined address")
+export const UNDEFINED = -1; // an all-ones address ("undefined address")
 
 class Cursor {
   constructor(bytes, pos = 0) {
@@ -156,7 +154,7 @@ class Cursor {
   }
 }
 
-function unsupported(what) {
+export function unsupported(what) {
   return new Error(`HDF5 layout unsupported: ${what}`);
 }
 
@@ -703,7 +701,7 @@ export async function readRootDatasets(read) {
 
 // ---- Variable-length strings (global heap) ----------------------------
 
-async function readVlenStrings(read, ctx, addr, count) {
+export async function readVlenStrings(read, ctx, addr, count) {
   const recSize = 4 + ctx.O + 4;
   const raw = new Cursor(await read(addr, count * recSize));
   const refs = new Array(count);
@@ -743,60 +741,4 @@ async function readVlenStrings(read, ctx, addr, count) {
     if (!bytes) throw new Error(`HDF5: missing global heap object ${coll}:${index}`);
     return decoder.decode(bytes.subarray(0, len));
   });
-}
-
-// ---- Entry point --------------------------------------------------------
-
-// Layout of a forcing file: the ordered catchment ids and, for every 2-D
-// variable with one row per catchment that is stored contiguously and
-// unfiltered, its byte offset, shape and dtype (the same shape as
-// fetch_forcings.py's scan_metadata()). Variables that fail those checks are
-// listed in `skipped` rather than silently trusted.
-//
-// `prime(offset, length)` (optional, see createBlockReader) lets the reader
-// fetch the id strings' region in one request once it knows where it ends.
-export async function readForcingLayout(read, { prime } = {}) {
-  const ctx = await readSuperblock(read);
-  const rootHeader = await readObjectHeader(read, ctx, ctx.root);
-  const links = await groupLinks(read, ctx, rootHeader);
-
-  const datasets = await Promise.all(
-    links.map(async (l) => ({ name: l.name, ds: await readDataset(read, ctx, l.addr) })),
-  );
-  const idEntry = datasets.find((d) => d.name === ID_VAR);
-  if (!idEntry?.ds) throw new Error(`Forcing file has no "${ID_VAR}" variable`);
-  const idDs = idEntry.ds;
-  if (idDs.dtype !== "vlen-str" || !idDs.layout || idDs.layout.addr === UNDEFINED) {
-    throw unsupported(`"${ID_VAR}" is not a contiguous string array`);
-  }
-  const ncat = idDs.shape[0];
-  // The id pointers and the global heap holding the strings sit between the
-  // ids variable and the first data block: fetch that span in one go rather
-  // than collection by collection.
-  const dataStarts = datasets
-    .filter((d) => d.ds?.layout && d.ds.layout.addr !== UNDEFINED && d.ds.layout.addr > idDs.layout.addr)
-    .map((d) => d.ds.layout.addr);
-  if (prime && dataStarts.length) {
-    await prime(idDs.layout.addr, Math.min(...dataStarts) - idDs.layout.addr);
-  }
-  const ids = await readVlenStrings(read, ctx, idDs.layout.addr, ncat);
-
-  const variables = {};
-  const skipped = [];
-  for (const { name, ds } of datasets) {
-    if (!ds || name === ID_VAR) continue;
-    const usable =
-      ds.layout &&
-      ds.layout.addr !== UNDEFINED &&
-      !ds.filtered &&
-      /^[<>][fiu]\d$/.test(ds.dtype ?? "") &&
-      ds.shape.length === 2 &&
-      ds.shape[0] === ncat;
-    if (usable) {
-      variables[name] = { offset: ds.layout.addr, shape: ds.shape, dtype: ds.dtype };
-    } else if (ds.shape.length === 2) {
-      skipped.push(name);
-    }
-  }
-  return { ids, variables, skipped };
 }

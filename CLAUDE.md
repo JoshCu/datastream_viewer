@@ -267,7 +267,7 @@ An NWM run is an ordinary dataset with `reaches: "nwm"` and no `depth`,
 assembled on the main thread from one worker task per valid hour
 (`nwmHour`). Every `channel_rt` file covers all 2,776,734 CONUS reaches,
 each variable a 1-D int32 array (×0.01, fill −999900) in three
-deflate + shuffle chunks; `hdf5layout.js` reads the chunked layout (layout
+deflate + shuffle chunks; `hdf5.js` reads the chunked layout (layout
 v3, v1 B-tree) and `decodeChunk()` undoes the filters. Variable attributes
 are in dense storage the reader doesn't walk, so scale/fill are constants
 in `config.js` (`NWM_SCALE`, `NWM_FILL`). `feature_id` is the same sorted
@@ -341,14 +341,15 @@ once — their feature-state lives on different sources.
 
 - **Nothing is downloaded whole.** Each forcing variable is a contiguous
   (catchment × time) float64 matrix, so rows are fetched with HTTP Range
-  requests. `data/workers/hdf5layout.js` is a small async HDF5 reader (only the
+  requests. `data/workers/hdf5.js` is a small async HDF5 reader (only the
   subset these files use; anything else throws "unsupported") that finds each
   variable's byte offset and the ordered `cat-N` ids in ~10 requests;
   `forcing/layout.js` caches that per file URL in IndexedDB. Offsets differ
   per file, even between cycles, so the URL is the only safe key.
 - **Row order is not spatial**, so a viewport's rows are scattered through the
-  file. `planRuns()` in `data/workers/forcing.js` picks the merge gap per
-  request by a cost model (requests × `FORCING_REQUEST_COST_BYTES` + bytes);
+  file. `planRuns()` in `data/workers/ranges.js` picks the merge gap per
+  request by a cost model (requests × `RANGE_REQUEST_COST_BYTES` + bytes;
+  `data/workers/ranges.js`, shared with the NWM reads);
   the main thread runs the same function to estimate a load before it starts,
   and the panel confirms big ones. Don't swap in a fixed gap.
 - **The store is sparse** (`forcing/store.js`): catchments get a slot as they
