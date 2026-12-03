@@ -2939,6 +2939,162 @@ body.hydro-open .sim-map-controls {
     left: var(--space-md);
 }
 
+/* The layers menu (ui/layersmenu.js): bottom left of the map, standing on the
+   timeline and clear of the hydrograph dock, as the other bottom-anchored
+   controls are. */
+.layers-menu {
+    position: absolute;
+    left: calc(var(--sidebar-w) + var(--space-md));
+    bottom: calc(var(--space-md) + var(--tl-h));
+    z-index: 96;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-xs);
+    pointer-events: none;
+}
+
+.layers-menu > * {
+    pointer-events: auto;
+}
+
+.sidebar.hide ~ .main-content .layers-menu {
+    left: var(--space-md);
+}
+
+body.hydro-open .layers-menu {
+    bottom: calc(var(--hydro-h) + 2 * var(--space-md) + var(--tl-h));
+}
+
+.layers-menu-btn {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--bg-secondary) 96%, transparent);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md, 8px);
+    color: var(--accent-primary);
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.layers-menu-btn[aria-expanded="true"] {
+    border-color: var(--accent-primary);
+}
+
+.layers-menu-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.layers-menu-panel {
+    width: 250px;
+    max-height: min(70vh, calc(100vh - var(--tl-h) - 120px));
+    overflow-y: auto;
+    padding: var(--space-sm);
+    background: color-mix(in srgb, var(--bg-secondary) 96%, transparent);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(20px);
+}
+
+.layers-menu-panel[hidden] {
+    display: none;
+}
+
+.layers-menu-header,
+.layers-group-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+}
+
+.layers-menu-header {
+    padding: 2px var(--space-xs) var(--space-xs);
+}
+
+.layers-group {
+    padding: var(--space-xs) 0;
+    border-top: 1px solid var(--border-color);
+}
+
+.layers-group-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: 2px var(--space-xs);
+    color: var(--text-muted);
+}
+
+.layers-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: 1px var(--space-xs);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+}
+
+.layers-row:hover {
+    background: var(--bg-tertiary);
+}
+
+.layers-row.unavailable {
+    opacity: 0.45;
+}
+
+.layers-row-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.layers-row.off .layers-row-label {
+    color: var(--text-muted);
+}
+
+.layers-eye,
+.layers-gear {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.layers-eye.on {
+    color: var(--accent-primary);
+}
+
+.layers-eye:disabled {
+    cursor: default;
+}
+
+.layers-eye:hover:not(:disabled),
+.layers-gear:hover {
+    background: var(--bg-tertiary);
+    color: var(--accent-primary);
+}
+
+.layers-eye svg,
+.layers-gear svg {
+    width: 16px;
+    height: 16px;
+}
+
 /* MapLibre's corner controls (the attribution) stand on the dock too. */
 .maplibregl-ctrl-bottom-left,
 .maplibregl-ctrl-bottom-right {

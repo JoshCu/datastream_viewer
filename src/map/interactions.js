@@ -24,107 +24,28 @@ import { fetchGageMeta, peekGageMeta } from "../data/usgs.js";
 import { catalogMeta } from "../data/usgscatalog.js";
 import { siteFromGageFeature, runReachOfGage } from "./gages.js";
 import { gridVisible, setGridVisible } from "./grid.js";
-import { iconButton, labeledRow, fmtDay } from "../ui/dom.js";
+import { labeledRow, fmtDay } from "../ui/dom.js";
 import { showFeatureInfo } from "../ui/infopanel.js";
 import { openHydrograph } from "../ui/hydrograph.js";
 import { showGageInfo, showSiteInfo } from "../ui/gagepanel.js";
 import { openForcingPlot } from "../ui/forcingplot.js";
 import { hasForcingSource } from "../forcing/loader.js";
 import { invalidateResultsView } from "./paint.js";
-import { initialLayer, noteLayer, saveLayer } from "./layerprefs.js";
+import { layerEntry, layerGroup } from "./layers.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 
-// Terrain + hillshade, grouped in one box: wraps MapLibre's TerrainControl
-// and appends the hillshade toggle to its container. Both start from
-// map/layerprefs.js and report to it.
-export class TerrainControl {
-  onAdd(map) {
-    this._map = map;
-    this._terrain = new maplibregl.TerrainControl({
-      source: "terrainSource",
-      exaggeration: 1,
-    });
-    this._container = this._terrain.onAdd(map);
-    // MapLibre's own button: once the style is in, its click handler (added
-    // first) has already toggled the terrain by the time this one runs.
-    // Before that, its setTerrain throws, so the click is kept as what to
-    // apply on load. The flood panel turns terrain on from code, which the
-    // terrain event catches.
-    this._terrainOn = initialLayer("terrain");
-    let loaded = false;
-    const terrainButton = this._container.firstElementChild;
-    terrainButton.addEventListener("click", () => {
-      this._terrainOn = loaded ? !!map.getTerrain() : !this._terrainOn;
-      if (!loaded) {
-        terrainButton.classList.toggle("maplibregl-ctrl-terrain", !this._terrainOn);
-        terrainButton.classList.toggle("maplibregl-ctrl-terrain-enabled", this._terrainOn);
-      }
-      saveLayer("terrain", this._terrainOn);
-    });
-    map.on("terrain", () => noteLayer("terrain", !!map.getTerrain()));
-
-    this._button = iconButton(
-      "maplibregl-ctrl-hillshade",
-      "Enable hillshade",
-      "M9.4,13.61,13,21H4l3.6-7.39A1,1,0,0,1,9.4,13.61Zm5.48-2.09a1,1,0,0,0-1.76,0l-2.49,4.62L13,21h7ZM3,21H21M6,3A3,3,0,1,0,9,6,3,3,0,0,0,6,3Z",
-      {
-        pathStyle:
-          "fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1px",
-      },
-    );
-    this._hillshade = initialLayer("hillshade");
-    this._syncHillshade();
-    this._button.onclick = () => {
-      this._setHillshade(!this._hillshade);
-      saveLayer("hillshade", this._hillshade);
-    };
-    this._container.appendChild(this._button);
-
-    // The terrain and hills sources/layers only exist once the style loads.
-    map.once("load", () => {
-      loaded = true;
-      if (this._terrainOn) map.setTerrain(this._terrain.options);
-      this._setHillshade(this._hillshade);
-    });
-    return this._container;
-  }
-  _setHillshade(on) {
-    this._hillshade = on;
-    if (this._map.getLayer("hills")) {
-      this._map.setLayoutProperty("hills", "visibility", on ? "visible" : "none");
-    }
-    this._syncHillshade();
-    noteLayer("hillshade", on);
-  }
-  _syncHillshade() {
-    this._button.classList.toggle("active", this._hillshade);
-    this._button.title = this._hillshade ? "Disable hillshade" : "Enable hillshade";
-  }
-  onRemove() {
-    this._terrain.onRemove();
-    this._map = undefined;
-  }
-}
-
-// Flowpaths + catchments toggles, grouped in one box.
+// ---- Layer entries: base map and networks (map/layers.js) ---------------
 //
 // Flowpaths are shown by default. Hiding them hides the hover overlay too, so
-// a hidden reach can't be hovered or clicked.
-//
-// Catchments: the divide outlines plus the selected/upstream highlight
-// layers, hidden by default. Choosing "Highlight upstream" from the context
-// menu turns them on (setCatchmentsVisible), since the highlight is drawn by
-// those layers. Both start from map/layerprefs.js; only a button click saves.
+// a hidden reach can't be hovered or clicked. Catchments are the divide
+// outlines plus the selected/upstream highlight layers, hidden by default;
+// "Highlight upstream" in the context menu turns them on from code
+// (setCatchmentsVisible), since the highlight is drawn by those layers.
 const FLOWPATH_LAYERS = ["flowpaths", "flowpaths-hover"];
 const NWM_LAYERS = [REACH_SETS.nwm.layer, REACH_SETS.nwm.hoverLayer];
 const CATCHMENT_LAYERS = ["divides", "selected-divides", "upstream-divides"];
-let flowpathsVisible = initialLayer("flowpaths");
-let nwmVisible = initialLayer("nwm");
-let catchmentsVisible = initialLayer("catchments");
-let flowpathButton = null;
-let nwmButton = null;
-let catchmentButton = null;
+const TERRAIN = { source: "terrainSource", exaggeration: 1 };
 
 function setLayersVisible(layers, visible) {
   for (const layer of layers) {
@@ -133,125 +54,98 @@ function setLayersVisible(layers, visible) {
   }
 }
 
-export function setFlowpathsVisible(visible) {
-  flowpathsVisible = visible;
-  setLayersVisible(FLOWPATH_LAYERS, visible);
-  if (!visible) onFlowpathLeave(REACH_SETS.hydrofabric);
-  // queryRenderedFeatures sees nothing while the layer is hidden, so the
-  // painter's on-screen set is stale: requery once it's back.
-  else if (state.data) invalidateResultsView();
-  syncHydrofabricButtons();
-  noteLayer("flowpaths", visible);
-}
+layerGroup({ id: "base", label: "Base map", order: 0 });
+layerGroup({ id: "networks", label: "Networks", order: 1 });
+
+const terrainEntry = layerEntry({
+  key: "terrain",
+  label: "3D terrain",
+  group: "base",
+  show: () => !map.getTerrain() && map.setTerrain(TERRAIN),
+  hide: () => map.getTerrain() && map.setTerrain(null),
+});
+
+const hillshadeEntry = layerEntry({
+  key: "hillshade",
+  label: "Hillshade",
+  group: "base",
+  show: () => setLayersVisible(["hills"], true),
+  hide: () => setLayersVisible(["hills"], false),
+});
+
+const flowpathsEntry = layerEntry({
+  key: "flowpaths",
+  label: "NextGen flowpaths",
+  group: "networks",
+  default: true,
+  show: () => {
+    setLayersVisible(FLOWPATH_LAYERS, true);
+    // queryRenderedFeatures sees nothing while the layer is hidden, so the
+    // painter's on-screen set is stale: requery once it's back.
+    if (state.data) invalidateResultsView();
+  },
+  hide: () => {
+    setLayersVisible(FLOWPATH_LAYERS, false);
+    onFlowpathLeave(REACH_SETS.hydrofabric);
+  },
+});
 
 // The NWM flowlines (config.REACH_SETS.nwm), off by default.
-export function setNwmVisible(visible) {
-  nwmVisible = visible;
-  setLayersVisible(NWM_LAYERS, visible);
-  if (!visible) onFlowpathLeave(REACH_SETS.nwm);
-  else if (state.data) invalidateResultsView();
-  syncHydrofabricButtons();
-  noteLayer("nwm", visible);
+const nwmEntry = layerEntry({
+  key: "nwm",
+  label: "NWM flowlines",
+  group: "networks",
+  show: () => {
+    setLayersVisible(NWM_LAYERS, true);
+    if (state.data) invalidateResultsView();
+  },
+  hide: () => {
+    setLayersVisible(NWM_LAYERS, false);
+    onFlowpathLeave(REACH_SETS.nwm);
+  },
+});
+
+const catchmentsEntry = layerEntry({
+  key: "catchments",
+  label: "Catchments",
+  group: "networks",
+  show: () => setLayersVisible(CATCHMENT_LAYERS, true),
+  hide: () => setLayersVisible(CATCHMENT_LAYERS, false),
+});
+
+// Terrain turned on or off from elsewhere (the flood panel, MapLibre). Only
+// after load: the style's own (absent) terrain is set while it loads, which
+// would otherwise read as the user's terrain being turned off.
+export function watchTerrain() {
+  const watch = () => map.on("terrain", () => terrainEntry.set(!!map.getTerrain()));
+  if (map.loaded()) watch();
+  else map.once("load", watch);
 }
 
-export function setCatchmentsVisible(visible) {
-  catchmentsVisible = visible;
-  setLayersVisible(CATCHMENT_LAYERS, visible);
-  syncHydrofabricButtons();
-  noteLayer("catchments", visible);
-}
+// From code: in the URL, not saved.
+export const setFlowpathsVisible = (on) => flowpathsEntry.set(on);
+export const setNwmVisible = (on) => nwmEntry.set(on);
+export const setCatchmentsVisible = (on) => catchmentsEntry.set(on);
+export const setHillshadeVisible = (on) => hillshadeEntry.set(on);
 
 // Is the loaded run's own network on the map? A gridded run's cells have no
-// map button or saved state; the other two networks are the buttons here.
+// entry or saved state; the other two networks are entries here.
 export function runLayerVisible() {
   const set = reachSetOf(state.data);
-  if (set === REACH_SETS.nwm) return nwmVisible;
-  return set === REACH_SETS.grid ? gridVisible() : flowpathsVisible;
+  if (set === REACH_SETS.nwm) return nwmEntry.visible;
+  return set === REACH_SETS.grid ? gridVisible() : flowpathsEntry.visible;
 }
 
-// The Dataset Info panel's icon: a click on that network's button, in effect.
+// The Dataset Info panel's icon: a click on that network's eye, in effect.
 export function toggleRunLayer() {
-  const on = !runLayerVisible();
   const set = reachSetOf(state.data);
-  if (set === REACH_SETS.nwm) {
-    setNwmVisible(on);
-    saveLayer("nwm", on);
-  } else if (set === REACH_SETS.grid) {
+  if (set === REACH_SETS.nwm) nwmEntry.toggle();
+  else if (set === REACH_SETS.grid) {
+    const on = !gridVisible();
     setGridVisible(on);
     if (on) invalidateResultsView();
     else onFlowpathLeave(set);
-  } else {
-    setFlowpathsVisible(on);
-    saveLayer("flowpaths", on);
-  }
-}
-
-function syncHydrofabricButtons() {
-  if (flowpathButton) {
-    flowpathButton.classList.toggle("active", flowpathsVisible);
-    flowpathButton.title = flowpathsVisible ? "Hide flowpaths" : "Show flowpaths";
-  }
-  if (nwmButton) {
-    nwmButton.classList.toggle("active", nwmVisible);
-    nwmButton.title = nwmVisible ? "Hide NWM flowlines" : "Show NWM flowlines";
-  }
-  if (catchmentButton) {
-    catchmentButton.classList.toggle("active", catchmentsVisible);
-    catchmentButton.title = catchmentsVisible ? "Hide catchments" : "Show catchments";
-  }
-}
-
-export class HydrofabricControl {
-  onAdd(map) {
-    this._container = document.createElement("div");
-    this._container.className = "maplibregl-ctrl maplibregl-ctrl-group";
-    // Branching line: a river network.
-    flowpathButton = iconButton(
-      "maplibregl-ctrl-flowpaths",
-      "Hide flowpaths",
-      "M4,20C8,17,9,13,12,11s5-5,6-7M12,11c2,1,5,1,7,3M9,15C7,14,5,11,5,8",
-    );
-    flowpathButton.onclick = () => {
-      setFlowpathsVisible(!flowpathsVisible);
-      saveLayer("flowpaths", flowpathsVisible);
-    };
-    // "N" beside a river: the NWM channel network.
-    nwmButton = iconButton(
-      "maplibregl-ctrl-nwm",
-      "Show NWM flowlines",
-      "M3,18V6l7,12V6M14,19c2-2,2-5,4-7s2-4,3-6",
-    );
-    nwmButton.onclick = () => {
-      setNwmVisible(!nwmVisible);
-      saveLayer("nwm", nwmVisible);
-    };
-    // Irregular polygon: a catchment outline.
-    catchmentButton = iconButton(
-      "maplibregl-ctrl-catchments",
-      "Show catchments",
-      "M4,8,10,4l8,3,2,8-7,5L5,17Z",
-    );
-    catchmentButton.onclick = () => {
-      setCatchmentsVisible(!catchmentsVisible);
-      saveLayer("catchments", catchmentsVisible);
-    };
-    this._container.append(flowpathButton, nwmButton, catchmentButton);
-    syncHydrofabricButtons();
-    // The style's own visibility is the default; apply the starting state
-    // once its layers exist.
-    map.once("load", () => {
-      setFlowpathsVisible(flowpathsVisible);
-      setNwmVisible(nwmVisible);
-      setCatchmentsVisible(catchmentsVisible);
-    });
-    return this._container;
-  }
-  onRemove() {
-    this._container.remove();
-    flowpathButton = null;
-    nwmButton = null;
-    catchmentButton = null;
-  }
+  } else flowpathsEntry.toggle();
 }
 
 // ---- Hover tooltip -------------------------------------------------

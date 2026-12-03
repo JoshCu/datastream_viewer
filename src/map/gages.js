@@ -18,8 +18,7 @@ import {
   USGS_SITES_LABEL_LAYER,
   NWM_FLOWLINE_FEATURE,
 } from "../config.js";
-import { iconButton } from "../ui/dom.js";
-import { initialLayer, noteLayer, saveLayer } from "./layerprefs.js";
+import { layerEntry, layerGroup } from "./layers.js";
 import { shownSiteGroups, onSiteFilterChange } from "./usgssites.js";
 import { onCatalogChange } from "../data/usgscatalog.js";
 
@@ -88,38 +87,48 @@ let labelFilterApplied = false;
 // The panel's site groups the filter and colour were last built for.
 let styledFor;
 
-// User toggles from GageControl. Labels only draw while gages are shown.
-// Both start from map/layerprefs.js; only a click saves.
-let gagesVisible = initialLayer("gages");
-let labelsVisible = initialLayer("labels");
-
+// Layer entries (map/layers.js). Labels only draw while gages are shown.
 function applyGageVisibility() {
+  if (!map.getLayer(GAGE_LAYER)) return;
+  const gagesVisible = gagesEntry.visible;
+  const labelsVisible = labelsEntry.visible;
   const vis = (on) => (on ? "visible" : "none");
   map.setLayoutProperty(GAGE_LAYER, "visibility", vis(gagesVisible));
   map.setLayoutProperty(GAGE_GLOW_LAYER, "visibility", vis(gagesVisible));
   map.setLayoutProperty(USGS_SITES_LAYER, "visibility", vis(gagesVisible));
+  if (gagesVisible && labelsVisible && !labelFilterApplied) {
+    map.setFilter(GAGE_LABEL_LAYER, currentFilter);
+    labelFilterApplied = true;
+  }
   for (const layer of [GAGE_LABEL_LAYER, USGS_SITES_LABEL_LAYER]) {
     map.setLayoutProperty(layer, "visibility", vis(gagesVisible && labelsVisible));
   }
 }
 
-export function setGagesVisible(on) {
-  gagesVisible = on;
-  noteLayer("gages", on);
-  gageControl?._sync(); // the USGS panel's icon also lands here
-  if (map.getLayer(GAGE_LAYER)) applyGageVisibility();
-}
+layerGroup({ id: "gages", label: "Gages", order: 2 });
 
-export function setGageLabelsVisible(on) {
-  labelsVisible = on;
-  noteLayer("labels", on);
-  if (!map.getLayer(GAGE_LAYER)) return;
-  if (on && !labelFilterApplied) {
-    map.setFilter(GAGE_LABEL_LAYER, currentFilter);
-    labelFilterApplied = true;
-  }
-  applyGageVisibility();
-}
+const gagesEntry = layerEntry({
+  key: "gages",
+  label: "Gages",
+  group: "gages",
+  default: true,
+  show: applyGageVisibility,
+  hide: applyGageVisibility,
+});
+
+const labelsEntry = layerEntry({
+  key: "labels",
+  label: "Gage labels",
+  group: "gages",
+  available: () => gagesEntry.visible,
+  hint: "Show gages first",
+  show: applyGageVisibility,
+  hide: applyGageVisibility,
+});
+
+// From code: in the URL, not saved.
+export const setGagesVisible = (on) => gagesEntry.set(on);
+export const setGageLabelsVisible = (on) => labelsEntry.set(on);
 
 // ---- An NWM run's gages ------------------------------------------------
 // The gage tiles name hydrofabric reaches, so an NWM run finds its gages the
@@ -209,7 +218,7 @@ export function updateGageFilter() {
       : RUN_GAGE_FILL,
   ]);
   for (const layer of DOT_LAYERS) map.setFilter(layer, currentFilter);
-  if (labelsVisible) {
+  if (labelsEntry.visible) {
     map.setFilter(GAGE_LABEL_LAYER, currentFilter);
     labelFilterApplied = true;
   } else {
@@ -247,62 +256,3 @@ export function gageSiteForReach(reachId) {
   return hits[0] ? siteFromGageFeature(hits[0]) || null : null;
 }
 
-// ---- Map control: show/hide gages, show/hide gage id labels -----------
-
-let gageControl = null;
-
-export class GageControl {
-  onAdd(map) {
-    gageControl = this;
-    this._container = document.createElement("div");
-    this._container.className = "maplibregl-ctrl maplibregl-ctrl-group";
-
-    // Dot with a ring: a gage marker.
-    this._gageBtn = iconButton(
-      "maplibregl-ctrl-gage maplibregl-ctrl-gage-toggle",
-      "Show gages",
-      "M12,9a3,3,0,1,0,3,3A3,3,0,0,0,12,9ZM12,5a7,7,0,1,0,7,7A7,7,0,0,0,12,5Z",
-    );
-    // Dot beside a text line: a labelled gage.
-    this._labelBtn = iconButton(
-      "maplibregl-ctrl-gage maplibregl-ctrl-gage-labels",
-      "Show gage id labels",
-      "M7,12a2,2,0,1,0-2,2A2,2,0,0,0,7,12ZM11,9h9M11,12h9M11,15h6",
-    );
-
-    this._gageBtn.onclick = () => {
-      setGagesVisible(!gagesVisible);
-      saveLayer("gages", gagesVisible);
-      this._sync();
-    };
-    this._labelBtn.onclick = () => {
-      setGageLabelsVisible(!labelsVisible);
-      saveLayer("labels", labelsVisible);
-      this._sync();
-    };
-
-    this._container.append(this._gageBtn, this._labelBtn);
-    this._sync();
-    // Apply the starting state (map/layerprefs.js) once the layers exist.
-    map.once("load", () => {
-      setGagesVisible(gagesVisible);
-      setGageLabelsVisible(labelsVisible);
-    });
-    return this._container;
-  }
-
-  _sync() {
-    this._gageBtn.classList.toggle("active", gagesVisible);
-    this._gageBtn.title = gagesVisible ? "Hide gages" : "Show gages";
-    this._labelBtn.classList.toggle("active", gagesVisible && labelsVisible);
-    this._labelBtn.disabled = !gagesVisible;
-    this._labelBtn.title = labelsVisible
-      ? "Hide gage id labels"
-      : "Show gage id labels";
-  }
-
-  onRemove() {
-    gageControl = null;
-    this._container.remove();
-  }
-}

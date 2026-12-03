@@ -262,6 +262,19 @@ export function setting(opts) {
       const saved = readStore()[key];
       writeStored(key, { ...(saved && typeof saved === "object" ? saved : {}), [k]: on });
     },
+    // Merge components: a key whose default is known only now (a layer entry
+    // registered at runtime). Unless the URL set the value, or the user has
+    // saved a choice for this key, it starts at `on`.
+    declareKey(k, on) {
+      if (!isSet) return;
+      if (on) def.add(k);
+      else def.delete(k);
+      if (fromUrl) return;
+      const saved = readStore()[key];
+      if (saved && typeof saved === "object" && k in saved) return;
+      if (on) value.add(k);
+      else value.delete(k);
+    },
     // Forget what's saved (the panel layout's Reset).
     clearSaved() {
       writeStored(key, undefined);

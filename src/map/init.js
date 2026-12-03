@@ -27,12 +27,11 @@ import {
   onUsgsSiteHover,
   onUsgsSiteLeave,
   invalidateCanvasBox,
-  TerrainControl,
-  HydrofabricControl,
+  watchTerrain,
   refreshTooltip,
 } from "./interactions.js";
 import { flowUnits, onFlowUnitsChange, setFlowUnits } from "../units.js";
-import { GageControl, updateGageFilter, addGageIcon, scheduleNwmGageHarvest } from "./gages.js";
+import { updateGageFilter, addGageIcon, scheduleNwmGageHarvest } from "./gages.js";
 import { SearchControl } from "./search.js";
 import { setupUsgsSites } from "./usgssites.js";
 import { setupUsgsDensity } from "./usgsdensity.js";
@@ -75,6 +74,8 @@ import { setRunColormapId } from "../ui/colormap.js";
 import { initialMapView, syncMapView } from "../ui/url.js";
 import { setupPanelSettings } from "../ui/panelsettings.js";
 import { setupSharePanel } from "../ui/sharepanel.js";
+import { setupLayerEntries } from "./layers.js";
+import { setupLayersMenu } from "../ui/layersmenu.js";
 import { syncCredits } from "./credits.js";
 import { invalidateRainView, rainDivideTileLoaded, restoreRainAfterStyle } from "../rain/rain.js";
 import { setupRainPanel } from "../ui/rainpanel.js";
@@ -158,10 +159,10 @@ export function init() {
       })
   );
 
-  // Terrain + hillshade share one group, as do flowpaths + catchments.
-  map.addControl(new TerrainControl());
-  map.addControl(new HydrofabricControl());
-  map.addControl(new GageControl());
+  // Base map, network and gage layers: rows in the layers menu.
+  setupLayerEntries();
+  watchTerrain();
+  setupLayersMenu();
 
   // Catchment click -> forcing plot; the forcing hover readout. The upstream
   // highlight moved to the right-click menu (ui/contextmenu.js).

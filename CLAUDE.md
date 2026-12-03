@@ -171,7 +171,7 @@ changed or if it came in the URL, so a plain visit's URL stays plain.
 (`setKey`/`noteKey`). `mirror: false` (`styles`) stays out of the address bar
 unless a link brought it; `url: false` (`panels`) is never in a URL.
 
-Core components: `layers` (`map/layerprefs.js`), `open`, `s3`
+Core components: `layers` (`map/layers.js`), `open`, `s3`
 (`bucket`+`path`) and `map` (`ui/url.js`), `units` (`units.js`), `styles`
 (`map/mapstyles.js`), `panels` (`ui/panelsettings.js`) and `nwm`
 (`ui/nwmpanel.js`). `open` isn't remembered yet: opening a panel still
@@ -182,10 +182,22 @@ summary and builds a link from the ticked ones (`shareLink(keys)`). A
 component at its default starts unticked, ticks are remembered, and Map
 styles start unticked every time.
 
-Layer toggles (`map/layerprefs.js`) keep their API on top of `layers`:
-every change goes to the URL through `noteLayer()`, but only a button click
-calls `saveLayer()`. Code that toggles a layer itself (the context menu's
-catchments, the flood panel's terrain) must not save.
+### The layers menu (`map/layers.js`, `ui/layersmenu.js`)
+
+Everything drawn without a time axis is a **layer entry**:
+`layerEntry({ key, label, group, default, show, hide, available, hint })`,
+listed under its `layerGroup` in the menu at the map's bottom left, with an
+eye. Visibility is the `layers` component (each entry declares its own
+default per key): `e.set(on)` is a change made by code (URL only),
+`e.toggle()` / `e.setByUser(on)` the eye (saved, that key only). Code that
+shows a layer itself (the context menu's catchments, the flood panel's
+terrain) uses `set` — the `set…Visible` exports of `map/interactions.js` and
+`map/gages.js` — never `setByUser`. `show` / `hide` run once the map has
+loaded, then on every change. A group with `eye: true` gets a header eye
+that hides all its entries and restores the same set.
+`map/layerprefs.js` is the old API (`noteLayer` / `saveLayer`) kept for the
+toggles that aren't entries yet; it routes through an entry when there is
+one.
 
 ### Panel settings (`ui/panelsettings.js`)
 

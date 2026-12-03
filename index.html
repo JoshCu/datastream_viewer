@@ -1601,6 +1601,20 @@
       <!-- Main Content -->
       <main class="main-content">
         <div id="map"></div>
+        <!-- The layers menu (src/ui/layersmenu.js): an eye per layer entry. -->
+        <div class="layers-menu" id="layersMenu">
+          <div class="layers-menu-panel" id="layersMenuPanel" hidden>
+            <div class="layers-menu-header">Layers</div>
+            <div id="layersMenuList"></div>
+          </div>
+          <button id="layersMenuBtn" class="layers-menu-btn" type="button" title="Layers" aria-label="Layers" aria-expanded="false" aria-controls="layersMenuPanel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path d="M2 17l10 5 10-5" />
+              <path d="M2 12l10 5 10-5" />
+            </svg>
+          </button>
+        </div>
         <!-- Live-routing quick controls along the map's bottom, shown on mobile
              while the sim runs so they work with the sidebar hidden.
              Wired by src/sim/network.js (play/reset) and src/sim/brush.js. -->

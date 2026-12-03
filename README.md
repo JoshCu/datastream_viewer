@@ -200,7 +200,8 @@ src/
     paint.js                  results paint expression + per-reach feature-state
     grid.js                   a gridded (qkrig) run's cells as a GeoJSON fill layer
     statepainter.js           on-screen feature-state painter (reaches + catchments)
-    interactions.js           hover tooltip, click info, catchment click, upstream highlight
+    interactions.js           hover tooltip, click info, catchment click, upstream highlight; base + network layer entries
+    layers.js                 layer entries + groups (the layers menu's rows), on the `layers` setting
     deck.js                   deck.gl loader + one MapboxOverlay per mode (NEXRAD, flow particles)
     credits.js                the map's attribution, plus a credit per overlay on show
     search.js                 search box + suggestions: gages, river groups, catchments
@@ -259,6 +260,7 @@ src/
     panels.js                 data-info summary, legend, status lines
     settings.js               the settings store: URL → saved → default, per-component set/note
     sharepanel.js             Share popover: pick settings, copy a link to this view
+    layersmenu.js             the layers menu at the map's bottom left: an eye per layer entry
     panelsettings.js          show/hide + reorder the panels (the `panels` setting)
     panellayers.js            panel icons: glow while the panel's layer shows, click to toggle it
     overlaytooltip.js         forcing / rainfall / HUC hover tooltip + catchment / cell outline

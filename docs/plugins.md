@@ -1388,7 +1388,10 @@ Each step leaves the app working. Commit per step.
      `plugins`, `time` and `run` come with the host, the timeline and the
      variable control.
 4. **Layers menu, visibility out of panels.**
-   - Build the menu on the store and move the core toggles into it.
+   - ✅ Build the menu on the store and move the core toggles into it
+     (`map/layers.js`, `ui/layersmenu.js`; terrain, hillshade, flowpaths,
+     NWM flowlines, catchments, gages and labels are entries, and the map's
+     toggle buttons are gone).
    - Replace every `registerPanelLayer` with an entry or a track's
      `visible`/`setVisible`, and point the timeline's eyes at tracks.
    - Delete `ui/panellayers.js`, the map's toggle buttons, and every
