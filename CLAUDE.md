@@ -466,7 +466,7 @@ group (~50 kB), read when it's picked. A found unit is outlined by its level's
 
 The magnifier button at the top right pops out a box with a suggestion
 dropdown: the best-matching river group with its gages listed under it,
-hydrologic units, other groups, then sites (fuzzy on normalized names —
+hydrologic units, other groups, then sites (fuzzy on normalized names, `data/namematch.js` —
 abbreviations expanded, spaces ignored, trigram fallback for typos — or by
 site-number prefix), and the catchment for `cat-N` / `wb-N` / a short bare number.
 `huc 1027` / `huc8 kansas` lists only hydrologic units. Enter takes the
