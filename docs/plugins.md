@@ -1342,11 +1342,17 @@ Each step leaves the app working. Commit per step.
    - Move `compass()` into `src/winds/`.
    - Remove the bird mode text in CLAUDE.md.
    - After this, nexrad and winds import no other mode.
-1. **Extract shared libraries.** No behaviour change:
-   - HDF5 range reads (forcing + NWM);
-   - name matching (USGS + HUC);
-   - the network facts (crosswalk, NWM feature table);
-   - the divides query.
+1. **Extract shared libraries.** No behaviour change: *(done)*
+   - HDF5 range reads (forcing + NWM): `data/workers/hdf5.js` (generic;
+     `readForcingLayout` moved into `workers/forcing.js`) and
+     `data/workers/ranges.js` (`RANGE_REQUEST_COST_BYTES`);
+   - name matching (USGS + HUC): `data/namematch.js`;
+   - the network facts (crosswalk, NWM feature table, NWM file names):
+     `data/networks.js`. Its worker tasks (`nwmIds`, `crosswalk`) are core
+     tasks, not the NWM plugin's;
+   - the divides query: `map/divides.js`. It queries `FORCING_LAYER`, the
+     always-rendered fill on `divides`; that fill stays core (renamed) when
+     forcing moves out.
 2. **DEM service.** Split tile fetching, mosaics, terrain edits and
    routing out of `flow/` into `src/dem/`, with flow's field and flood's
    HAND as task modules. This is the biggest pure refactor; flow and flood

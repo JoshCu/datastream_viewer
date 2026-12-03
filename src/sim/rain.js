@@ -24,7 +24,7 @@ import { setSimForcing, simForcingPosition, onSimUpdate } from "./network.js";
 import { onForcingChange } from "../forcing/store.js";
 import { hasForcingSource } from "../forcing/loader.js";
 import { setForcingTimeIndex } from "../forcing/paint.js";
-import { MIN_CATCHMENT_ZOOM } from "../forcing/viewport.js";
+import { MIN_CATCHMENT_ZOOM } from "../map/divides.js";
 import { loadLatestShortRange, loadViewportForcings } from "../ui/forcingpanel.js";
 
 // Precipitation variables, in order of preference; both are kg m⁻² s⁻¹,

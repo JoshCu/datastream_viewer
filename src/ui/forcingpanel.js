@@ -30,7 +30,7 @@ import {
 } from "../forcing/loader.js";
 import { onForcingChange } from "../forcing/store.js";
 import { applyForcingPaint, setForcingTimeIndex, setForcingVisible } from "../forcing/paint.js";
-import { MIN_CATCHMENT_ZOOM } from "../forcing/viewport.js";
+import { MIN_CATCHMENT_ZOOM } from "../map/divides.js";
 import { setStatus } from "./panels.js";
 import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
 import { fillColormapSelect } from "./colormap.js";

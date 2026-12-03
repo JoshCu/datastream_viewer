@@ -204,6 +204,7 @@ src/
     deck.js                   deck.gl loader + one MapboxOverlay per mode (NEXRAD, flow particles)
     credits.js                the map's attribution, plus a credit per overlay on show
     search.js                 search box + suggestions: gages, river groups, catchments
+    divides.js                catchments by place: under a point, in view (core divides query)
     usgssites.js              always-on USGS catalog gage layer, filtered/coloured by type
     huc.js                    HUC boundary layers per level, and the units under a point
     export.js                 map image at a zoom + furniture (frame, grid, north arrow, scale, legend)
@@ -295,7 +296,7 @@ src/
     store.js                  sparse, growable catchment store + change events
     layout.js                 per-file layout scan + IndexedDB cache
     loader.js                 load planning/orchestration (viewport, VPU, catchment)
-    viewport.js               VPUs and catchments in view
+    viewport.js               VPUs in view
     paint.js                  catchment fill expression + feature-state, forcing clock
   flow/
     field.js                  which DEM box/zoom to route for the view; coarse → fine requests

@@ -15,7 +15,8 @@ import { runTask } from "../data/loader.js";
 import { planRuns } from "../data/workers/ranges.js";
 import { ensureLayout } from "./layout.js";
 import { addRows, checkCompatible, createForcingRun, emitForcingChange } from "./store.js";
-import { catchmentsInView, vpusInView, vpusNear } from "./viewport.js";
+import { catchmentsInView } from "../map/divides.js";
+import { vpusInView, vpusNear } from "./viewport.js";
 import { applyForcingPaint, clearForcingPaint } from "./paint.js";
 
 const NOT_LOADED = 0;

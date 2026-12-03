@@ -10,7 +10,7 @@
 // ====================================================================
 import { state, map } from "../state.js";
 import { reachSetOf } from "../config.js";
-import { catchmentAt } from "../forcing/viewport.js";
+import { catchmentAt } from "../map/divides.js";
 import { hasForcingSource } from "../forcing/loader.js";
 import { isUpstreamHighlighted, reachAt, toggleUpstreamHighlight } from "../map/interactions.js";
 import { showFeatureInfo } from "./infopanel.js";
