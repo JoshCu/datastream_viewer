@@ -27,10 +27,10 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { USGS_ACTIVE_WINDOW_MS, USGS_OBS_TYPES } from "../src/config.js";
-import { fetchUsgsCatalog } from "../src/data/workers/usgscatalog.js";
-import { damBelowMi, hasNoDams } from "../src/data/usgsdams.js";
-import { isOnNetwork } from "../src/data/networkgages.js";
+import { ACTIVE_WINDOW_MS as USGS_ACTIVE_WINDOW_MS, OBS_TYPES as USGS_OBS_TYPES } from "../src/plugins/usgs/constants.js";
+import { fetchUsgsCatalog } from "../src/plugins/usgs/worker/usgscatalog.js";
+import { damBelowMi, hasNoDams } from "../src/plugins/usgs/dams.js";
+import { isOnNetwork } from "../src/plugins/usgs/networkgages.js";
 
 const OUT = resolve(process.argv[2] ?? new URL("../dist/usgs_gages.gpkg", import.meta.url).pathname);
 if (!OUT.endsWith(".gpkg")) throw new Error(`Output must be a .gpkg file: ${OUT}`);

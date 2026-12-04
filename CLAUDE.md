@@ -215,7 +215,8 @@ window closes (`refreshStylePanel`).
 **Panels are settings only.** Opening or collapsing one starts, stops or
 hides nothing (an annotation tool is the exception: collapsing gives the map
 its clicks back). What's drawn is shown from the menu, or from a timeline
-track's eye. Entries per mode: base map, networks, gages (+ labels, density),
+track's eye. Entries per mode: base map, networks, the run's gages (+ labels), USGS
+sites (+ labels, density),
 the sim's colouring (start/stop stay in its panel), HUC levels, flood (water
 level, which turns terrain on and tilts the camera, and the run's flood map;
 showing one hides the other), flow particles (erosion has its own checkbox,
@@ -276,11 +277,15 @@ annotation tools); `ctx.hover.section({ order, enabled, rows })` is
 `addHoverSection` (`ui/overlaytooltip.js`: `rows(point)` gives `{ title,
 rows }` or nothing); `ctx.search.add({ order, prefix, open, suggest, clear })`
 is `addSearchProvider` (`map/search.js`: rows `{ text, sub, title, color,
-run(search) }`, sorted among the core's by `order`; a provider whose
-`prefix(text)` claims the query gets it alone); `ctx.on(target, type, fn)` is a DOM listener dropped when
+className, dotClass, run(search) }`, sorted among the core's by `order`; a
+provider whose `prefix(text)` claims the query gets it alone; `search` has
+`setText`, `setStatus`, `begin`, `frame(bounds)`, `points(lonLats)` and
+`gage(id)`); `ctx.on(target, type, fn)` is a DOM listener dropped when
 the plugin is turned off. Services:
 `setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
-`peekPlugin(id)`.
+`peekPlugin(id)` (always with a fallback; `onPluginsChange(fn)` fires when
+plugins turn on or off, to resubscribe). A panel's old `open=` key maps to
+its plugin's id in `ui/url.js` (`gages` → `usgs`).
 
 ### The variable control (`ui/variablecontrol.js`, `ui/runpanel.js`)
 
@@ -503,24 +508,25 @@ didn't drag, since right-drag rotates the map. The forcing plot and the
 hydrograph share the dock's spot and close each other via a `dockopen`
 document event.
 
-### USGS site catalog (`data/usgscatalog.js`, `map/usgssites.js`)
+### USGS site catalog (`plugins/usgs/`)
 
-Every USGS site with a continuous time series (~27k sites, ~70k series) is
-on the map regardless of any run. It comes from the Water Data API's
+A plugin. Every USGS site with a continuous time series (~27k sites, ~70k
+series) is on the map regardless of any run (its entries: Sites, Site
+labels, Density). It comes from the Water Data API's
 `combined-metadata` collection — the only one that joins series (parameter,
 begin/end) to location (name, point, site type) — filtered to
 `data_type = 'Continuous values'`. Its pages are cursor-chained, so
-`data/workers/usgscatalog.js` splits it into six `monitoring_location_id`
+its worker task (`worker/usgscatalog.js`, `catalog`) splits it into six `monitoring_location_id`
 ranges fetched in parallel (~6 MB gzipped, ~5 s; one chain is ~12 s). Only GET
 with `filter-lang=cql-text` works; POST/CQL-JSON is blocked. The worker
 merges series per (site, parameter) and assigns each parameter an
-observation type by name (`USGS_OBS_TYPES` in `config.js`: ordered regexes,
-also the colour priority).
+observation type by name (`OBS_TYPES` in the plugin's `constants.js`, which
+both threads import: ordered regexes, also the colour priority).
 
 The main thread caches the worker's output in IndexedDB (its own DB, not
 the forcing-layout one) and serves it from there, refreshing in the
-background after `USGS_CATALOG_TTL_MS`. `install()` derives per-site type
-bitmasks (all-time and active within `USGS_ACTIVE_WINDOW_MS`), normalized
+background after `CATALOG_TTL_MS`. `install()` derives per-site type
+bitmasks (all-time and active within `ACTIVE_WINDOW_MS`), normalized
 names, and **river groups**: sites whose name before the first locator word
 ("AT", "NR", "BLW", …) names the same waterbody, split by single-linkage
 distance that grows with drainage area (so the lower Mississippi stays one
@@ -528,11 +534,11 @@ group and the many "Mill Creek"s don't merge). The GeoJSON layer carries only
 `{ id, no, f }`, where `f` is the type bitmask of the site's series that pass
 the panel's period (recent / any / date range) and min-record-length settings,
 zeroed for sites outside its drainage-area range or failing its dams setting (`filteredMasks()` in
-`map/usgssites.js`, cached per catalog + settings; the panel's counts and its
+`sites.js`, cached per catalog + settings; the panel's counts and its
 copy/save-as-CSV list, via `shownSites()`, read it too).
 
 The dams setting ("just below a dam" within N mi / not / "no dams upstream")
-is the one catalog fact not fetched in the browser: `data/usgsdams.json` is
+is the one catalog fact not fetched in the browser: `usgsdams.json` is
 built offline by `scripts/usgs-dams.js`. "Below a dam" is regex-scanned from
 each site's station description (`waterdata.usgs.gov/manuscripts/<id>`, the
 LOCATION / REMARKS text): one request per site and no CORS header, so the
@@ -540,19 +546,28 @@ browser can't. "No dams upstream" is GAGES-II `NDAMS_2009 = 0` (NID dams in
 the watershed), else the description saying "no regulation". Retune the
 regexes against a `--cache` dir rather than refetching. The network setting
 (on a NextGen flowpath / NWM reach) is built offline too, by
-`scripts/network-gages.js` into `data/networkgages.json`: the browser only sees
+`scripts/network-gages.js` into `networkgages.json`: the browser only sees
 network gages tile by tile, and a CONUS density needs them all. A site on a
 network but with no continuous record isn't in the catalog, so it can't show.
 Changing those resets the source data; type
 toggles rebuild just the filter and colour expressions (bit tests via
 `%`/`floor`, since expressions have no bitwise ops). Both persist in
 localStorage. The run's own gages
-(`map/gages.js`, hydrofabric tiles) stay a separate layer drawn on top and
+(`map/gages.js`, hydrofabric tiles) stay a core layer drawn on top and
 own the hover/click where they overlap, since only they know the reach for
-the hydrograph. Gage tooltips use `catalogMeta()` when the site is in the
-catalog and fall back to `fetchGageMeta()`.
+the hydrograph; the site dots reuse the core's gage tooltip
+(`hoverGage` / `leaveGageHover` in `map/interactions.js`) and open their
+station panel through `openInfoPanel` (`ui/gagepanel.js`).
 
-The density heatmap (`map/usgsdensity.js`, `layers=density`) draws the same
+The core uses the catalog only through the plugin's service
+(`peekPlugin("usgs")`), and works without it: `meta(id)` for the gage
+tooltip (else `fetchGageMeta()`), `siteGroups()` to filter and colour the
+run's gages like the dots (else all white), `site(id)` / `showSite(id)` for
+a searched gage (else the gage tiles and USGS metadata), and `onChange(fn)`.
+`map/gages.js` resubscribes on the host's `onPluginsChange`.
+
+The density heatmap (`density.js`, `layers=usgs.density`; a bare `density`
+is renamed) draws the same
 filtered sites as a MapLibre heatmap in real units: `heatmap-density` 1 means
 the panel's full scale in sites per 1000 km². The kernel's radius is fixed on
 the ground, the intensity follows from MapLibre's shader (peak =
@@ -597,14 +612,17 @@ group (~50 kB), read when it's picked. A found unit is outlined by its level's
 ### Search (`map/search.js`)
 
 The magnifier button at the top right pops out a box with a suggestion
-dropdown: the best-matching river group with its gages listed under it,
-plugins' rows (hydrologic units), other groups, then sites (fuzzy on normalized names, `data/namematch.js` —
+dropdown: the catchment for `cat-N` / `wb-N` / a short bare number, then
+the providers' rows by `order` — the USGS plugin's best-matching river group
+with its gages listed under it (10), hydrologic units (20), other groups,
+then sites (30; fuzzy on normalized names, `data/namematch.js` —
 abbreviations expanded, spaces ignored, trigram fallback for typos — or by
-site-number prefix), and the catchment for `cat-N` / `wb-N` / a short bare number.
+site-number prefix) — and a direct lookup (40) for a full site number the
+catalog doesn't have.
 `huc 1027` / `huc8 kansas` lists only hydrologic units (the HUC provider's
 `prefix` claims it). Enter takes the
 highlighted row, else the first; a group frames and rings all its gages.
-A gage is placed from the catalog, else loaded gage tiles, else the USGS
+A gage is placed from the catalog (the service's `site(id)`), else loaded gage tiles, else the USGS
 station metadata (`fetchGageMeta(site).lonLat`), and ringed by
 `SEARCH_POINT_LAYER` (a GeoJSON source of any number of points). Catalog
 coordinates win over the hydrofabric's gage point, which can sit ~1 km off.

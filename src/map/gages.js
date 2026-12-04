@@ -1,9 +1,9 @@
 // ====================================================================
-// Gage layer visibility: the run's gages (only those sitting on a reach in
-// the loaded run) plus the always-on USGS catalog dots (map/usgssites.js),
-// which share the show/hide and label toggles. Once the catalog has loaded,
-// the run's gages also follow the USGS Gages panel: only sites it shows are
-// drawn, in their catalog colour (a gage the catalog lacks drops out).
+// The run's gages: only those sitting on a reach in the loaded run, with
+// their show/hide and label entries. While the USGS plugin is on and its
+// catalog has loaded, they also follow its panel (the service's
+// siteGroups()): only sites it shows are drawn, in their catalog colour (a
+// gage the catalog lacks drops out).
 // ====================================================================
 import { state, map } from "../state.js";
 import {
@@ -14,13 +14,14 @@ import {
   GAGE_GLOW_LAYER,
   GAGE_LABEL_LAYER,
   GAGE_FEATURE,
-  USGS_SITES_LAYER,
-  USGS_SITES_LABEL_LAYER,
   NWM_FLOWLINE_FEATURE,
 } from "../config.js";
 import { layerEntry, layerGroup } from "./layers.js";
-import { shownSiteGroups, onSiteFilterChange } from "./usgssites.js";
-import { onCatalogChange } from "../data/usgscatalog.js";
+import { onPluginsChange, peekPlugin } from "../plugins/host.js";
+
+// The USGS plugin's shown sites, [{ color, nos }], or null (off, or no
+// catalog yet).
+const shownSiteGroups = () => peekPlugin("usgs")?.siteGroups() ?? null;
 
 // A gage's USGS site number: hl_uri is "gages-<site>".
 const SITE_NO = ["slice", ["get", "hl_uri"], GAGE_URI_PREFIX.length];
@@ -95,21 +96,18 @@ function applyGageVisibility() {
   const vis = (on) => (on ? "visible" : "none");
   map.setLayoutProperty(GAGE_LAYER, "visibility", vis(gagesVisible));
   map.setLayoutProperty(GAGE_GLOW_LAYER, "visibility", vis(gagesVisible));
-  map.setLayoutProperty(USGS_SITES_LAYER, "visibility", vis(gagesVisible));
   if (gagesVisible && labelsVisible && !labelFilterApplied) {
     map.setFilter(GAGE_LABEL_LAYER, currentFilter);
     labelFilterApplied = true;
   }
-  for (const layer of [GAGE_LABEL_LAYER, USGS_SITES_LABEL_LAYER]) {
-    map.setLayoutProperty(layer, "visibility", vis(gagesVisible && labelsVisible));
-  }
+  map.setLayoutProperty(GAGE_LABEL_LAYER, "visibility", vis(gagesVisible && labelsVisible));
 }
 
 layerGroup({ id: "gages", label: "Gages", order: 2 });
 
 const gagesEntry = layerEntry({
   key: "gages",
-  label: "Gages",
+  label: "Run gages",
   group: "gages",
   default: true,
   show: applyGageVisibility,
@@ -228,13 +226,22 @@ export function updateGageFilter() {
   applyGageVisibility();
 }
 
-// Restyle when the panel's settings or the catalog change. The catalog
-// reports status changes too, so only rebuild when the groups did.
+// Restyle when the USGS panel's settings or catalog change, or the plugin
+// turns on or off. The catalog reports status changes too, so only rebuild
+// when the groups did.
 function restyleIfChanged() {
   if (shownSiteGroups() !== styledFor) updateGageFilter();
 }
-onSiteFilterChange(restyleIfChanged);
-onCatalogChange(restyleIfChanged);
+let unsubscribe = null;
+// Called once from map/init.js (not at module load: host.js and this module
+// import each other through interactions.js).
+export function watchUsgsSites() {
+  onPluginsChange(() => {
+    unsubscribe?.();
+    unsubscribe = peekPlugin("usgs")?.onChange(restyleIfChanged) ?? null;
+    restyleIfChanged();
+  });
+}
 
 // USGS site number of a gage sitting on `reachId`, or null. Only gage tiles
 // already loaded can be searched, which is fine for a reach just clicked on

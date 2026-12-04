@@ -36,8 +36,6 @@
 //     -> result { tStart, nt, r0, rows, c0, cols, values }
 //   in  { id, type: "crosswalk" }
 //     -> result { comids, wbs }   each COMID's outlet wb-N (data/workers/crosswalk.js)
-//   in  { id, type: "usgsCatalog" }
-//     -> result { fetchedAt, params, sites }           (data/workers/usgscatalog.js)
 //   in  { id, type: "plugin", module, task, … }
 //     -> whatever the plugin's task returns: `module` (a URL) is imported once
 //        and its export `task` called as fn(message, { lib }), where
@@ -52,7 +50,6 @@ import { parseParquet, parseParquetBuffer } from "./parsers/parquet.js";
 import { mergeDatasets, computeAllBounds } from "./merge.js";
 import { scanForcingLayout, fetchForcingRows } from "./forcing.js";
 import { scanCatchmentIndex, readIndexRow } from "./hfindex.js";
-import { fetchUsgsCatalog } from "./usgscatalog.js";
 import { readNwmFeatureIds, readNwmSizes, readNwmHour } from "./nwm.js";
 import { readRetroSeries } from "./retro.js";
 import { readCrosswalk } from "./crosswalk.js";
@@ -295,10 +292,6 @@ self.onmessage = async (e) => {
     if (type === "rainTile") {
       const result = await readRainTile(e.data, await loadIcechunk());
       self.postMessage({ id, ok: true, result }, [result.values.buffer]);
-      return;
-    }
-    if (type === "usgsCatalog") {
-      self.postMessage({ id, ok: true, result: await fetchUsgsCatalog() });
       return;
     }
     if (type === "crosswalk") {

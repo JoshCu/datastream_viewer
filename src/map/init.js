@@ -2,7 +2,7 @@
 // App bootstrap: create the map, bind map + DOM event listeners.
 // ====================================================================
 import { state, forcingState, setMap } from "../state.js";
-import { GAGE_LAYER, FORCING_LAYER, USGS_SITES_LAYER, REACH_SETS } from "../config.js";
+import { GAGE_LAYER, FORCING_LAYER, REACH_SETS } from "../config.js";
 import { updateIncomingStyle } from "./basemap-style.js";
 import {
   activeReachSource,
@@ -20,20 +20,13 @@ import {
   onGageClick,
   onGageHover,
   onGageLeave,
-  onUsgsSiteClick,
-  onUsgsSiteHover,
-  onUsgsSiteLeave,
   invalidateCanvasBox,
   watchTerrain,
   refreshTooltip,
 } from "./interactions.js";
 import { onFlowUnitsChange } from "../units.js";
-import { updateGageFilter, addGageIcon, scheduleNwmGageHarvest } from "./gages.js";
+import { updateGageFilter, addGageIcon, scheduleNwmGageHarvest, watchUsgsSites } from "./gages.js";
 import { SearchControl } from "./search.js";
-import { setupUsgsSites } from "./usgssites.js";
-import { setupUsgsDensity } from "./usgsdensity.js";
-import { loadUsgsCatalog } from "../data/usgscatalog.js";
-import { setupUsgsPanel } from "../ui/usgspanel.js";
 import { setupAnnotatePanel } from "../ui/annotatepanel.js";
 import { addImageResolver, resolveImage } from "./images.js";
 import { setupStylePanel } from "../ui/stylepanel.js";
@@ -175,10 +168,8 @@ export function init() {
   map.on("click", GAGE_LAYER, onGageClick);
   map.on("mousemove", GAGE_LAYER, onGageHover);
   map.on("mouseleave", GAGE_LAYER, onGageLeave);
-  // Every USGS site with a continuous record (map/usgssites.js).
-  map.on("click", USGS_SITES_LAYER, onUsgsSiteClick);
-  map.on("mousemove", USGS_SITES_LAYER, onUsgsSiteHover);
-  map.on("mouseleave", USGS_SITES_LAYER, onUsgsSiteLeave);
+  // The USGS plugin's sites colour and filter them once it's on.
+  watchUsgsSites();
 
   // A camera move only marks cameraMoved; the full-viewport requery of each
   // painter is deferred to idle so it happens once when the pan settles, not
@@ -231,11 +222,6 @@ export function init() {
   // fetch doesn't contend with the basemap style, glyphs and first tiles. It
   // still lands long before any Parquet/CONUS load can be requested.
   map.once("idle", preloadParquetWasm);
-  // Likewise the USGS site catalog: instant from IndexedDB after the first
-  // visit, ~6 MB from the API (in a worker) when missing or a day old.
-  setupUsgsSites();
-  setupUsgsDensity();
-  map.once("idle", () => loadUsgsCatalog());
 
   setupEventListeners();
   setupTimeline();
@@ -253,7 +239,6 @@ export function init() {
   setupFloodPanel();
   setupFlowPanel();
   setupErosionPanel();
-  setupUsgsPanel();
   setupAnnotatePanel();
   setupStylePanel();
   setupSimPanel();

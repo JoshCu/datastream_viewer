@@ -1,6 +1,5 @@
 // ====================================================================
-// The USGS Gages panel's density heatmap: the shown catalog sites
-// (map/usgssites.js) as a MapLibre heatmap whose colours are a real density,
+// The density heatmap (the "Density" entry): the shown sites (sites.js) as a MapLibre heatmap whose colours are a real density,
 // sites per 1000 km², at any zoom and latitude.
 //
 // MapLibre's kernel at r px from a point is
@@ -16,12 +15,11 @@
 // - R is in Mercator pixels, whose ground size shrinks with cos(latitude). R is
 //   set for REF_LAT, and each point's weight undoes the difference in area.
 // ====================================================================
-import { map } from "../state.js";
-import { USGS_DENSITY_SOURCE, USGS_DENSITY_LAYER } from "../config.js";
-import { colormapColors } from "../color/colormaps.js";
-import { getCatalog, onCatalogChange } from "../data/usgscatalog.js";
-import { filteredMasks, siteFilter, onSiteFilterChange } from "./usgssites.js";
-import { layerEntry } from "./layers.js";
+import { HIDDEN_FILTER } from "../../config.js";
+import { DENSITY_SOURCE, DENSITY_LAYER } from "./constants.js";
+import { colormapColors } from "../../color/colormaps.js";
+import { getCatalog, onCatalogChange } from "./catalog.js";
+import { filteredMasks, siteFilter, onSiteFilterChange } from "./sites.js";
 
 const SETTINGS_KEY = "usgs-density-settings";
 const GAUSS_COEF = 0.3989422804014327; // MapLibre's heatmap shader
@@ -74,9 +72,27 @@ export function setDensity(patch) {
   applyPaint();
 }
 
-// A layer entry (map/layers.js), in the gages group. Created in
-// setupUsgsDensity, after map/gages.js has made the group.
+// The plugin's layer entry (usgs.density; `density` before the plugin).
 let entry = null;
+let ctx = null;
+const EMPTY = { type: "FeatureCollection", features: [] };
+// The host re-adds the source and layer from these after a style switch, so
+// what's set on the map is set here too.
+const sourceSpec = { type: "geojson", data: EMPTY, maxzoom: 3 };
+const layerSpec = {
+  id: DENSITY_LAYER,
+  type: "heatmap",
+  source: DENSITY_SOURCE,
+  maxzoom: 12,
+  filter: HIDDEN_FILTER,
+  layout: { visibility: "none" },
+  paint: {},
+};
+
+function setPaint(prop, value) {
+  layerSpec.paint[prop] = value;
+  if (ctx?.map.getLayer(DENSITY_LAYER)) ctx.map.setPaintProperty(DENSITY_LAYER, prop, value);
+}
 const visible = () => !!entry?.visible;
 
 export const densityEntry = () => entry;
@@ -84,30 +100,29 @@ export const densityEntry = () => entry;
 // ---- Paint ----------------------------------------------------------------
 
 function applyPaint() {
-  if (!map?.getLayer(USGS_DENSITY_LAYER)) return;
   const { radiusKm, maxPer1000 } = settings;
   // Where R on the ground reaches MIN_RADIUS_PX; below it R holds on screen.
   const radiusPxZ0 = (radiusKm * 1000) / (METRES_PER_PX_Z0 * REF_COS);
   const holdZoom = Math.log2(MIN_RADIUS_PX / radiusPxZ0);
   const intensity = KERNEL_FALLOFF / (GAUSS_COEF * Math.PI * radiusKm ** 2 * (maxPer1000 / 1000));
 
-  map.setPaintProperty(USGS_DENSITY_LAYER, "heatmap-weight", ["get", "w"]);
-  map.setPaintProperty(USGS_DENSITY_LAYER, "heatmap-radius", [
+  setPaint("heatmap-weight", ["get", "w"]);
+  setPaint("heatmap-radius", [
     "interpolate", ["exponential", 2], ["zoom"],
     holdZoom, MIN_RADIUS_PX,
     TOP_ZOOM, MIN_RADIUS_PX * 2 ** (TOP_ZOOM - holdZoom),
   ]);
   // Ground radius halves per zoom in until holdZoom, so its area quarters.
-  map.setPaintProperty(USGS_DENSITY_LAYER, "heatmap-intensity", [
+  setPaint("heatmap-intensity", [
     "interpolate", ["exponential", 4], ["zoom"],
     0, intensity * 4 ** -holdZoom,
     holdZoom, intensity,
   ]);
-  map.setPaintProperty(USGS_DENSITY_LAYER, "heatmap-color", [
+  setPaint("heatmap-color", [
     "interpolate", ["linear"], ["heatmap-density"],
     ...DENSITY_RAMP.flatMap((color, i) => [i / (DENSITY_RAMP.length - 1), color]),
   ]);
-  map.setPaintProperty(USGS_DENSITY_LAYER, "heatmap-opacity", [
+  setPaint("heatmap-opacity", [
     "interpolate", ["linear"], ["zoom"],
     FADE_ZOOM, OPACITY,
     TOP_ZOOM, 0,
@@ -133,26 +148,35 @@ function toGeoJSON(catalog, masks) {
 // The source and filter only follow the panel while the layer is on.
 let installedFor = null;
 function apply() {
-  if (!map?.getLayer(USGS_DENSITY_LAYER)) return;
-  map.setLayoutProperty(USGS_DENSITY_LAYER, "visibility", visible() ? "visible" : "none");
+  if (!ctx) return;
+  const map = ctx.map;
+  layerSpec.layout.visibility = visible() ? "visible" : "none";
+  if (map.getLayer(DENSITY_LAYER)) map.setLayoutProperty(DENSITY_LAYER, "visibility", layerSpec.layout.visibility);
   if (!visible()) return;
-  map.setFilter(USGS_DENSITY_LAYER, siteFilter());
+  layerSpec.filter = siteFilter();
+  if (map.getLayer(DENSITY_LAYER)) map.setFilter(DENSITY_LAYER, layerSpec.filter);
   const masks = filteredMasks();
   if (!masks || masks === installedFor) return;
   installedFor = masks;
-  map.getSource(USGS_DENSITY_SOURCE).setData(toGeoJSON(getCatalog(), masks));
+  sourceSpec.data = toGeoJSON(getCatalog(), masks);
+  map.getSource(DENSITY_SOURCE)?.setData(sourceSpec.data);
 }
 
-// Called once from map/init.js, before the style has loaded.
-export function setupUsgsDensity() {
-  entry = layerEntry({
-    key: "density",
-    label: "Gage density",
-    group: "gages",
+export function setupDensity(c) {
+  ctx = c;
+  // Its own source for the low maxzoom: a heatmap only draws the points of
+  // tiles in view, so at z3 a kernel only goes missing near a tile's edge.
+  ctx.layers.addSource(DENSITY_SOURCE, sourceSpec);
+  // Under the rivers, so the network reads through it.
+  applyPaint();
+  ctx.layers.add(layerSpec, "under-rivers");
+  entry = ctx.layers.entry({
+    id: "density",
+    legacyKey: "density", // `layers=density` before the plugin
+    label: "Density",
     show: apply,
     hide: apply,
   });
   onSiteFilterChange(apply);
   onCatalogChange(apply);
-  map.once("load", applyPaint);
 }

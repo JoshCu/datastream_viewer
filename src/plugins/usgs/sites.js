@@ -1,31 +1,32 @@
 // ====================================================================
-// The catalog gage layer: every USGS site with a continuous record
-// (data/usgscatalog.js), always on the map, coloured and filtered by what it
-// observes. Independent of the loaded run — the run's own gages
-// (map/gages.js) are drawn as larger dots over these, filtered and coloured
-// the same way through shownSiteGroups().
+// The site layer: every USGS site with a continuous record (catalog.js),
+// coloured and filtered by what it observes, with its labels: the entries
+// "Sites" and "Site labels". Independent of the loaded run — the run's own
+// gages (the core's map/gages.js) are drawn as larger dots over these,
+// filtered and coloured the same way through the service's siteGroups().
 //
 // Which of a site's series count is decided here, per series: the period
 // (reporting recently / any time / overlapping or spanning a date range) and
 // a minimum record length; a drainage-area range, the dams setting (from
-// the station descriptions, data/usgsdams.js) and the routing network
-// (data/networkgages.js) then apply per site.
+// the station descriptions, dams.js) and the routing network
+// (networkgages.js) then apply per site.
 // Each feature carries `f`, the observation-type bitmask of its series that
 // pass, so toggling a type only rebuilds the filter and colour expressions,
 // while a period/area change recomputes `f` and resets the source data.
 // ====================================================================
-import { map } from "../state.js";
+import { HIDDEN_FILTER } from "../../config.js";
 import {
-  HIDDEN_FILTER,
-  USGS_OBS_TYPES,
-  USGS_ACTIVE_WINDOW_MS,
-  USGS_SITES_SOURCE,
-  USGS_SITES_LAYER,
-  USGS_SITES_LABEL_LAYER,
-} from "../config.js";
-import { onCatalogChange, getCatalog } from "../data/usgscatalog.js";
-import { damBelowMi, hasNoDams, MAX_BELOW_MI } from "../data/usgsdams.js";
-import { isOnNetwork } from "../data/networkgages.js";
+  OBS_TYPES as USGS_OBS_TYPES,
+  ACTIVE_WINDOW_MS as USGS_ACTIVE_WINDOW_MS,
+  SITES_SOURCE,
+  SITES_LAYER,
+  SITES_LABEL_LAYER,
+} from "./constants.js";
+import { onCatalogChange, getCatalog } from "./catalog.js";
+import { damBelowMi, hasNoDams, MAX_BELOW_MI } from "./dams.js";
+import { isOnNetwork } from "./networkgages.js";
+import { showSiteInfo } from "./info.js";
+import { hoverGage, leaveGageHover, runGageAt } from "../../map/interactions.js";
 
 const SETTINGS_KEY = "usgs-sites-settings";
 const DAY_MS = 86400000;
@@ -81,6 +82,7 @@ export function periodSettings() {
 // fn() whenever the type toggles or the period settings change.
 export function onSiteFilterChange(fn) {
   listeners.add(fn);
+  return () => listeners.delete(fn);
 }
 
 export function setTypeShown(i, shown) {
@@ -262,11 +264,11 @@ function siteColor() {
 }
 
 function applyStyle() {
-  if (!map?.getLayer(USGS_SITES_LAYER)) return;
+  if (!ctx) return;
   const filter = siteFilter();
-  map.setFilter(USGS_SITES_LAYER, filter);
-  map.setFilter(USGS_SITES_LABEL_LAYER, filter);
-  map.setPaintProperty(USGS_SITES_LAYER, "circle-color", siteColor());
+  setProp(SITES_LAYER, "filter", null, filter);
+  setProp(SITES_LABEL_LAYER, "filter", null, filter);
+  setProp(SITES_LAYER, "paint", "circle-color", siteColor());
 }
 
 // ---- Data -----------------------------------------------------------------
@@ -283,23 +285,135 @@ function toGeoJSON(catalog, masks) {
 }
 
 // Reset the source when the catalog or the period settings have changed
-// since it was last set.
+// since it was last set. The spec keeps the data too, so the host's re-add
+// after a style switch brings the sites back.
 let installedFor = null;
 function applyData() {
   const catalog = getCatalog();
-  const source = map?.getSource(USGS_SITES_SOURCE);
-  if (!catalog || !source) return;
+  if (!ctx || !catalog) return;
   const masks = filteredMasks();
   if (installedFor === masks) return;
   installedFor = masks;
-  source.setData(toGeoJSON(catalog, masks));
+  sourceSpec.data = toGeoJSON(catalog, masks);
+  ctx.map.getSource(SITES_SOURCE)?.setData(sourceSpec.data);
   applyStyle();
 }
 
-// Called once from map/init.js. The catalog can land (from IndexedDB) before
-// the style has its source, so both orders end in applyData().
-export function setupUsgsSites() {
+// ---- Layers, entries, hover and click ---------------------------------------
+
+let ctx = null;
+const specs = new Map(); // layer id -> spec (the host re-adds from these)
+const sourceSpec = {
+  type: "geojson",
+  data: { type: "FeatureCollection", features: [] },
+  // So hover feature-state can target one site by its monitoring-location id.
+  promoteId: "id",
+};
+
+// A layer's paint / layout / filter, in its spec and on the map.
+function setProp(id, kind, prop, value) {
+  const spec = specs.get(id);
+  if (kind === "filter") spec.filter = value;
+  else spec[kind][prop] = value;
+  const map = ctx.map;
+  if (!map.getLayer(id)) return;
+  if (kind === "paint") map.setPaintProperty(id, prop, value);
+  else if (kind === "layout") map.setLayoutProperty(id, prop, value);
+  else map.setFilter(id, value);
+}
+
+function add(spec, slot) {
+  specs.set(spec.id, spec);
+  ctx.layers.add(spec, slot);
+}
+
+let sitesEntry = null;
+let labelsEntry = null;
+
+// Labels only draw while the sites do.
+function applyVisibility() {
+  const vis = (on) => (on ? "visible" : "none");
+  setProp(SITES_LAYER, "layout", "visibility", vis(sitesEntry.visible));
+  setProp(SITES_LABEL_LAYER, "layout", "visibility", vis(sitesEntry.visible && labelsEntry.visible));
+}
+
+// What the core's gage hover keys its feature-state on: the same object for
+// every site, as it compares targets by identity.
+const SITE_FEATURE = { source: SITES_SOURCE };
+
+export function setupSites(c) {
+  ctx = c;
+  ctx.layers.addSource(SITES_SOURCE, sourceSpec);
+  // Coloured by observation type; filter and colour follow the panel.
+  add(
+    {
+      id: SITES_LAYER,
+      type: "circle",
+      source: SITES_SOURCE,
+      filter: HIDDEN_FILTER,
+      layout: { visibility: "none" },
+      paint: {
+        "circle-radius": { stops: [[3, 2.5], [8, 4], [12, 6]] },
+        "circle-color": "#888888",
+        "circle-stroke-color": ["case", ["boolean", ["feature-state", "hover"], false], "#00d4ff", "#ffffff"],
+        "circle-stroke-width": ["case", ["boolean", ["feature-state", "hover"], false], 3, 0.75],
+      },
+    },
+    "points",
+  );
+  // The site number beside each dot, close in; filtered with the dots.
+  add(
+    {
+      id: SITES_LABEL_LAYER,
+      type: "symbol",
+      source: SITES_SOURCE,
+      minzoom: 8,
+      filter: HIDDEN_FILTER,
+      layout: {
+        visibility: "none",
+        "text-field": ["get", "no"],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 11,
+        "text-variable-anchor": ["left", "right", "top", "bottom"],
+        "text-radial-offset": 0.8,
+        "text-justify": "auto",
+      },
+      paint: { "text-color": "#1a1a2e", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
+    },
+    "point-labels",
+  );
+
+  sitesEntry = ctx.layers.entry({
+    id: "sites",
+    label: "Sites",
+    default: true,
+    show: applyVisibility,
+    hide: applyVisibility,
+  });
+  labelsEntry = ctx.layers.entry({
+    id: "labels",
+    label: "Site labels",
+    available: () => sitesEntry.visible,
+    hint: "Show the sites first",
+    show: applyVisibility,
+    hide: applyVisibility,
+  });
+
+  // The run's gage dot over a site owns the hover and click (it can open
+  // the hydrograph); no reach or catchment panel opens under a site.
+  ctx.clicks.own(SITES_LAYER);
+  ctx.onMap("mousemove", SITES_LAYER, (e) => {
+    const f = e.features?.[0];
+    if (!f || runGageAt(e.point)) return;
+    hoverGage({ target: SITE_FEATURE, id: f.id }, f.properties.id, null, e.point);
+  });
+  ctx.onMap("mouseleave", SITES_LAYER, () => leaveGageHover(SITE_FEATURE));
+  ctx.onMap("click", SITES_LAYER, (e) => {
+    const f = e.features?.[0];
+    if (f && !runGageAt(e.point)) showSiteInfo(f.properties.id);
+  });
+
   onCatalogChange(applyData);
-  if (map.getSource(USGS_SITES_SOURCE)) applyData();
-  else map.once("load", applyData);
+  applyData();
+  applyStyle();
 }

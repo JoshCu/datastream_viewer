@@ -1,24 +1,20 @@
 // ====================================================================
 // USGS site catalog (main thread): every monitoring location with a
-// continuous time series, for the gage layer (map/usgssites.js), its panel
-// (ui/usgspanel.js), the gage tooltips, and the search box (map/search.js).
+// continuous time series, for the site layer (sites.js), the panel
+// (plugin.js), the search provider (search.js) and, through the plugin's
+// service, the core's gage tooltips and run gages.
 //
-// The worker fetches it (data/workers/usgscatalog.js, ~6 MB, ~5 s); it's kept
+// The worker task fetches it (worker/usgscatalog.js, ~6 MB, ~5 s); it's kept
 // in IndexedDB and served from there on later visits, refreshed in the
-// background once older than USGS_CATALOG_TTL_MS. Installing it builds:
+// background once older than CATALOG_TTL_MS (constants.js). Installing it builds:
 //   - per-site observation-type bitmasks (all-time and active), the
 //     colour/filter keys of the map layer
 //   - normalized names for fuzzy search
 //   - river groups: sites sharing a waterbody name ("TOMBIGBEE RIVER"),
 //     split into spatial clusters so the many "MILL CREEK"s stay apart
 // ====================================================================
-import { runTask } from "./loader.js";
-import {
-  USGS_CATALOG_TTL_MS,
-  USGS_ACTIVE_WINDOW_MS,
-  USGS_OBS_TYPES,
-} from "../config.js";
-import { compact, matchScore, nameWords } from "./namematch.js";
+import { CATALOG_TTL_MS, ACTIVE_WINDOW_MS, OBS_TYPES } from "./constants.js";
+import { compact, matchScore, nameWords } from "../../data/namematch.js";
 
 const DB_NAME = "datastream-viewer-usgs";
 const STORE = "catalog";
@@ -36,6 +32,11 @@ let catalog = null; // installed catalog, see install()
 let loading = null; // in-flight load/refresh promise
 let status = { kind: "idle", text: "" };
 const listeners = new Set();
+let runCatalogTask = null; // ctx.worker.run("catalog")
+
+export function setupCatalog(ctx) {
+  runCatalogTask = () => ctx.worker.run("catalog");
+}
 
 // fn(catalog, status) on every install or status change.
 export function onCatalogChange(fn) {
@@ -101,14 +102,14 @@ export function loadUsgsCatalog({ force = false } = {}) {
       const cached = await dbGet();
       if (cached) install(cached);
     }
-    const fresh = catalog && Date.now() - catalog.fetchedAt < USGS_CATALOG_TTL_MS;
+    const fresh = catalog && Date.now() - catalog.fetchedAt < CATALOG_TTL_MS;
     if (fresh && !force) {
       setStatus("loaded", readyText());
       return catalog;
     }
     setStatus("loading", catalog ? "Refreshing the USGS site list…" : "Loading the USGS site list…");
     try {
-      const raw = await runTask({ type: "usgsCatalog" });
+      const raw = await runCatalogTask();
       dbPut(raw);
       install(raw);
       setStatus("loaded", readyText());
@@ -134,7 +135,7 @@ function readyText() {
 // ---- Install: derive everything the map and search need -------------------
 
 function install(raw) {
-  const activeSince = raw.fetchedAt - USGS_ACTIVE_WINDOW_MS;
+  const activeSince = raw.fetchedAt - ACTIVE_WINDOW_MS;
   const sites = raw.sites.map((s) => {
     let mask = 0;
     let activeMask = 0;
@@ -242,16 +243,17 @@ function titleCase(text) {
 
 // ---- Per-site views -------------------------------------------------------
 
-// The observation types a site has (indices into USGS_OBS_TYPES), in
-// priority order; `active` limits it to ones reporting recently.
+// The observation types a site has (indices into OBS_TYPES), in priority
+// order; `active` limits it to ones reporting recently.
 export function siteTypes(site, active = false) {
   const mask = active ? site.activeMask : site.mask;
-  return USGS_OBS_TYPES.flatMap((_, i) => (mask & (1 << i) ? [i] : []));
+  return OBS_TYPES.flatMap((_, i) => (mask & (1 << i) ? [i] : []));
 }
 
 // The site in the same shape fetchGageMeta() resolves to (data/usgs.js), so
-// the gage tooltip renders either: { site, name, siteType, drainageArea,
-// series: [{ code, name, units, beginMs, endMs }], flow, types }.
+// the core's gage tooltip renders either: { site, name, siteType,
+// drainageArea, series: [{ code, name, units, beginMs, endMs }], flow,
+// typeLabels } (the service's meta()).
 export function catalogMeta(id) {
   const s = catalog?.byId.get(id);
   if (!s) return null;
@@ -269,7 +271,7 @@ export function catalogMeta(id) {
     flow: series.find((x) => x.type === 0 && /^discharge$/i.test(x.name)) ??
       series.find((x) => x.type === 0) ??
       null,
-    types: siteTypes(s),
+    typeLabels: siteTypes(s).map((t) => OBS_TYPES[t].label),
     active: s.active,
   };
 }

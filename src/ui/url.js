@@ -18,14 +18,18 @@
 import { map, s3State } from "../state.js";
 import { setting } from "./settings.js";
 
+// Panel keys from before their panel became a plugin (keyed by its id).
+const OLD_OPEN_KEYS = { gages: "usgs" };
+
 const open = setting({
   key: "open",
   label: "Open panels",
   merge: "keys",
   default: [],
   encode: (keys) => (keys.length ? keys.join(",") : null),
-  decode: (s) => s.split(",").filter(Boolean),
+  decode: (s) => s.split(",").filter(Boolean).map((k) => OLD_OPEN_KEYS[k] ?? k),
 });
+for (const [from, to] of Object.entries(OLD_OPEN_KEYS)) open.renameKey(from, to);
 
 const s3 = setting({
   key: "s3",

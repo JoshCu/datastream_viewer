@@ -62,9 +62,9 @@ velocity / depth on the hydrofabric flowpaths over time.
   refreshed daily in the background. The dam data isn't in that API; it's
   built offline by `bun scripts/usgs-dams.js` from the USGS station
   descriptions ("500 ft downstream of powerhouse (dam)") and GAGES-II's count
-  of NID dams per watershed, into `src/data/usgsdams.json`. Each network's gage
+  of NID dams per watershed, into `src/plugins/usgs/usgsdams.json`. Each network's gage
   list is built the same way by `bun scripts/network-gages.js`, into
-  `src/data/networkgages.json`.
+  `src/plugins/usgs/networkgages.json`.
 - **HUC boundaries** — the HUC Boundaries panel draws hydrologic unit outlines,
   with a toggle per level from HUC 2 to HUC 12 (also in the layers menu, whose
   HUC heading hides and restores them all). Hover for each shown level's code
@@ -192,9 +192,9 @@ split into focused ES modules.
 ```
 index.html                    markup + CDN scripts; loads src/main.js as a module
 scripts/
-  usgs-dams.js                builds src/data/usgsdams.json (gages below dams / with none upstream)
+  usgs-dams.js                builds src/plugins/usgs/usgsdams.json (gages below dams / with none upstream)
   huc-index.js                builds hucindex.parquet (every HUC's code, name, bounds) for S3
-  network-gages.js            builds src/data/networkgages.json (gages on each routing network)
+  network-gages.js            builds src/plugins/usgs/networkgages.json (gages on each routing network)
   export-gages.js             exports the USGS gage layer to a GeoPackage for desktop GIS
 src/
   main.js                     entry point — calls init() once the DOM is ready
@@ -215,7 +215,6 @@ src/
     credits.js                the map's attribution, plus a credit per overlay on show
     search.js                 search box + suggestions: gages, river groups, catchments
     divides.js                catchments by place: under a point, in view (core divides query)
-    usgssites.js              always-on USGS catalog gage layer, filtered/coloured by type
     images.js                 the map's one missing-image resolver, shared by gages and annotations (leaf)
   color/
     colormaps.js              shared colour maps (sequential, diverging)
@@ -230,9 +229,7 @@ src/
     sources.js                registry of loaded runs + active-dataset events
     metrics.js                series alignment + KGE / NSE / PBIAS / … (pure)
     usgs.js                   USGS gage metadata + observed discharge client
-    usgscatalog.js            USGS site catalog: IndexedDB cache, river groups, fuzzy search
     namematch.js              name normalization + match scoring for search (USGS, HUC; pure leaf)
-    usgsdams.js               gages just below a dam / with no dams upstream (usgsdams.json)
     diff.js                   A − B diff of two loaded runs
     networks.js               core network facts: NWM file names, COMID table, NextGen crosswalk (IndexedDB)
     nwm.js                    NWM newest cycle, load plan + run
@@ -249,7 +246,6 @@ src/
       rain.js                 Icechunk rainfall reads: metadata, shard indexes, sampled tiles (pure)
       forcing.js              forcing row fetch/decode over range requests (pure)
       hfindex.js              hydrofabric index lookups: catchment id → lon/lat (pure)
-      usgscatalog.js          USGS site catalog fetch + station-name normalization (pure)
       crosswalk.js            NextGen ↔ NWM crosswalk: each COMID's outlet wb-N (pure)
       parsers/
         netcdf.js             NetCDF4/HDF5 parser (worker-side, pure)
@@ -275,7 +271,6 @@ src/
     time.js                   setTimeIndex() + current-timestep readout
     infopanel.js              reach click info panel
     gagepanel.js              gage click info panel (USGS station details)
-    usgspanel.js              USGS Gages panel: catalog status, per-type show/hide
     hydrograph.js             D3 hydrograph dock: runs vs obs, zoom, metrics
     nwmpanel.js               NWM Forecast panel: run, cycle, member; load viewport or CONUS
     forcingpanel.js           forcings sidebar panel: source, load buttons, controls
@@ -301,6 +296,12 @@ src/
                               tilt merge), layer.js (a deck.gl PointCloudLayer per radar),
                               products.js, sites.js (station dots, click to pick), stations.json,
                               state.js, worker/nexrad.js + bzip2.js (Level II records → gates)
+    usgs/                     USGS gages: plugin.js (panel, catalog load, service, search provider),
+                              catalog.js (IndexedDB cache, river groups, fuzzy search), sites.js
+                              (site dots + labels, filtered/coloured by type), density.js (heatmap),
+                              info.js (station panel), search.js (river groups + sites),
+                              dams.js + usgsdams.json, networkgages.js + .json, constants.js,
+                              worker/usgscatalog.js (the catalog fetch, a parse-pool task)
     huc/                      HUC boundaries: huc.js (per-level layers + entries + style targets,
                               the units under a point, the searched-for outline), plugin.js
                               (panel, hover section, search provider), hucindex.js (units by

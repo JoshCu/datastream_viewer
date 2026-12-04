@@ -1,0 +1,32 @@
+/* The USGS Gages panel's own rows (the shared .usgs-type / .usgs-range
+   rows are core CSS). */
+.usgs-range.usgs-area {
+  flex: 1;
+  margin-top: 0;
+  min-width: 0;
+}
+
+.usgs-list-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 8px;
+}
+
+.usgs-shown {
+  flex: 1;
+  font: 11px "IBM Plex Mono", monospace;
+  color: var(--text-secondary);
+}
+
+.usgs-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  flex: none;
+}
+
+.usgs-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}

@@ -136,13 +136,13 @@ The host is the run viewer:
 | `nwm` | `ui/nwmpanel.js`, `data/nwm.js`, `data/retro.js`, `workers/nwm.js`, `workers/retro.js` | — | Loads runs (onto the core NWM network); hydrograph provider: retrospective series. |
 | `rain` | `src/rain/`, `data/rain.js`, `workers/rain.js`, `ui/rainpanel.js` | — | Track: rainfall (cells or catchment means); hydrograph provider: rain strip; hover section; map credit. |
 | `forcing` | `src/forcing/`, `ui/forcingpanel.js`, `ui/forcingplot.js` (replaced by plots in the hydrograph), `workers/forcing.js` | — | Track: forcings on the catchments (with a wave); hover section; hydrograph provider: forcing plots (precipitation shares `"rain"`). The biggest service provider. |
-| `usgs` | `data/usgscatalog.js`, `data/usgsdams*`, `data/networkgages*`, `map/usgssites.js`, `map/usgsdensity.js`, `ui/usgspanel.js`, `workers/usgscatalog.js` | — | Layers: sites, site labels, density. Search provider. Provides catalog lookups to the core's gage tooltip. |
-| `huc` | `map/huc.js`, `ui/hucpanel.js`, `data/hucindex.js`, `workers/hucindex.js` | — | Layers: one per HUC level; hover section; search provider; style targets (one per level, moving out of `mapstyles.js`). |
+| `usgs` | ✅ `plugins/usgs/` (was `data/usgscatalog.js`, `data/usgsdams*`, `data/networkgages*`, `map/usgssites.js`, `map/usgsdensity.js`, `ui/usgspanel.js`, `workers/usgscatalog.js`) | — | Layers: sites, site labels, density. Search provider. Provides catalog lookups to the core's gage tooltip. |
+| `huc` | ✅ `plugins/huc/` (was `map/huc.js`, `ui/hucpanel.js`, `data/hucindex.js`, `workers/hucindex.js`) | — | Layers: one per HUC level; hover section; search provider; style targets (one per level, moving out of `mapstyles.js`). |
 | `winds` | `src/winds/`, `ui/windspanel.js` | — | Layer: the point marker. `compass()` is `winds/compass.js` (moved from `nexrad/birds.js` in Migration 0). |
 | `flood` | `ui/floodpanel.js`, `src/fim/`, `workers/hand.js`, FLOOD_LAYER | — | Layers: flat water level; flood map from the loaded run (uses the DEM service, the NWM network and the crosswalk, all core). |
 | `flow` | `src/flow/` (minus what moves to the DEM service), `ui/flowpanel.js` | — | Layers: particles, debug overlay. Owns `flowState` **and** `erosionState` (particles.js reads both). |
 | `erosion` | `ui/erosionpanel.js` | requires `flow` | Layer: brush footprint. A panel otherwise, driving `flow`'s service. |
-| `nexrad` | `src/nexrad/`, `ui/nexradpanel.js`, `workers/nexrad.js`, `bzip2.js` | — | Layer: station dots (an ordinary entry, off by default); one track per radar (`pick`, not `seek`). No cross-plugin deps (bird mode was removed in Migration 0). |
+| `nexrad` | ✅ `plugins/nexrad/` (was `src/nexrad/`, `ui/nexradpanel.js`, `workers/nexrad.js`, `bzip2.js`) | — | Layer: station dots (an ordinary entry, off by default); one track per radar (`pick`, not `seek`). No cross-plugin deps (bird mode was removed in Migration 0). |
 | `sim` | `src/sim/`, `sim.worker.js`, `vendor/mc_route` | optional `forcing` | Layer: simulated flow (not a track: its clock has no dates). Rain mode turns off without `forcing`. Claims the flowpaths paint. |
 | `gpkg` | ✅ `plugins/gpkg/` (was `map/gpkg.js`, `ui/gpkgpanel.js`, `workers/gpkg.js`) | — | Dynamic layers: one group per uploaded package, one entry per feature table; style targets per table (this session only); accepts `.gpkg` drops. |
 | `export` | `map/export.js`, `map/exportgrid.js`, `ui/exportpanel.js` | — | Layer: the export area box. Renders the map to PNG with the visible layers' legends. Draws its box through a click capture. |
@@ -1491,7 +1491,7 @@ Each step leaves the app working. Commit per step.
      (`stepTotals()` in `data/access.js`, shared with the run's clip).
      `ui/runpanel.js` is the Run panel; `panels.js` keeps collapsing and
      status lines. Forcing keeps its own controls until it migrates.
-8. **`nexrad`, `huc`, `usgs`.** *(nexrad, huc done)*
+8. **`nexrad`, `huc`, `usgs`.** *(done)*
    - Nexrad: `ctx.deck`, `ctx.worker`, the stations entry, its `pick`
      tracks.
      - As built: `src/plugins/nexrad/`, its decoder a worker task
@@ -1517,6 +1517,19 @@ Each step leaves the app working. Commit per step.
        around providers: catchment 0, the top river group and exact site
        10, providers 20+, other groups and sites 30, lookups 40.
    - USGS: entries, a search provider, a core consumer via `host.peek`.
+     - As built: `src/plugins/usgs/`, the catalog fetch a worker task
+       (`catalog`), the dams and network-gage tables beside it. Its
+       entries are `usgs.sites`, `usgs.labels` and `usgs.density` (a bare
+       `density` is renamed); the core's gage entries now cover the run's
+       gages alone ("Run gages", "Gage labels"). Its service is `meta`,
+       `site`, `siteGroups`, `showSite` and `onChange`. The core reads it
+       through `peekPlugin("usgs")` with a fallback each time: the gage
+       tooltip, the run gages' filter and colour, and search's gage
+       placement and direct lookup. New on the host: `onPluginsChange(fn)`
+       for a core consumer to resubscribe. The search API gained
+       `points(lonLats)` and `gage(id)`, and rows `className` /
+       `dotClass`. The panel's `open=gages` maps to `usgs` (`ui/url.js`).
+       The shared `.usgs-type` / `.usgs-range` rows stay core CSS.
 9. **`flood`, `flow` + `erosion`.** On the DEM service.
    - Flood: two entries, the reference pick via `ctx.clicks.capture`, and
      `ctx.onTimeChange` for the flood map.

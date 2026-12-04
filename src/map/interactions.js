@@ -11,21 +11,18 @@ import {
   reachSetOf,
   reachSetForLayer,
   USGS_FLOW_PARAM,
-  USGS_OBS_TYPES,
-  USGS_SITES_SOURCE,
-  USGS_SITES_LAYER,
   VARIABLES,
   isValid,
 } from "../config.js";
 import { valueAt, dataTimeRangeMs, hasVariable, variableInfo } from "../data/access.js";
 import { displayUnits, toDisplay } from "../units.js";
 import { fetchGageMeta, peekGageMeta } from "../data/usgs.js";
-import { catalogMeta } from "../data/usgscatalog.js";
+import { peekPlugin } from "../plugins/host.js";
 import { siteFromGageFeature, runReachOfGage } from "./gages.js";
 import { labeledRow, fmtDay } from "../ui/dom.js";
 import { showFeatureInfo } from "../ui/infopanel.js";
 import { openHydrograph } from "../ui/hydrograph.js";
-import { showGageInfo, showSiteInfo } from "../ui/gagepanel.js";
+import { showGageInfo } from "../ui/gagepanel.js";
 import { openForcingPlot } from "../ui/forcingplot.js";
 import { hasForcingSource } from "../forcing/loader.js";
 import { invalidateResultsView } from "./paint.js";
@@ -252,8 +249,8 @@ export function onFlowpathClick(e) {
 // MapLibre runs every layer's click handler for one click, so the gage
 // handler can't stop the flowpath/divide ones; those layers bail out when a
 // gage dot is under the cursor instead.
-// Gages (the run's and the catalog's) and the layers plugins name through
-// ctx.clicks.own (NEXRAD's station dots) own their clicks.
+// The run's gages and the layers plugins name through ctx.clicks.own (the
+// USGS sites, NEXRAD's station dots) own their clicks.
 const clickOwners = new Set();
 
 // Clicks on `layer` belong to whoever drew it: no reach or catchment panel
@@ -264,17 +261,15 @@ export function ownClicks(layer) {
 }
 
 function clickHitsGage(e) {
-  const layers = [GAGE_LAYER, USGS_SITES_LAYER, ...clickOwners].filter((l) => map.getLayer(l));
+  const layers = [GAGE_LAYER, ...clickOwners].filter((l) => map.getLayer(l));
   return layers.length > 0 && map.queryRenderedFeatures(e.point, { layers }).length > 0;
 }
 
-// The run's gage dot at a point. It's drawn over the catalog dots and owns
-// the hover and click where they overlap.
-function runGageAt(point) {
+// The run's gage dot at a point. It's drawn over the USGS plugin's site dots
+// and owns the hover and click where they overlap.
+export function runGageAt(point) {
   return map.queryRenderedFeatures(point, { layers: [GAGE_LAYER] })[0] ?? null;
 }
-
-const USGS_SITE_FEATURE = { source: USGS_SITES_SOURCE };
 
 let hovered = null; // { target: feature-state target, id }
 let hoverToken = 0; // bumped per newly hovered gage, to drop late metadata
@@ -296,20 +291,17 @@ export function onGageHover(e) {
   );
 }
 
-export function onUsgsSiteHover(e) {
-  const feature = e.features?.[0];
-  if (!feature || runGageAt(e.point)) return;
-  hoverGage({ target: USGS_SITE_FEATURE, id: feature.id }, feature.properties.id, null, e.point);
-}
-
 // The run's reach a gage dot sits on, as its network names it, or null.
 function runReachName(feature) {
   const reachId = runReachOfGage(feature);
   return reachId == null ? null : reachSetOf(state.data).label(reachId, state.data);
 }
 
-// `reachName` labels the run's reach under the gage (null for a catalog dot).
-function hoverGage(next, locationId, reachName, point) {
+// Hover a gage dot: `next` is { target, id } for its feature-state hover
+// (`target` compared by identity), `locationId` its "USGS-<no>", and
+// `reachName` labels the run's reach under it (null for a USGS site dot,
+// whose plugin calls this too).
+export function hoverGage(next, locationId, reachName, point) {
   if (next.target !== hovered?.target || next.id !== hovered?.id) {
     setGageHover(hovered, false);
     setGageHover(next, true);
@@ -329,10 +321,10 @@ export function onGageLeave() {
   map.getCanvas().style.cursor = "";
 }
 
-// Leaving a catalog dot only ends a hover that's on one: the run's gage dot
-// over it may have taken the hover over.
-export function onUsgsSiteLeave() {
-  if (hovered?.target === USGS_SITE_FEATURE) onGageLeave();
+// Leaving a dot of `target`'s only ends a hover that's on one: the run's
+// gage dot over it may have taken the hover over.
+export function leaveGageHover(target) {
+  if (hovered?.target === target) onGageLeave();
 }
 
 function setGageHover(h, hover) {
@@ -374,8 +366,9 @@ function positionGageTooltip() {
   tooltip.style.top = `${y}px`;
 }
 
-// The site's catalog entry renders at once. A gage the catalog doesn't have
-// (or before it loads) shows its id and reach immediately; the station name
+// The site's catalog entry (the USGS plugin's) renders at once. A gage the
+// catalog doesn't have (or before it loads, or with the plugin off) shows
+// its id and reach immediately; the station name
 // and USGS metadata fill in once the (cached) lookup resolves, provided this
 // gage is still the hovered one. `reachName` is null for a catalog dot.
 function showGageTooltip(locationId, reachName) {
@@ -388,7 +381,7 @@ function showGageTooltip(locationId, reachName) {
 
   const token = ++hoverToken;
   clearTimeout(metaTimer);
-  const fromCatalog = catalogMeta(locationId);
+  const fromCatalog = peekPlugin("usgs")?.meta(locationId);
   if (fromCatalog) {
     applyGageMeta(Promise.resolve(fromCatalog), token, reachName);
     return;
@@ -450,8 +443,8 @@ function renderGageMeta(meta, reachName) {
   }
   // The catalog knows the observation types; a direct lookup only has the
   // parameter list.
-  if (meta.types) {
-    rows.push(["Observes", meta.types.map((i) => USGS_OBS_TYPES[i].label).join(", ")]);
+  if (meta.typeLabels) {
+    rows.push(["Observes", meta.typeLabels.join(", ")]);
   } else {
     const others = meta.series.filter((s) => s.code !== USGS_FLOW_PARAM);
     if (others.length) rows.push(["Also", otherParamsLabel(others)]);
@@ -513,13 +506,6 @@ function fmtArea(mi2) {
 export function onGageClick(e) {
   if (!state.data || !e.features?.length) return;
   showGageInfo(e.features[0]);
-}
-
-// A catalog dot: its station panel. The run's gage dot over it (if any)
-// wins, as that one can open the hydrograph.
-export function onUsgsSiteClick(e) {
-  if (!e.features?.length || runGageAt(e.point)) return;
-  showSiteInfo(e.features[0].properties.id);
 }
 
 // ---- Catchment click -> forcing plot ---------------------------------

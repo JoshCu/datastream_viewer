@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Builds src/data/usgsdams.json: which USGS stream gages sit just below a dam,
+// Builds src/plugins/usgs/usgsdams.json: which USGS stream gages sit just below a dam,
 // and which have no dams upstream at all. Run with (needs `unzip`):
 //   bun scripts/usgs-dams.js [--cache DIR]
 //
@@ -30,7 +30,7 @@ const MANUSCRIPT = "https://waterdata.usgs.gov/manuscripts/";
 // GAGES-II basin characteristics (ScienceBase item 631405bbd34e36012efa304a).
 const GAGES_II =
   "https://www.sciencebase.gov/catalog/file/get/631405bbd34e36012efa304a?name=basinchar_and_report_sept_2011.zip";
-const OUT = join(import.meta.dir, "../src/data/usgsdams.json");
+const OUT = join(import.meta.dir, "../src/plugins/usgs/usgsdams.json");
 const SITE_TYPES = new Set(["Stream", "Tidal stream", "Canal", "Ditch"]);
 const SLICE_CUTS = ["USGS-0228", "USGS-0534", "USGS-0815", "USGS-1424", "USGS-3851"];
 const CONCURRENCY = 8;

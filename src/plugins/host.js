@@ -737,6 +737,7 @@ async function loadPlugins(ids) {
   }
   syncTimeline();
   refreshLayerEntries();
+  pluginsChanged();
 }
 
 // Hide everything a plugin put up. It stays loaded until the next reload.
@@ -773,6 +774,7 @@ function deactivate(r) {
   if (own.credit) setMapCredit(r.id, null);
   syncTimeline();
   refreshLayerEntries();
+  pluginsChanged();
 }
 
 // ids that require `id`, directly or not.
@@ -844,6 +846,23 @@ function pluginRows() {
 export const peekPlugin = (id) => (records.get(id)?.active ? services.get(id) ?? null : null);
 
 export const pluginEnabled = (id) => !!records.get(id)?.active;
+
+// fn() after plugins turn on or off, so a core consumer of a service
+// (peekPlugin) can subscribe to the new one or fall back.
+const pluginListeners = new Set();
+export function onPluginsChange(fn) {
+  pluginListeners.add(fn);
+  return () => pluginListeners.delete(fn);
+}
+function pluginsChanged() {
+  for (const fn of pluginListeners) {
+    try {
+      fn();
+    } catch (err) {
+      console.error("Plugin change listener failed", err);
+    }
+  }
+}
 
 // A host event (catchment-focus, …) to every plugin listening.
 export function emitPluginEvent(name, payload) {

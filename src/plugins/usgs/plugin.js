@@ -1,40 +1,92 @@
 // ====================================================================
-// USGS Gages panel: the catalog's load status, and show/hide per
+// The USGS plugin: its panel, the catalog's load, its service and its
+// search provider.
+//
+// The panel: the catalog's load status, and show/hide per
 // observation type (with each type's colour and site count), and which
 // series count: a period (reporting recently / any time / a date range), a
 // minimum record length, a drainage-area range, the dams setting (just
 // below a dam / not / no dams upstream) and the routing network, plus
 // copying/saving the shown sites as a table and their density heatmap. The
-// layers themselves are map/usgssites.js and map/usgsdensity.js.
+// layers themselves are sites.js and density.js.
+//
+// The service (the core's peekPlugin("usgs")): meta(id), the site in the
+// gage tooltip's shape; site(id), the catalog entry ({ lon, lat, … });
+// siteGroups(), the shown sites by colour for the run's gages; showSite(id),
+// the station panel; onChange(fn), for the catalog and the panel's filter.
 // ====================================================================
-import { USGS_OBS_TYPES, USGS_ACTIVE_WINDOW_MS } from "../config.js";
-import { onCatalogChange, getCatalog, catalogStatus, loadUsgsCatalog } from "../data/usgscatalog.js";
+import { OBS_TYPES as USGS_OBS_TYPES, ACTIVE_WINDOW_MS as USGS_ACTIVE_WINDOW_MS } from "./constants.js";
+import {
+  onCatalogChange,
+  getCatalog,
+  catalogStatus,
+  catalogMeta,
+  loadUsgsCatalog,
+  setupCatalog,
+} from "./catalog.js";
 import {
   isTypeShown,
   periodSettings,
   filteredMasks,
   shownSites,
+  shownSiteGroups,
   setTypeShown,
   setAllTypesShown,
   setPeriod,
   onSiteFilterChange,
-} from "../map/usgssites.js";
-import { MAX_BELOW_MI, damBelowMi, hasNoDams } from "../data/usgsdams.js";
+  setupSites,
+} from "./sites.js";
+import { MAX_BELOW_MI, damBelowMi, hasNoDams } from "./dams.js";
 import {
   DENSITY_RAMP,
   densitySettings,
   loneSitePeak,
   setDensity,
   densityEntry,
-} from "../map/usgsdensity.js";
-import { colormapGradient } from "../color/colormaps.js";
-import { setStatus } from "./panels.js";
+  setupDensity,
+} from "./density.js";
+import { showSiteInfo } from "./info.js";
+import { searchProvider } from "./search.js";
+import { colormapGradient } from "../../color/colormaps.js";
+import { setStatus } from "../../ui/panels.js";
 
 const $ = (id) => document.getElementById(id);
 
 const rows = []; // per type: { checkbox, count }
 
-export function setupUsgsPanel() {
+export default function setup(ctx) {
+  setupCatalog(ctx);
+  setupSites(ctx); // entries in menu order: Sites, Site labels, then Density
+  setupDensity(ctx);
+  setupPanel(ctx);
+  ctx.search.add(searchProvider);
+  // Instant from IndexedDB after the first visit, ~6 MB from the API (in a
+  // worker) when missing or a day old; after the map's first tiles.
+  if (ctx.map.loaded()) loadUsgsCatalog();
+  else ctx.map.once("idle", () => loadUsgsCatalog());
+
+  const listeners = new Set();
+  const changed = () => listeners.forEach((fn) => fn());
+  onCatalogChange(changed);
+  onSiteFilterChange(changed);
+  return {
+    service: {
+      meta: catalogMeta,
+      site: (id) => getCatalog()?.byId.get(id) ?? null,
+      siteGroups: shownSiteGroups,
+      showSite: showSiteInfo,
+      onChange(fn) {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+    },
+  };
+}
+
+let root = null; // the panel; gone from the page once the plugin is off
+
+function setupPanel(ctx) {
+  root = ctx.root;
   const days = Math.round(USGS_ACTIVE_WINDOW_MS / 86400000);
   $("usgsRecentOption").textContent = `Reporting in the last ${days} days`;
 
@@ -89,6 +141,7 @@ export function setupUsgsPanel() {
 
   onSiteFilterChange(sync);
   onCatalogChange((_, status) => {
+    if (!root.isConnected) return;
     setStatus(status.kind, status.text, "usgs");
     $("usgsRefreshBtn").disabled = status.kind === "loading";
     sync();
@@ -101,6 +154,7 @@ export function setupUsgsPanel() {
 }
 
 function syncDensity() {
+  if (!root?.isConnected) return;
   const on = densityEntry().visible;
   const { radiusKm, maxPer1000 } = densitySettings();
   $("usgsDensityOn").checked = on;
@@ -113,6 +167,7 @@ function syncDensity() {
 }
 
 function sync() {
+  if (!root?.isConnected) return;
   const { period, from, to, cover, minYears, minArea, maxArea, dams, belowMi, network } = periodSettings();
   $("usgsPeriod").value = period;
   $("usgsRange").hidden = period !== "range";

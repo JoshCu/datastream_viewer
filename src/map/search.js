@@ -1,12 +1,10 @@
 // ====================================================================
 // Map search, behind the magnifier button. As you type, a dropdown offers:
-//   - river groups from the USGS catalog (data/usgscatalog.js): "tom bigbee"
-//     -> Tombigbee River, its gages listed under it; Enter frames them all
-//   - USGS sites by fuzzy name or by site-number prefix
 //   - the catchment, for cat-N / wb-N / a short bare number
-//   - whatever plugins' providers offer (ctx.search.add → addSearchProvider:
-//     the HUC plugin's hydrologic units); a provider's `prefix` ("huc 1027")
-//     makes a query its alone
+//   - whatever plugins' providers offer (ctx.search.add → addSearchProvider):
+//     the USGS plugin's river groups and sites, the HUC plugin's hydrologic
+//     units; a provider's `prefix` ("huc 1027") makes a query its alone
+//   - a direct USGS lookup for a full site number no provider knows
 // A catchment flies there, is outlined, and opens its forcings when a
 // forcing source is set; a gage is ringed, and opens its panel; a provider's
 // row runs its own `run()`.
@@ -17,9 +15,10 @@
 // (~10 MB of range reads) into a sorted table kept here, then each search
 // reads just that catchment's coordinates.
 //
-// A gage is placed from loaded gage tiles, else the catalog, else the USGS
-// station metadata (data/usgs.js) — so a site number the catalog lacks (no
-// continuous record) is still found.
+// A gage is placed from the USGS plugin's catalog, else loaded gage tiles,
+// else the USGS station metadata (data/usgs.js) — so a site number the
+// catalog lacks (no continuous record), or one searched with the plugin off,
+// is still found.
 // ====================================================================
 import { state, map } from "../state.js";
 import {
@@ -29,14 +28,13 @@ import {
   HIDDEN_FILTER,
   SEARCH_LAYER,
   SEARCH_POINT_SOURCE,
-  USGS_OBS_TYPES,
 } from "../config.js";
 import { runTask } from "../data/loader.js";
 import { fetchGageMeta } from "../data/usgs.js";
-import { getCatalog, searchCatalog, siteTypes, loadUsgsCatalog } from "../data/usgscatalog.js";
+import { peekPlugin } from "../plugins/host.js";
 import { hasForcingSource } from "../forcing/loader.js";
 import { openForcingPlot } from "../ui/forcingplot.js";
-import { showGageInfo, showSiteInfo } from "../ui/gagepanel.js";
+import { showGageInfo } from "../ui/gagepanel.js";
 import { iconButton } from "../ui/dom.js";
 import { sidebarFitOffset } from "./paint.js";
 
@@ -129,7 +127,9 @@ function setSearchPoints(points) {
 // ---- Providers ---------------------------------------------------------------
 
 // { order, prefix?, suggest(text) -> [item], open?(refresh), clear?() }. An
-// item is { text, sub?, title?, color?, order?, run(search) } or { note }.
+// item is { text, sub?, title?, color?, className?, dotClass?, order?,
+// run(search) } or { note }; `className` adds to the row's classes (the
+// search styles' group / member / inactive), `dotClass` to its dot's.
 // `prefix` (a RegExp or text => bool) says a query is the provider's alone.
 // open() runs when the box opens (load an index; call refresh() once it's
 // in); clear() drops the provider's marks when another search starts.
@@ -211,7 +211,8 @@ export async function searchGage(id, onStatus = () => {}) {
   const seq = ++searchSeq;
   const site = id.replace(/^USGS-/, "");
   const usgs = id.startsWith("USGS-");
-  const entry = getCatalog()?.byId.get(id);
+  const usgsPlugin = peekPlugin("usgs");
+  const entry = usgsPlugin?.site(id);
   let feature = usgs ? loadedGage(site) : null;
   let lonLat = entry ? [entry.lon, entry.lat] : feature?.geometry.coordinates;
   if (!lonLat && usgs) {
@@ -239,17 +240,16 @@ export async function searchGage(id, onStatus = () => {}) {
       if (usgs) feature ??= loadedGage(site);
       if (feature && !entry) setSearchPoints([feature.geometry.coordinates]);
       if (feature && state.data?.index.has(feature.properties.id)) showGageInfo(feature);
-      else if (entry) showSiteInfo(id);
+      else if (entry) usgsPlugin.showSite(id);
     });
   });
   return true;
 }
 
-// Frame every gage of a river group and ring them all.
-export function showGroup(group) {
+// Frame the points ([lon, lat]) and ring them all: a river group's gages.
+function showPoints(points) {
   searchSeq++;
   clearMarks();
-  const points = group.sites.map((s) => [s.lon, s.lat]);
   setSearchPoints(points);
   const bounds = new maplibregl.LngLatBounds();
   for (const p of points) bounds.extend(p);
@@ -268,14 +268,13 @@ function frameBounds(bounds) {
 // ---- Suggestions ------------------------------------------------------------
 
 // The dropdown's rows for a query, in display order. Each is
-//   { kind: "group", group } | { kind: "site", site, member? }
-//   | { kind: "catchment", num } | { kind: "provider", item }
+//   { kind: "catchment", num } | { kind: "provider", item }
 //   | { kind: "lookup", id } | { kind: "note", text }
-// with an `order`: the catchment 0, the best river group with its gages and
-// an exact site number 10, providers' rows at theirs (HUC 20), other groups
-// and sites 30, the direct lookup 40, notes 50. So "tom bigbee" shows the
-// whole river first and Enter frames it. A provider whose prefix claims the
-// query gets it alone.
+// with an `order`: the catchment 0, providers' rows at theirs (USGS: the
+// best river group with its gages and an exact site number 10, other groups
+// and sites 30; HUC 20), the direct lookup 40, notes 50. So "tom bigbee"
+// shows the whole river first and Enter frames it. A provider whose prefix
+// claims the query gets it alone.
 function suggestionsFor(text) {
   const only = providers.filter((p) => claims(p, text));
   if (only.length) {
@@ -289,37 +288,14 @@ function suggestionsFor(text) {
   if (parsed?.catchment != null) out.push({ kind: "catchment", num: parsed.catchment, order: 0 });
   if (explicitCatchment) return out;
   out.push(...providers.flatMap((p) => providerRows(p, text)));
-  const sorted = () => out.sort((a, b) => a.order - b.order);
-
-  if (!getCatalog()) {
-    if (parsed?.site) out.push({ kind: "lookup", id: `USGS-${parsed.site}`, order: 40 });
-    out.push({ kind: "note", text: "USGS site list loading…", order: 50 });
-    return sorted();
-  }
-  const { groups, sites } = searchCatalog(text);
-  const [top, ...otherGroups] = groups;
-  const listed = new Set();
-  if (top) {
-    out.push({ kind: "group", group: top, order: 10 });
-    for (const site of top.sites) {
-      out.push({ kind: "site", site, member: true, order: 10 });
-      listed.add(site);
-    }
-  }
-  const exactSite = sites.find((s) => s.no === parsed?.site);
-  if (exactSite) {
-    out.push({ kind: "site", site: exactSite, order: 10 });
-    listed.add(exactSite);
-  }
-  for (const group of otherGroups) out.push({ kind: "group", group, order: 30 });
-  for (const site of sites) if (!listed.has(site)) out.push({ kind: "site", site, order: 30 });
-  // A full site number the catalog doesn't have: it may still exist without
-  // a continuous record, so offer the direct lookup.
-  if (parsed?.site && !sites.some((s) => s.no === parsed.site)) {
+  // A full site number the USGS catalog doesn't have (or with its plugin
+  // off): it may still exist without a continuous record, so offer the
+  // direct lookup.
+  if (parsed?.site && !peekPlugin("usgs")?.site(`USGS-${parsed.site}`)) {
     out.push({ kind: "lookup", id: `USGS-${parsed.site}`, order: 40 });
   }
   if (!out.length) out.push({ kind: "note", text: "No matches", order: 50 });
-  return sorted();
+  return out.sort((a, b) => a.order - b.order);
 }
 
 function dot(color) {
@@ -338,30 +314,18 @@ function optionRow(item) {
   const sub = document.createElement("span");
   sub.className = "map-search-sub";
 
-  if (item.kind === "group") {
-    const { group } = item;
-    main.textContent = group.label;
-    sub.textContent = `${group.states ? `${group.states} · ` : ""}${group.sites.length} gages`;
-    row.append(dot("transparent"), main, sub);
-    row.querySelector(".map-search-dot").classList.add("river");
-  } else if (item.kind === "site") {
-    const { site } = item;
-    const [first] = siteTypes(site, site.active);
-    row.classList.toggle("member", !!item.member);
-    row.classList.toggle("inactive", !site.active);
-    main.textContent = site.name;
-    sub.textContent = site.no;
-    row.title = `${site.id}${site.active ? "" : " (not reporting)"}`;
-    row.append(dot(first != null ? USGS_OBS_TYPES[first].color : "#888"), main, sub);
-  } else if (item.kind === "catchment") {
+  if (item.kind === "catchment") {
     main.textContent = `Catchment cat-${item.num}`;
     row.append(main);
   } else if (item.kind === "provider") {
-    const { text, sub: subText, title, color } = item.item;
+    const { text, sub: subText, title, color, className, dotClass } = item.item;
     main.textContent = text;
     sub.textContent = subText ?? "";
     if (title) row.title = title;
-    row.append(dot(color ?? "transparent"), main, sub);
+    if (className) row.classList.add(...className.split(" ").filter(Boolean));
+    const d = dot(color ?? "transparent");
+    if (dotClass) d.classList.add(dotClass);
+    row.append(d, main, sub);
   } else if (item.kind === "lookup") {
     main.textContent = `Look up ${item.id}`;
     sub.textContent = "USGS";
@@ -472,15 +436,14 @@ export class SearchControl {
     this._button.setAttribute("aria-expanded", String(open));
     if (open) {
       this._input.focus();
-      // In case the startup load failed or hasn't begun: searching wants it.
-      if (!getCatalog()) loadUsgsCatalog();
       this._openProviders();
     } else {
       this._renderList([]);
     }
   }
 
-  // Providers load what they search (the HUC list) when the box opens;
+  // Providers load what they search (the USGS catalog, the HUC list) when
+  // the box opens;
   // once it's in, whatever's already typed gets their rows. After a
   // failure, opening the box again retries, rather than every keystroke.
   _openProviders() {
@@ -493,13 +456,7 @@ export class SearchControl {
   _suggest() {
     const text = this._input.value;
     if (!text.trim()) return this._renderList([]);
-    const items = suggestionsFor(text);
-    this._renderList(items);
-    if (!getCatalog()) {
-      loadUsgsCatalog().then(() => {
-        if (this._input.value === text && this._open) this._suggest();
-      });
-    }
+    this._renderList(suggestionsFor(text));
   }
 
   _renderList(items) {
@@ -556,15 +513,11 @@ export class SearchControl {
   async _choose(item) {
     if (item.kind === "note") return;
     this._renderList([]);
-    if (item.kind === "group") {
-      this._input.value = item.group.label;
-      showGroup(item.group);
-      this._setStatus(`${item.group.sites.length} gages on the ${item.group.label}`);
-      return;
-    }
     if (item.kind === "provider") {
       // What a provider's run() gets: begin() starts a search (dropping
-      // the marks) and returns whether it's still the newest.
+      // the marks) and returns whether it's still the newest; frame(bounds)
+      // frames an area, points(lonLats) frames and rings points, gage(id)
+      // finds a gage as a lookup row does.
       const search = {
         setText: (t) => (this._input.value = t),
         setStatus: (t, isError) => this._setStatus(t, isError),
@@ -574,6 +527,8 @@ export class SearchControl {
           return () => seq === searchSeq;
         },
         frame: frameBounds,
+        points: showPoints,
+        gage: (id) => this._find({ kind: "lookup", id }),
       };
       try {
         await item.item.run(search);
@@ -583,15 +538,18 @@ export class SearchControl {
       }
       return;
     }
-    if (item.kind === "site") this._input.value = item.site.name;
+    await this._find(item);
+  }
+
+  // A catchment or a gage (by monitoring-location id), with the box held
+  // while it's looked up.
+  async _find(item) {
     const onStatus = (s) => this._setStatus(s);
-    const label = item.kind === "catchment" ? `cat-${item.num}` : (item.site?.id ?? item.id);
+    const label = item.kind === "catchment" ? `cat-${item.num}` : item.id;
     this._input.disabled = true;
     try {
       const found =
-        item.kind === "catchment"
-          ? await searchCatchment(item.num, onStatus)
-          : await searchGage(item.site?.id ?? item.id, onStatus);
+        item.kind === "catchment" ? await searchCatchment(item.num, onStatus) : await searchGage(item.id, onStatus);
       const missing =
         item.kind === "catchment" ? `${label} isn't in the hydrofabric` : `${label} wasn't found at USGS`;
       this._setStatus(found ? "" : missing, !found);

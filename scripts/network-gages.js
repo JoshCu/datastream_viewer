@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Builds src/data/networkgages.json: which USGS sites sit on a reach of each
+// Builds src/plugins/usgs/networkgages.json: which USGS sites sit on a reach of each
 // routing network. Run with:
 //   bun scripts/network-gages.js
 //
@@ -23,7 +23,7 @@ const GAGES_PMTILES =
 const GAGE_ID_CHUNK =
   "https://noaa-nwm-retrospective-3-0-pds.s3.amazonaws.com/CONUS/zarr/chrtout.zarr/gage_id/0";
 const GAGE_ID_WIDTH = 15; // dtype |S15
-const OUT = new URL("../src/data/networkgages.json", import.meta.url).pathname;
+const OUT = new URL("../src/plugins/usgs/networkgages.json", import.meta.url).pathname;
 
 const NEXTGEN = 1;
 const NWM = 2;

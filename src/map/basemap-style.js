@@ -13,11 +13,6 @@ import {
   HOVER_CELL_LAYER,
   HOVER_DIVIDE_LAYER,
   HOVER_DIVIDE_STATE,
-  USGS_SITES_SOURCE,
-  USGS_SITES_LAYER,
-  USGS_SITES_LABEL_LAYER,
-  USGS_DENSITY_SOURCE,
-  USGS_DENSITY_LAYER,
   FORCING_FILL_OPACITY,
   NO_DATA_COLOR,
   FLOOD_LAYER,
@@ -91,23 +86,6 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
         // ("gages-<site>") so hover feature-state can target one gage.
         promoteId: "hl_uri",
       },
-      // Every USGS site with a continuous record (map/usgssites.js); empty
-      // until the catalog loads. promoteId so hover feature-state can target
-      // one site by its monitoring-location id.
-      [USGS_SITES_SOURCE]: {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-        promoteId: "id",
-      },
-      // The same sites for the density heatmap (map/usgsdensity.js), empty
-      // until it's on. Its own source for the low maxzoom: a heatmap only
-      // draws the points of tiles in view, so at this source's z3 a kernel
-      // only goes missing near a z3 tile's edge.
-      [USGS_DENSITY_SOURCE]: {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-        maxzoom: 3,
-      },
       // Where the searched-for gage is (map/search.js); empty until then.
       [SEARCH_POINT_SOURCE]: {
         type: "geojson",
@@ -159,16 +137,6 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
         source: "vpus",
         "source-layer": "vpu",
         paint: { "fill-color": "#000000", "fill-opacity": 0 },
-      },
-      {
-        // Gage density (map/usgsdensity.js), under the rivers so the network
-        // reads through it. Paint and filter are set from the panel.
-        id: USGS_DENSITY_LAYER,
-        type: "heatmap",
-        source: USGS_DENSITY_SOURCE,
-        maxzoom: 12,
-        filter: HIDDEN_FILTER,
-        layout: { visibility: "none" },
       },
       slot("under-rivers"),
       {
@@ -327,36 +295,6 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
           resampling: "nearest",
         },
       },
-      {
-        // USGS catalog sites, coloured by observation type. Filter and colour
-        // are set by map/usgssites.js from the panel's type toggles.
-        id: USGS_SITES_LAYER,
-        type: "circle",
-        source: USGS_SITES_SOURCE,
-        filter: HIDDEN_FILTER,
-        paint: {
-          "circle-radius": {
-            stops: [
-              [3, 2.5],
-              [8, 4],
-              [12, 6],
-            ],
-          },
-          "circle-color": "#888888",
-          "circle-stroke-color": [
-            "case",
-            ["boolean", ["feature-state", "hover"], false],
-            "#00d4ff",
-            "#ffffff",
-          ],
-          "circle-stroke-width": [
-            "case",
-            ["boolean", ["feature-state", "hover"], false],
-            3,
-            0.75,
-          ],
-        },
-      },
       slot("points"),
       {
         // Soft halo drawn beneath the hovered gage dot; invisible otherwise.
@@ -390,8 +328,8 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
         // Hidden until a run loads; map/gages.js then filters to the gages
         // on that run's reaches, so the layer is sparse enough to draw at
         // every zoom rather than fading in only when zoomed close. Drawn over
-        // the catalog dots (usgs-sites) as dark-ringed triangles so the run's
-        // gages stand out; once the catalog loads, map/gages.js filters and
+        // the USGS plugin's site dots as dark-ringed triangles so the run's
+        // gages stand out; once its catalog loads, map/gages.js filters and
         // colours them like those dots (white until then).
         filter: HIDDEN_FILTER,
         layout: {
@@ -420,29 +358,6 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
     // Drawn above the basemap's own labels (see the return below) so place
     // names don't win symbol collisions against gage ids.
     overlayLayers: [
-      {
-        // Site number beside each catalog dot, close in. Toggled with the
-        // run's gage labels (map/gages.js); filtered with the dots.
-        id: USGS_SITES_LABEL_LAYER,
-        type: "symbol",
-        source: USGS_SITES_SOURCE,
-        minzoom: 8,
-        filter: HIDDEN_FILTER,
-        layout: {
-          visibility: "none",
-          "text-field": ["get", "no"],
-          "text-font": ["Noto Sans Regular"],
-          "text-size": 11,
-          "text-variable-anchor": ["left", "right", "top", "bottom"],
-          "text-radial-offset": 0.8,
-          "text-justify": "auto",
-        },
-        paint: {
-          "text-color": "#1a1a2e",
-          "text-halo-color": "#ffffff",
-          "text-halo-width": 1.5,
-        },
-      },
       {
         // USGS site number beside each gage dot. Off until toggled on from
         // the gage control; filtered alongside the dots by map/gages.js.

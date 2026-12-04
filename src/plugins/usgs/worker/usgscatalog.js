@@ -1,5 +1,5 @@
 // ====================================================================
-// USGS site catalog (worker-side, pure): every monitoring location with a
+// USGS site catalog (worker-side, pure; the plugin's `catalog` task): every monitoring location with a
 // continuous time series, with what it observes and over which period.
 //
 // combined-metadata is the one collection that joins a time series to its
@@ -9,7 +9,8 @@
 // cold vs ~12 s as one chain). POST/CQL-JSON is blocked; cql-text on GET
 // works.
 // ====================================================================
-import { USGS_API, USGS_OBS_TYPES } from "../../config.js";
+import { USGS_API } from "../../../config.js";
+import { OBS_TYPES } from "../constants.js";
 
 // Range boundaries on monitoring_location_id, picked so each slice is ~12k
 // series. They only balance the slices: ids outside them still land in the
@@ -42,10 +43,10 @@ const STATE_ABBR = {
   "55": "WI", "56": "WY", "60": "AS", "66": "GU", "69": "MP", "72": "PR", "78": "VI",
 };
 
-// Which USGS_OBS_TYPES entry a parameter belongs to (its index).
+// Which OBS_TYPES entry a parameter belongs to (its index).
 export function obsTypeOf(paramName) {
   const name = paramName || "";
-  return USGS_OBS_TYPES.findIndex((t) => t.match.test(name));
+  return OBS_TYPES.findIndex((t) => t.match.test(name));
 }
 
 // Fetch and aggregate the whole catalog. Resolves to
@@ -145,3 +146,6 @@ function buildCatalog(slices) {
   }
   return { fetchedAt: Date.now(), params, sites: [...sites.values()] };
 }
+
+// The parse pool's `catalog` task (index.js workerTasks).
+export const catalog = () => fetchUsgsCatalog();
