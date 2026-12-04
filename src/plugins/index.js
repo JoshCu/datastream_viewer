@@ -9,6 +9,7 @@
 // to its folder (see pluginUrl in host.js).
 // ====================================================================
 export default [
+  { id: "rain", load: () => import("./rain/index.js"), enabled: true, after: "nwmPanel" },
   { id: "usgs", load: () => import("./usgs/index.js"), enabled: true, after: "forcingPanel" },
   { id: "gpkg", load: () => import("./gpkg/index.js"), enabled: true, after: "usgsPanel" },
   { id: "huc", load: () => import("./huc/index.js"), enabled: true, after: "stylePanel" },

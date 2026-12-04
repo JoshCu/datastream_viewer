@@ -4,9 +4,8 @@
 // until Load, so opening a reach stays free. The cell is the target's point
 // (the middle of the reach's geometry in the loaded tiles, else its gage).
 // ====================================================================
-import { RAIN_COLOR, RAIN_CONFIRM_BYTES, RAIN_PRODUCTS } from "../config.js";
-import { loadRainSeries, planRainSeries } from "../data/rain.js";
-import { addHydrographProvider, defineHydrographPlot } from "../ui/hydrograph.js";
+import { RAIN_COLOR, RAIN_CONFIRM_BYTES, RAIN_PRODUCTS } from "./constants.js";
+import { loadRainSeries, planRainSeries } from "./data.js";
 import {
   DAY_MS,
   dateInput,
@@ -17,7 +16,7 @@ import {
   hydroRow,
   hydroSelect,
   isoDay,
-} from "../ui/hydrosection.js";
+} from "../../ui/hydrosection.js";
 import { renderRainCredit } from "./credit.js";
 
 const sameTarget = (a, b) => a.reachId === b.reachId && a.reaches === b.reaches;
@@ -100,9 +99,9 @@ function build(el, target, api) {
   });
 }
 
-export function setupRainHydro() {
-  defineHydrographPlot({ id: "rain", label: "Rain", units: "mm/h", kind: "bar", height: 0.24 });
-  addHydrographProvider({
+export function setupRainHydro(ctx) {
+  ctx.hydrograph.definePlot({ id: "rain", label: "Rain", units: "mm/h", kind: "bar", height: 0.24 });
+  ctx.hydrograph.addProvider({
     id: "rain",
     order: 30,
     // Grid cells are already a gridded product.

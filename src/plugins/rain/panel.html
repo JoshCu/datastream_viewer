@@ -1,0 +1,53 @@
+<div class="scale-select-wrap">
+  <label class="scale-label" for="rainProduct">Product</label>
+  <select id="rainProduct" class="select scale-select"></select>
+</div>
+<div class="scale-select-wrap">
+  <label class="scale-label" for="rainVariable">Variable</label>
+  <select id="rainVariable" class="select scale-select"></select>
+</div>
+<div class="scale-select-wrap">
+  <label class="scale-label" for="rainFrom">From (UTC)</label>
+  <input type="date" id="rainFrom" class="select scale-select" />
+</div>
+<div class="scale-select-wrap">
+  <label class="scale-label" for="rainTo">To (UTC)</label>
+  <input type="date" id="rainTo" class="select scale-select" />
+</div>
+<div class="forcing-actions">
+  <button class="btn" id="rainLoadBtn" title="Measures the download first, and asks if it's big">Load view</button>
+  <button class="btn secondary" id="rainClearBtn" disabled>Clear</button>
+</div>
+<div class="status" id="rainStatus">
+  <span class="status-dot" id="rainStatusDot"></span>
+  <span id="rainStatusText">Idle</span>
+</div>
+
+<div id="rainControls" style="display: none">
+  <div class="scale-select-wrap">
+    <label class="scale-label" for="rainDisplay">Show as</label>
+    <select id="rainDisplay" class="select scale-select">
+      <option value="cells">Grid cells</option>
+      <option value="catchments">Catchment means</option>
+    </select>
+  </div>
+  <div class="scale-select-wrap">
+    <select id="rainColormap" class="select scale-select"></select>
+  </div>
+  <div class="legend">
+    <div class="legend-title" id="rainLegendTitle">-</div>
+    <div class="legend-gradient" id="rainLegendGradient"></div>
+    <div class="legend-labels">
+      <span id="rainLegendMin">0</span>
+      <span id="rainLegendMax">1</span>
+    </div>
+  </div>
+  <p class="info-text forcing-hover" id="rainHover">Hover the map to read a value.</p>
+</div>
+
+<p class="info-text">
+  Chunks hold weeks of data per small box, so a load's cost depends on the area and how
+  many of those blocks the dates touch, not the number of days. Zoom in to save data.
+  It follows a run's or the forcings' clock while they overlap.
+</p>
+<p class="info-text rain-credit" id="rainCredit"></p>

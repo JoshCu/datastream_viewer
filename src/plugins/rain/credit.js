@@ -2,7 +2,7 @@
 // A rainfall product's credit as DOM: the provider's wording and the licence,
 // for the panel and the hydrograph section (the map's is map/credits.js).
 // ====================================================================
-import { RAIN_LICENSE_URL, RAIN_PRODUCTS } from "../config.js";
+import { RAIN_LICENSE_URL, RAIN_PRODUCTS } from "./constants.js";
 
 function link(href, text) {
   const a = document.createElement("a");

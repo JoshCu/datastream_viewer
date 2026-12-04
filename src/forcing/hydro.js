@@ -38,7 +38,9 @@ function defaultVariables(vars) {
 // The variables' plot: precipitation shares "rain"; others one each.
 function plotFor(v) {
   const meta = forcingMeta(v);
-  if (meta.bars && meta.units === "mm/h") return "rain";
+  // The rain plugin defines the same plot; whichever comes first makes it.
+  if (meta.bars && meta.units === "mm/h")
+    return defineHydrographPlot({ id: "rain", label: "Rain", units: "mm/h", kind: "bar", height: 0.24 }).id;
   return defineHydrographPlot({ id: `forcing.${v}`, label: meta.label, units: meta.units || "–", height: 0.24 }).id;
 }
 

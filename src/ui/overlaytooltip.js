@@ -1,27 +1,25 @@
 // ====================================================================
-// Hover tooltip for the forcings, rainfall and plugins' sections: the forcing
-// and rain values under the cursor at each one's own clock, with the
-// catchment or rain cell they're read from outlined, and whatever sections
-// plugins add (ctx.hover.section: the HUC plugin's hydrologic units). They
-// can be up at once, as a section each, while their data shows.
+// Hover tooltip for the forcings and plugins' sections: the forcing values
+// under the cursor at its own clock, with the catchment they're read from
+// outlined, and whatever sections plugins add (ctx.hover.section: rain's
+// cell or catchment, HUC's hydrologic units). They can be up at once, as a
+// section each, while their data shows. A section may name an outline: a
+// divide ({ divide: id }) or a cell ({ key, ring }).
 //
 // It hangs below-left of the cursor, since the other tooltips take the right
 // (reach and gage below, flood above) and can be up at the same time.
 // ====================================================================
-import { forcingState, map, rainState } from "../state.js";
+import { forcingState, map } from "../state.js";
 import {
   DIVIDE_FEATURE,
   FORCING_LAYER,
   HOVER_CELL_SOURCE,
   HOVER_DIVIDE_LAYER,
   HOVER_DIVIDE_STATE,
-  RAIN_CATCHMENT_LAYER,
-  RAIN_PRODUCTS,
   forcingMeta,
   isValid,
 } from "../config.js";
 import { onForcingChange } from "../forcing/store.js";
-import { onRainChange, rainCatchmentValue, rainCellAt } from "../rain/rain.js";
 import { labeledRow } from "./dom.js";
 
 const $ = (id) => document.getElementById(id);
@@ -30,11 +28,8 @@ const EDGE_PAD = 8;
 
 // A section shows while its data does, whatever its panel is doing.
 const forcingOn = () => !!forcingState.run && forcingState.visible;
-const rainOn = () => !!rainState.grid && rainState.visible;
-const rainByCatchment = () => rainOn() && rainState.display === "catchments";
-
 // Plugins' sections: { order, enabled(), rows(point, lngLat) -> { title,
-// rows: [[label, value]] } | null }, after forcing and rain, by order.
+// rows: [[label, value]], outline? } | null }, after forcing, by order.
 const sections = [];
 const sectionsOn = () => sections.some((s) => s.enabled());
 
@@ -60,7 +55,7 @@ function titleEl(text) {
 // ---- The outlines ------------------------------------------------------
 
 let outlinedDivide = null;
-let outlinedCell = null; // its key (rain.js's row * nx + col)
+let outlinedCell = null; // its key (the section's own)
 
 function outlineDivide(id) {
   if (id === outlinedDivide) return;
@@ -108,20 +103,6 @@ function forcingSection(id) {
   return nodes;
 }
 
-function rainSection(divideId, cell) {
-  const grid = rainState.grid;
-  const { label, units } = grid.info;
-  const name = RAIN_PRODUCTS[grid.product].name;
-  const time = row("Time", fmtTime(grid.time[rainState.timeIndex]));
-  if (rainByCatchment()) {
-    const mean = rainCatchmentValue(divideId);
-    const text = mean === undefined || mean < 0 ? "no data" : `${mean.toFixed(2)} ${units}`;
-    return [titleEl(`${name} · cat-${divideId}`), row(`${label} (mean)`, text), time];
-  }
-  const text = Number.isNaN(cell.value) ? "no data" : `${cell.value.toFixed(2)} ${units}`;
-  return [titleEl(`${name} cell`), row(label, text), row("Centre", `${cell.lat.toFixed(3)}, ${cell.lng.toFixed(3)}`), time];
-}
-
 function section({ title, rows }) {
   return [titleEl(title), ...rows.map(([label, value]) => row(label, value))];
 }
@@ -153,15 +134,13 @@ function place() {
 // Fill and place the tooltip for what's outlined now; hidden if nothing is.
 function render() {
   const showForcing = forcingOn() && outlinedDivide != null;
-  const showRain = rainOn() && (rainByCatchment() ? outlinedDivide != null : outlinedCell != null);
   const tooltip = $("overlayTooltip");
-  if (!showForcing && !showRain && !shown.length) {
+  if (!showForcing && !shown.length) {
     tooltip.classList.remove("visible");
     return;
   }
   const nodes = [];
   if (showForcing) nodes.push(...forcingSection(outlinedDivide));
-  if (showRain) nodes.push(...rainSection(outlinedDivide, rainCellAt(pointer.lngLat.lng, pointer.lngLat.lat)));
   for (const v of shown) nodes.push(...section(v));
   tooltip.replaceChildren(...nodes);
   // The map runs under the sidebar, so that's the edge on the left (the sidebar
@@ -174,16 +153,16 @@ function render() {
 
 // What's under the pointer now. Sets the outlines; true if they changed.
 function locate() {
-  const layers = [];
-  if (forcingOn()) layers.push(FORCING_LAYER);
-  if (rainByCatchment()) layers.push(RAIN_CATCHMENT_LAYER);
-  const divide = layers.length ? map.queryRenderedFeatures(pointer.point, { layers })[0]?.id ?? null : null;
-  const { lng, lat } = pointer.lngLat;
-  const cell = rainOn() && !rainByCatchment() ? rainCellAt(lng, lat) : null;
   const answers = sections
     .filter((s) => s.enabled())
     .map((s) => s.rows(pointer.point, pointer.lngLat))
     .filter(Boolean);
+  const outlines = answers.map((a) => a.outline).filter(Boolean);
+  const divide =
+    (forcingOn() ? map.queryRenderedFeatures(pointer.point, { layers: [FORCING_LAYER] })[0]?.id : null) ??
+    outlines.find((o) => o.divide != null)?.divide ??
+    null;
+  const cell = outlines.find((o) => o.ring) ?? null;
   const key = JSON.stringify(answers);
   const changed = key !== shownKey || divide !== outlinedDivide || (cell?.key ?? null) !== outlinedCell;
   outlineDivide(divide);
@@ -196,7 +175,7 @@ function locate() {
 function onMove(e) {
   pointer = { point: e.point, lngLat: e.lngLat };
   if (map.isMoving()) return;
-  if (!forcingOn() && !rainOn() && !sectionsOn()) {
+  if (!forcingOn() && !sectionsOn()) {
     hide();
     return;
   }
@@ -207,6 +186,13 @@ function onMove(e) {
 function onLeave() {
   pointer = null;
   hide();
+}
+
+// The data under a still cursor changed (a section's clock moved).
+export function refreshOverlayTooltip() {
+  if (!pointer || map.isMoving()) return;
+  locate();
+  render();
 }
 
 export function setupOverlayTooltip() {
@@ -220,10 +206,6 @@ export function setupOverlayTooltip() {
     locate();
     render();
   };
-  onRainChange(({ kind }) => {
-    if (kind === "time" && pointer) render();
-    else refresh();
-  });
   onForcingChange(({ kind }) => {
     if (kind === "time" && pointer) render();
     else if (kind === "run") {

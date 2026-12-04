@@ -28,12 +28,6 @@
 //        null for all; times in epoch ms; values unpacked, fill → FILL_VALUE)
 //   in  { id, type: "retroSeries", name, col, h0, h1 }
 //     -> result { times, values, bytes, chunks }        (data/workers/retro.js)
-//   in  { id, type: "rainMeta", href, variable }
-//     -> result { shape, shard, chunk, t0Ms, stepMs, nTimes, lat0, dLat, lon0, dLon }
-//   in  { id, type: "rainSizes", href, variable, shard, chunk, t0, t1, y0, y1, x0, x1 }
-//     -> result { chunks: [{ t, y, x, bytes }] }        (data/workers/rain.js)
-//   in  { id, type: "rainTile", href, variable, chunk, t, y, x, t0, t1, y0, y1, x0, x1, stride, scale }
-//     -> result { tStart, nt, r0, rows, c0, cols, values }
 //   in  { id, type: "crosswalk" }
 //     -> result { comids, wbs }   each COMID's outlet wb-N (data/workers/crosswalk.js)
 //   in  { id, type: "plugin", module, task, … }
@@ -53,7 +47,6 @@ import { scanCatchmentIndex, readIndexRow } from "./hfindex.js";
 import { readNwmFeatureIds, readNwmSizes, readNwmHour } from "./nwm.js";
 import { readRetroSeries } from "./retro.js";
 import { readCrosswalk } from "./crosswalk.js";
-import { readRainMeta, readRainSizes, readRainTile } from "./rain.js";
 
 let hdf5Promise = null;
 let parquetWasmPromise = null;
@@ -279,19 +272,6 @@ self.onmessage = async (e) => {
     if (type === "retroSeries") {
       const result = await readRetroSeries(e.data, await loadZstd());
       self.postMessage({ id, ok: true, result }, [result.times.buffer, result.values.buffer]);
-      return;
-    }
-    if (type === "rainMeta") {
-      self.postMessage({ id, ok: true, result: await readRainMeta(e.data, await loadIcechunk()) });
-      return;
-    }
-    if (type === "rainSizes") {
-      self.postMessage({ id, ok: true, result: await readRainSizes(e.data, await loadIcechunk()) });
-      return;
-    }
-    if (type === "rainTile") {
-      const result = await readRainTile(e.data, await loadIcechunk());
-      self.postMessage({ id, ok: true, result }, [result.values.buffer]);
       return;
     }
     if (type === "crosswalk") {

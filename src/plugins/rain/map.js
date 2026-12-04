@@ -12,20 +12,16 @@
 // It has its own clock. setRainTimeIndex() is the only way to seek it, and the
 // timeline (ui/timeline.js) is what keeps it with the other layers.
 // ====================================================================
-import { map, rainState } from "../state.js";
-import {
-  DIVIDE_FEATURE,
-  FORCING_LAYER,
-  NO_DATA_COLOR,
-  RAIN_CATCHMENT_LAYER,
-  RAIN_FILL_OPACITY,
-  RAIN_LAYER,
-  RAIN_PRODUCTS,
-  RAIN_SOURCE,
-} from "../config.js";
-import { colormapColors } from "../color/colormaps.js";
-import { setMapCredit } from "../map/credits.js";
-import { createStatePainter } from "../map/statepainter.js";
+import { map } from "../../state.js";
+import { DIVIDE_FEATURE, FORCING_LAYER, NO_DATA_COLOR } from "../../config.js";
+import { colormapColors } from "../../color/colormaps.js";
+import { createStatePainter } from "../../map/statepainter.js";
+import { RAIN_CATCHMENT_LAYER, RAIN_FILL_OPACITY, RAIN_LAYER, RAIN_PRODUCTS, RAIN_SOURCE } from "./constants.js";
+import { rainState } from "./state.js";
+
+// The map's credit line (ctx.credit), set by plugin.js.
+let setMapCredit = () => {};
+export const setRainCreditSink = (fn) => (setMapCredit = fn);
 
 const listeners = new Set();
 
@@ -343,7 +339,7 @@ function scheduleTable() {
   tableTimer = setTimeout(rebuildTable, 300);
 }
 
-// A divides tile landed (map/init.js): it may complete catchments.
+// A divides tile landed: it may complete catchments.
 export function rainDivideTileLoaded() {
   if (rainState.grid && rainState.display === "catchments") scheduleTable();
 }
@@ -387,7 +383,7 @@ export function showRainGrid(grid) {
   rainState.timeIndex = 0;
   prepareImage(grid);
   applyDisplay();
-  setMapCredit("rain", RAIN_PRODUCTS[grid.product].credit);
+  setMapCredit(RAIN_PRODUCTS[grid.product].credit);
   emit("grid");
 }
 
@@ -396,7 +392,7 @@ export function clearRain() {
   rainState.visible = true;
   rainState.timeIndex = 0;
   applyDisplay();
-  setMapCredit("rain", null);
+  setMapCredit(null);
   emit("grid");
 }
 
@@ -407,7 +403,7 @@ export function setRainVisible(on) {
   if (map.getLayer(RAIN_LAYER)) map.setPaintProperty(RAIN_LAYER, "raster-opacity", fillOpacity());
   if (map.getLayer(RAIN_CATCHMENT_LAYER)) map.setPaintProperty(RAIN_CATCHMENT_LAYER, "fill-opacity", fillOpacity());
   // The credit is on the map only while the layer is.
-  setMapCredit("rain", on && rainState.grid ? RAIN_PRODUCTS[rainState.grid.product].credit : null);
+  setMapCredit(on && rainState.grid ? RAIN_PRODUCTS[rainState.grid.product].credit : null);
 }
 
 export function setRainDisplay(display) {

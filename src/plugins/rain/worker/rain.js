@@ -3,8 +3,8 @@
 // pure). Each array is (time, y, x), sharded, with whole time blocks in one
 // inner chunk, so even one cell costs a chunk per block it touches.
 //
-// `libs` is { IcechunkStore, zarr }, passed in by parse.worker.js, which owns
-// the CDN imports. A worker keeps its stores: opening one fetches its repo
+// `libs` is { IcechunkStore, zarr }, from the parse worker's lib("icechunk")
+// (the tasks at the bottom). A worker keeps its stores: opening one fetches its repo
 // file and snapshot (~0.3 MB), and zarrita caches shard indexes per array.
 // ====================================================================
 
@@ -164,3 +164,9 @@ export async function readRainTile(
   }
   return { tStart: ta - t0, nt, r0, rows, c0, cols, values };
 }
+
+// ---- The plugin's worker tasks (ctx.worker.run) --------------------------
+
+export const meta = async (msg, { lib }) => readRainMeta(msg, await lib("icechunk"));
+export const sizes = async (msg, { lib }) => readRainSizes(msg, await lib("icechunk"));
+export const tile = async (msg, { lib }) => readRainTile(msg, await lib("icechunk"));

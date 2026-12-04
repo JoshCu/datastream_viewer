@@ -42,7 +42,7 @@ import { capturePointer } from "../map/capture.js";
 import { setMapCredit } from "../map/credits.js";
 import { deckDevice, loadDeck, setDeckLayers, setDeckTooltip } from "../map/deck.js";
 import { ownClicks } from "../map/interactions.js";
-import { addHoverSection } from "../ui/overlaytooltip.js";
+import { addHoverSection, refreshOverlayTooltip } from "../ui/overlaytooltip.js";
 import {
   addHydrographProvider,
   defineHydrographPlot,
@@ -627,6 +627,8 @@ function makeCtx(r) {
         own.offs.add(off);
         return off;
       },
+      // Its data changed under a still cursor (the clock moved).
+      refresh: () => refreshOverlayTooltip(),
     },
 
     search: {

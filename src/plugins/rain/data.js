@@ -1,10 +1,10 @@
 // ====================================================================
 // Gridded rainfall from dynamical.org (main-thread side): find the store,
 // measure a load from its shard indexes, read it across the worker pool. The
-// reads are in data/workers/rain.js. DOM-free.
+// reads are worker/rain.js, run through ctx.worker (setRainWorker). DOM-free.
 //
 // Two kinds of read over the same tiles: a box of the map (sampled to fit
-// memory) for rain/rain.js, and one cell's series for the hydrograph.
+// memory) for map.js, and one cell's series for the hydrograph.
 // ====================================================================
 import {
   RAIN_FETCH_CONCURRENCY,
@@ -12,8 +12,10 @@ import {
   RAIN_MAX_MEMORY_BYTES,
   RAIN_PRODUCTS,
   RAIN_STAC_BASE,
-} from "../config.js";
-import { runTask } from "./loader.js";
+} from "./constants.js";
+
+let runTask = null; // (task, message) -> Promise, set by plugin.js
+export const setRainWorker = (run) => (runTask = run);
 
 const metas = new Map(); // "product/variable" -> Promise<meta>
 
@@ -30,7 +32,7 @@ export function rainMeta(product, variable) {
   if (!metas.has(key)) {
     const p = (async () => {
       const href = await storeHref(product);
-      return { href, variable, ...(await runTask({ type: "rainMeta", href, variable })) };
+      return { href, variable, ...(await runTask("meta", { href, variable })) };
     })();
     p.catch(() => metas.delete(key));
     metas.set(key, p);
@@ -64,7 +66,7 @@ function axisRange(first, step, length, lo, hi) {
 
 function sizes(meta, range) {
   const { href, variable, shard, chunk } = meta;
-  return runTask({ type: "rainSizes", href, variable, shard, chunk, ...range });
+  return runTask("sizes", { href, variable, shard, chunk, ...range });
 }
 
 // Plan a map load over `bounds` { west, south, east, north }: the sampling
@@ -121,8 +123,7 @@ async function readTiles(meta, range, chunks, stride, scale, onTile) {
   const worker = async () => {
     while (next < chunks.length) {
       const c = chunks[next++];
-      const result = await runTask({
-        type: "rainTile",
+      const result = await runTask("tile", {
         href,
         variable,
         chunk,
