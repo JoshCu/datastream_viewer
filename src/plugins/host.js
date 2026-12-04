@@ -30,7 +30,7 @@
 import PLUGINS from "./index.js";
 import { map } from "../state.js";
 import { setting, getSetting } from "../ui/settings.js";
-import { layerEntry, layerGroup, layersSetting, refreshLayerEntries } from "../map/layers.js";
+import { layerEntry, layerGroup, layersSetting, refreshLayerEntries, removeLayerGroup } from "../map/layers.js";
 import { slotLayer, SLOTS } from "../map/basemap-style.js";
 import { onSettled } from "../map/settled.js";
 import { STYLE_TARGETS, registerStyleTarget } from "../map/mapstyles.js";
@@ -382,6 +382,7 @@ function makeCtx(r) {
     styles: new Set(),
     legends: new Set(),
     offs: new Set(), // removers: file acceptors, context menu items
+    groups: new Set(), // layer group ids
     layerIds: new Set(),
     bindings: [],
     tracks: [], // the last raw tracks the provider gave
@@ -399,6 +400,7 @@ function makeCtx(r) {
   const pluginGroup = () => {
     if (!groupMade) layerGroup({ id, label: m.title, order: 100 + r.index });
     groupMade = true;
+    own.groups.add(id);
     return id;
   };
   const subGroup = (g) => {
@@ -406,6 +408,7 @@ function makeCtx(r) {
     pluginGroup();
     const gid = `${id}.${spec.id}`;
     layerGroup({ ...spec, id: gid, parent: id, order: spec.order ?? 100 });
+    own.groups.add(gid);
     return gid;
   };
   // A style key of this plugin's, or a core one.
@@ -533,6 +536,11 @@ function makeCtx(r) {
       remove(lid) {
         own.layerIds.delete(lid);
         removeRuntime(lid);
+      },
+      // A sub-group made by entry({ group }), with its entries.
+      removeGroup(gid) {
+        own.groups.delete(`${id}.${gid}`);
+        removeLayerGroup(`${id}.${gid}`);
       },
       refresh: refreshLayerEntries,
     },
@@ -685,12 +693,24 @@ function deactivate(r) {
   // Out of the sidebar; the panel menu lists it as a plugin row.
   r.panel?.remove();
   if (!own) return;
-  for (const e of [...own.entries]) e.remove();
-  for (const h of own.styles) h.remove();
-  for (const h of own.legends) h.remove();
-  for (const off of own.offs) off();
-  for (const lid of [...own.layerIds]) removeRuntime(lid);
-  for (const b of own.bindings) b.detach();
+  // An entry's hide() is the plugin's code and may trip over its removed
+  // panel: that mustn't leave the rest up.
+  const each = (items, fn) => {
+    for (const x of [...items]) {
+      try {
+        fn(x);
+      } catch (err) {
+        console.error(`Plugin ${r.id}: turning off`, err);
+      }
+    }
+  };
+  each(own.entries, (e) => e.remove());
+  each([...own.groups].reverse(), removeLayerGroup);
+  each(own.styles, (h) => h.remove());
+  each(own.legends, (h) => h.remove());
+  each(own.offs, (off) => off());
+  each(own.layerIds, removeRuntime);
+  each(own.bindings, (b) => b.detach());
   if (own.deck) setDeckLayers(r.id, []);
   if (own.credit) setMapCredit(r.id, null);
   syncTimeline();

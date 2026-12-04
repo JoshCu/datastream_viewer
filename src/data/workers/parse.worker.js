@@ -42,8 +42,6 @@
 //     -> result { tStart, nt, r0, rows, c0, cols, values }
 //   in  { id, type: "crosswalk" }
 //     -> result { comids, wbs }   each COMID's outlet wb-N (data/workers/crosswalk.js)
-//   in  { id, type: "gpkg", buffer }
-//     -> result { layers: [{ name, count, kinds, bbox, srs, geojson }] }  (data/workers/gpkg.js)
 //   in  { id, type: "usgsCatalog" }
 //     -> result { fetchedAt, params, sites }           (data/workers/usgscatalog.js)
 //   in  { id, type: "plugin", module, task, … }
@@ -67,7 +65,6 @@ import { readNwmFeatureIds, readNwmSizes, readNwmHour } from "./nwm.js";
 import { readRetroSeries } from "./retro.js";
 import { readCrosswalk } from "./crosswalk.js";
 import { readRainMeta, readRainSizes, readRainTile } from "./rain.js";
-import { readGpkg } from "./gpkg.js";
 
 let hdf5Promise = null;
 let parquetWasmPromise = null;
@@ -167,7 +164,8 @@ function loadIcechunk() {
 }
 
 // sql.js (SQLite in wasm) reads a GeoPackage; proj4 reprojects it from the
-// WKT in its own gpkg_spatial_ref_sys.
+// WKT in its own gpkg_spatial_ref_sys. For the gpkg plugin's task,
+// as lib("gpkg").
 const SQLJS = "https://cdn.jsdelivr.net/npm/sql.js@1.13.0";
 function loadGpkgLibs() {
   if (!gpkgPromise) {
@@ -313,11 +311,6 @@ self.onmessage = async (e) => {
     if (type === "rainTile") {
       const result = await readRainTile(e.data, await loadIcechunk());
       self.postMessage({ id, ok: true, result }, [result.values.buffer]);
-      return;
-    }
-    if (type === "gpkg") {
-      const { SQL, proj4 } = await loadGpkgLibs();
-      self.postMessage({ id, ok: true, result: readGpkg(e.data.buffer, SQL, proj4) });
       return;
     }
     if (type === "usgsCatalog") {

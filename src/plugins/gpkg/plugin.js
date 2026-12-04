@@ -1,10 +1,12 @@
 // ====================================================================
-// GeoPackages panel: drop or browse .gpkg files, then show/hide each package
-// and each feature table in it, frame them, or remove them.
+// The GeoPackages plugin: drop or browse .gpkg files, then show/hide each
+// package and each feature table in it, frame them, or remove them.
 //
-// A .gpkg dropped anywhere on the window lands here (and opens the panel),
-// through the window's drop host (ui/files.js). Map work is in map/gpkg.js;
-// this owns the DOM only.
+// A .gpkg dropped anywhere on the window lands here (ctx.files; even on the
+// run upload zone) and opens the panel. Map work is in gpkg.js; this owns
+// the DOM, the layers-menu rows and the style targets. Local files can't be
+// in a link, so none of it is in `layers=` or saved: the entries are
+// `persist: false` and the style targets `session: true`.
 // ====================================================================
 import {
   GPKG_STYLE_PROPS,
@@ -18,13 +20,11 @@ import {
   setGpkgLayerVisible,
   setGpkgVisible,
   setupGpkg,
-} from "../map/gpkg.js";
-import { acceptFiles } from "./files.js";
-import { setStatus } from "./panels.js";
-import { getLayerEntry, layerEntry, layerGroup, layerGroups, removeLayerGroup } from "../map/layers.js";
+} from "./gpkg.js";
 
-const $ = (id) => document.getElementById(id);
-const status = (kind, text) => setStatus(kind, text, "gpkg");
+let ctx;
+const $ = (id) => ctx.$(id);
+const status = (kind, text) => ctx.status(kind, text);
 
 const KIND_LABELS = {
   Point: "points",
@@ -39,8 +39,9 @@ const KIND_LABELS = {
 const FIT_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" /></svg>';
 
-export function setupGpkgPanel() {
-  setupGpkg();
+export default function setup(c) {
+  ctx = c;
+  setupGpkg(ctx);
   const zone = $("gpkgZone");
   const input = $("gpkgInput");
   zone.addEventListener("click", () => input.click());
@@ -48,82 +49,103 @@ export function setupGpkgPanel() {
     addFiles(input.files);
     input.value = "";
   });
-  setupWindowDrop();
+  ctx.files.accept({
+    match: isGpkgFile,
+    priority: 10,
+    onDrop: (files) => {
+      ctx.open();
+      addFiles(files);
+    },
+  });
 
-  layerGroup({ id: "gpkg", label: "GeoPackages", order: 15 });
   onGpkgChange(() => {
+    if (!ctx.root.isConnected) return; // turned off: the host has taken it all down
     render();
     syncEntries();
   });
   render();
 }
 
-// The layers menu: a sub-group per package, whose header eye is the
-// package's switch, and an entry per feature table. Local files can't be in
-// a link, so none of it is in `layers=` or saved.
-const groupId = (pkg) => `gpkg:${pkg.id}`;
-const entryKey = (pkg, layer) => `gpkg:${pkg.id}:${layer.key}`;
+// The layers menu: a sub-group per package (under the plugin's group),
+// whose header eye is the package's switch, and an entry per feature table
+// with a gear for its session style target.
+const groupId = (pkg) => String(pkg.id);
+const tableId = (pkg, layer) => `${pkg.id}:${layer.key}`;
+const shown = new Map(); // package id -> { entries: Map(table id -> entry), targets: [] }
 
+// Registering a style target applies it, which repaints and so emits a
+// change: that nested call is folded into this one.
+let syncing = false;
+let again = false;
 function syncEntries() {
+  if (syncing) {
+    again = true;
+    return;
+  }
+  syncing = true;
+  try {
+    do {
+      again = false;
+      syncOnce();
+    } while (again);
+  } finally {
+    syncing = false;
+  }
+}
+
+function syncOnce() {
   const pkgs = listGpkgs();
-  const live = new Set(pkgs.map(groupId));
-  for (const g of layerGroups()) {
-    if (g.parent === "gpkg" && !live.has(g.id)) removeLayerGroup(g.id);
+  for (const [id, made] of shown) {
+    if (pkgs.some((p) => p.id === id)) continue;
+    made.targets.forEach((t) => t.remove());
+    ctx.layers.removeGroup(String(id));
+    shown.delete(id);
   }
   for (const pkg of pkgs) {
-    layerGroup({
+    const group = {
       id: groupId(pkg),
       label: pkg.name,
-      parent: "gpkg",
       eye: true,
       visible: () => pkg.visible,
       toggle: () => setGpkgVisible(pkg.id, !pkg.visible),
-    });
+    };
+    if (!shown.has(pkg.id)) shown.set(pkg.id, { entries: new Map(), targets: [] });
+    const made = shown.get(pkg.id);
     for (const layer of pkg.layers) {
-      const key = entryKey(pkg, layer);
-      const entry = getLayerEntry(key);
+      const id = tableId(pkg, layer);
+      const entry = made.entries.get(id);
       if (entry) {
         entry.set(layer.visible);
         continue;
       }
-      layerEntry({
-        key,
-        label: layer.name,
-        group: groupId(pkg),
-        persist: false,
-        default: layer.visible,
-        available: () => pkg.visible,
-        hint: "The GeoPackage is hidden",
-        // Styled per session (ui/stylewindow.js's inline target).
-        style: {
-          label: `${pkg.name} · ${layer.name}`,
-          props: GPKG_STYLE_PROPS,
-          values: () => layer.style,
-          set: (k, v) => setGpkgLayerStyle(pkg.id, layer.key, { [k]: v }),
-        },
-        show: () => layer.visible || setGpkgLayerVisible(pkg.id, layer.key, true),
-        hide: () => layer.visible && setGpkgLayerVisible(pkg.id, layer.key, false),
-      });
+      const initial = { ...layer.style };
+      made.targets.push(
+        ctx.style.target({
+          key: id,
+          group: pkg.name,
+          label: layer.name,
+          session: true,
+          props: Object.fromEntries(Object.entries(GPKG_STYLE_PROPS).map(([k, p]) => [k, { ...p, def: initial[k] }])),
+          apply: (v) => setGpkgLayerStyle(pkg.id, layer.key, v),
+        }),
+      );
+      made.entries.set(
+        id,
+        ctx.layers.entry({
+          id,
+          label: layer.name,
+          group,
+          persist: false,
+          default: layer.visible,
+          available: () => pkg.visible,
+          hint: "The GeoPackage is hidden",
+          style: id,
+          show: () => layer.visible || setGpkgLayerVisible(pkg.id, layer.key, true),
+          hide: () => layer.visible && setGpkgLayerVisible(pkg.id, layer.key, false),
+        }),
+      );
     }
   }
-}
-
-// A .gpkg dropped anywhere on the window comes here (ui/files.js), even on
-// the run upload zone.
-function setupWindowDrop() {
-  acceptFiles({
-    match: isGpkgFile,
-    priority: 10,
-    onDrop: (files) => {
-      openPanel();
-      addFiles(files);
-    },
-  });
-}
-
-function openPanel() {
-  const panel = $("gpkgPanel");
-  if (panel.classList.contains("collapsed")) panel.querySelector(".panel-title").click();
 }
 
 async function addFiles(fileList) {

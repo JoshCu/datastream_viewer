@@ -5,8 +5,8 @@
 // target replaces it. The Map Styles panel (ui/stylepanel.js) is the other
 // view of the same values, and is rebuilt when the window closes.
 //
-// A target is a STYLE_TARGETS key (map/mapstyles.js, saved), or an inline
-// target for something styled per session (a GeoPackage table):
+// A target is a STYLE_TARGETS key (map/mapstyles.js; saved unless it's a
+// `session` one, as GeoPackage tables are), or an inline target:
 //   { label, hint?, props, values: () => {…}, set(prop, value), reset?() }
 // ====================================================================
 import { STYLE_TARGETS, isStyleDefault, resetStyle, setStyleValue, styleValues } from "../map/mapstyles.js";

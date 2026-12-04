@@ -1,10 +1,12 @@
 // ====================================================================
-// GeoPackage reader (worker side, pure).
+// GeoPackage reader (worker side, pure): the gpkg plugin's worker task.
 //
 // A GeoPackage is a SQLite file: gpkg_contents lists the feature tables,
 // gpkg_geometry_columns names each one's geometry column and SRS, and every
 // geometry is a "GP" header (+ optional envelope) followed by WKB. sql.js and
-// proj4 come in as parameters, loaded by parse.worker.js.
+// proj4 come in as parameters: lib("gpkg") from the parse pool.
+//
+// Task: gpkg({ buffer }, { lib }) -> readGpkg's result.
 //
 // readGpkg(buffer, SQL, proj4) -> { layers: [{ name, count, kinds, bbox,
 //   srs, geojson }] }, every coordinate reprojected to lon/lat. Attribute-only
@@ -184,4 +186,9 @@ export function readGpkg(buffer, SQL, proj4) {
   } finally {
     db.close();
   }
+}
+
+export async function gpkg({ buffer }, { lib }) {
+  const { SQL, proj4 } = await lib("gpkg");
+  return readGpkg(buffer, SQL, proj4);
 }

@@ -1,9 +1,9 @@
 // ====================================================================
-// Map Styles panel: colour / width / opacity of the map's own layers
-// (map/mapstyles.js, saved) and of each loaded GeoPackage table
-// (map/gpkg.js, this session). One collapsible group per target. The style
-// window (ui/stylewindow.js, a layers-menu gear) shows one target at a time
-// with the same controls.
+// Map Styles panel: colour / width / opacity of every style target
+// (map/mapstyles.js): the map's own layers and plugins' (saved), and
+// session targets such as each loaded GeoPackage table. One collapsible
+// group per target. The style window (ui/stylewindow.js, a layers-menu
+// gear) shows one target at a time with the same controls.
 // ====================================================================
 import {
   STYLE_TARGETS,
@@ -14,7 +14,6 @@ import {
   setupMapStyles,
   styleValues,
 } from "../map/mapstyles.js";
-import { GPKG_STYLE_PROPS, listGpkgs, onGpkgChange, setGpkgLayerStyle } from "../map/gpkg.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -133,26 +132,11 @@ function targetGroups(targets) {
   return out;
 }
 
-function gpkgGroups() {
-  return listGpkgs().flatMap((pkg) =>
-    pkg.layers.map((layer) => {
-      const { details } = group(`${pkg.name} · ${layer.name}`);
-      for (const [k, spec] of Object.entries(GPKG_STYLE_PROPS)) {
-        details.append(styleControl(spec, layer.style[k], (val) => setGpkgLayerStyle(pkg.id, layer.key, { [k]: val })).row);
-      }
-      return details;
-    }),
-  );
-}
-
-let renderGpkg = () => {};
-
 // The style window changed values behind the panel's back: rebuild it,
 // keeping which groups are open.
 export function refreshStylePanel() {
   const open = new Set([...document.querySelectorAll("#stylePanel details[open] > summary > span")].map((s) => s.textContent));
   $("styleTargets").replaceChildren(...targetGroups(STYLE_TARGETS));
-  renderGpkg(true);
   for (const d of document.querySelectorAll("#stylePanel details")) {
     if (open.has(d.querySelector(":scope > summary > span")?.textContent)) d.open = true;
   }
@@ -162,19 +146,6 @@ export function setupStylePanel() {
   setupMapStyles();
   $("styleTargets").replaceChildren(...targetGroups(STYLE_TARGETS));
 
-  // Rebuild the GeoPackage groups only when the set of tables changes, not on
-  // every style tweak (which would drop the slider mid-drag).
-  let signature = "";
-  renderGpkg = (force = false) => {
-    const sig = listGpkgs().map((p) => `${p.id}:${p.layers.length}`).join(",");
-    if (sig === signature && !force) return;
-    signature = sig;
-    const groups = gpkgGroups();
-    $("styleGpkgSection").style.display = groups.length ? "" : "none";
-    $("styleGpkg").replaceChildren(...groups);
-  };
-  onGpkgChange(renderGpkg);
-  renderGpkg();
   // A plugin's targets come and go (ctx.style.target).
   onStyleTargetsChange(refreshStylePanel);
 }

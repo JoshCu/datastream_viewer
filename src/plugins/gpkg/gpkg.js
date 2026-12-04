@@ -1,19 +1,23 @@
 // ====================================================================
 // Uploaded GeoPackages on the map.
 //
-// Each package is parsed once in the parse pool (data/workers/gpkg.js) into
-// one lon/lat GeoJSON per feature table. Every table becomes a GeoJSON source
-// with a fill, a line and a circle layer, each filtered by geometry type, so a
-// table of mixed geometry needs no special case. They sit below the reach
-// lines. A table shows while both it and its package are switched on.
+// Each package is parsed once in the parse pool (the plugin's worker task,
+// worker/gpkg.js) into one lon/lat GeoJSON per feature table. Every table
+// becomes a GeoJSON source with a fill, a line and a circle layer, each
+// filtered by geometry type, so a table of mixed geometry needs no special
+// case. They sit at the `under-rivers` slot, so a run stays on top. A table
+// shows while both it and its package are switched on.
 //
 // Each table keeps a `style` ({ color, opacity, width, radius }) that
-// applyGpkgStyle() paints, so a style editor only has to change that.
-// The ui/gpkgpanel.js panel owns the DOM; it listens through onGpkgChange.
+// applyGpkgStyle() paints, so a style editor only has to change that. The
+// host re-adds the layers after a style change and the paint and visibility
+// are applied again then. plugin.js owns the DOM; it listens through
+// onGpkgChange.
 // ====================================================================
-import { map } from "../state.js";
-import { REACH_SETS, SERIES_COLORS } from "../config.js";
-import { runTask } from "../data/loader.js";
+import { SERIES_COLORS } from "../../config.js";
+
+let ctx;
+let map;
 
 const packages = []; // { id, name, visible, layers: [{ key, name, count, kinds, bbox, visible, style, geojson }] }
 const listeners = new Set();
@@ -49,33 +53,24 @@ function defaultStyle() {
   return { color, opacity: 0.25, width: 1.5, radius: 4 };
 }
 
-// Below the hydrofabric reach lines when they exist, so a run stays on top.
-function beforeId() {
-  const id = REACH_SETS.hydrofabric.layer;
-  return map.getLayer(id) ? id : undefined;
-}
-
-// Before the style has loaded there's nothing to add to yet: the style.load
-// handler in setupGpkg() adds every package then.
+// Through the host, which adds them once the style has loaded and again
+// after a style change.
 function addToMap(pkg, layer) {
   const src = sourceId(pkg, layer);
-  if (!map.style?._loaded || map.getSource(src)) return;
-  map.addSource(src, { type: "geojson", data: layer.geojson });
+  ctx.layers.addSource(src, { type: "geojson", data: layer.geojson });
   const ids = layerIds(pkg, layer);
-  const before = beforeId();
-  map.addLayer({ id: ids.fill, type: "fill", source: src, filter: isPolygon }, before);
-  map.addLayer({ id: ids.line, type: "line", source: src, filter: isLineOrPolygon }, before);
-  map.addLayer({ id: ids.circle, type: "circle", source: src, filter: isPoint }, before);
-  applyGpkgStyle(pkg, layer);
-  syncVisibility(pkg, layer);
+  ctx.layers.add({ id: ids.fill, type: "fill", source: src, filter: isPolygon }, "under-rivers");
+  ctx.layers.add({ id: ids.line, type: "line", source: src, filter: isLineOrPolygon }, "under-rivers");
+  ctx.layers.add({ id: ids.circle, type: "circle", source: src, filter: isPoint }, "under-rivers");
+  ctx.whenStyleReady(() => {
+    applyGpkgStyle(pkg, layer);
+    syncVisibility(pkg, layer);
+  });
 }
 
 function removeFromMap(pkg, layer) {
-  for (const id of Object.values(layerIds(pkg, layer))) {
-    if (map.getLayer(id)) map.removeLayer(id);
-  }
-  const src = sourceId(pkg, layer);
-  if (map.getSource(src)) map.removeSource(src);
+  for (const id of Object.values(layerIds(pkg, layer))) ctx.layers.remove(id);
+  ctx.layers.remove(sourceId(pkg, layer));
 }
 
 export function applyGpkgStyle(pkg, layer) {
@@ -121,7 +116,7 @@ function syncVisibility(pkg, layer) {
 // Parse `file` and put every feature table on the map. Resolves with the package.
 export async function addGpkgFile(file) {
   const buffer = await file.arrayBuffer();
-  const { layers } = await runTask({ type: "gpkg", buffer }, [buffer]);
+  const { layers } = await ctx.worker.run("gpkg", { buffer }, [buffer]);
   const pkg = {
     id: nextId++,
     name: file.name,
@@ -172,9 +167,17 @@ export function fitGpkg(id, key = null) {
   map.fitBounds([[w, s], [e, n]], { padding: 40, maxZoom: 14 });
 }
 
-// A style switch drops runtime sources and layers.
-export function setupGpkg() {
-  map.on("style.load", () => {
-    for (const pkg of packages) for (const layer of pkg.layers) addToMap(pkg, layer);
+// A style switch drops runtime layers; the host has re-added them from their
+// specs by the time this runs, so their paint and visibility go back on.
+export function setupGpkg(c) {
+  ctx = c;
+  map = ctx.map;
+  ctx.onMap("style.load", () => {
+    for (const pkg of packages) {
+      for (const layer of pkg.layers) {
+        applyGpkgStyle(pkg, layer);
+        syncVisibility(pkg, layer);
+      }
+    }
   });
 }

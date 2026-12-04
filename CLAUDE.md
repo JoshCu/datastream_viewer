@@ -201,9 +201,9 @@ that hides all its entries and restores the same set (or the group's
 package under "GeoPackages"). `persist: false` entries (GeoPackage tables, the
 winds point) stay out of `layers=` and aren't saved. Something an entry's
 `available()` reads changed: `refreshLayerEntries()` redraws the menu.
-An entry's `style` (a `STYLE_TARGETS` key in `map/mapstyles.js`, or an
-inline `{ label, props, values, set }` target, as GeoPackage tables use)
-gives its row a gear that opens that target alone in the **style window**
+An entry's `style` (a `STYLE_TARGETS` key in `map/mapstyles.js`, a
+`session: true` one being unsaved, as GeoPackage tables are, or an inline
+`{ label, props, values, set }` target) gives its row a gear that opens that target alone in the **style window**
 (`ui/stylewindow.js`): centred, not modal, closed by × or Esc. The Map
 Styles panel is the other view of the same values and is rebuilt when the
 window closes (`refreshStylePanel`).
@@ -253,7 +253,7 @@ tracks are keyed `<id>.<key>` and their eye is saved in `layers=`;
 `ctx.style.target` is `registerStyleTarget` (`map/mapstyles.js`, keyed
 `<id>.<key>`; saved values of targets not registered are kept);
 `ctx.files.accept` is `acceptFiles` (`ui/files.js`, the window's capture-phase
-drop host, which gpkg uses too); `ctx.legends.add` is `addLegend`
+drop host); `ctx.legends.add` is `addLegend`
 (`ui/legends.js`; the run registers one, and Export draws every visible one);
 `ctx.worker.run(task, msg)` sends `{ type: "plugin", module, task }` to the
 parse pool, which `import()`s the manifest's `workerTasks[task]` once and calls
@@ -821,6 +821,18 @@ frame (`exportgrid.js`: lon/lat, DMS, Web Mercator, UTM in the area's
 centre zone), drawn as sampled polylines so UTM's slant is true, labelled
 where each crosses an edge. The north arrow, scale bar and legend are
 `{ w, h, draw }` items stacked in their chosen corners.
+
+### GeoPackages (`plugins/gpkg/`)
+
+A plugin. A `.gpkg` dropped anywhere (`ctx.files.accept`, ahead of the run
+upload zone) or browsed is read in the parse pool by its worker task
+(`worker/gpkg.js`: sql.js + proj4 through `lib("gpkg")`), reprojected from
+the file's own SRS. Each feature table is a GeoJSON source with fill / line
+/ circle layers at the `under-rivers` slot. In the menu, each package is a
+sub-group (`gpkg.<n>`, its eye the package's switch) with an entry per
+table (`gpkg.<n>:<k>`, `persist: false`) and a `session` style target, so
+nothing of a local file is saved or linked. Registering a target applies it,
+which emits a change, so `syncEntries` folds nested calls into one.
 
 ### The timeline (`ui/timeline.js`, `ui/timelinedock.js`, `ui/playback.js`)
 

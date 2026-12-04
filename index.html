@@ -768,45 +768,6 @@
             </div>
           </div>
 
-          <!-- Uploaded GeoPackages (src/map/gpkg.js, src/ui/gpkgpanel.js). -->
-          <div class="panel collapsed" id="gpkgPanel" data-url-key="gpkg">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-                <path d="M12 3l9 5-9 5-9-5z" />
-                <path d="M3 13l9 5 9-5" />
-                <path d="M3 17.5l9 5 9-5" />
-              </svg>
-              GeoPackages
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <div class="upload-zone" id="gpkgZone">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
-                  <path d="M12 3l9 5-9 5-9-5z" />
-                  <path d="M3 13l9 5 9-5" />
-                  <path d="M3 17.5l9 5 9-5" />
-                </svg>
-                <div class="upload-zone-title">Drop .gpkg files anywhere</div>
-                <div class="upload-zone-subtitle">or <span>browse files</span></div>
-              </div>
-              <input type="file" id="gpkgInput" accept=".gpkg" multiple style="display: none" />
-              <div class="upload-file-list" id="gpkgList"></div>
-              <div class="status" id="gpkgStatus">
-                <span class="status-dot" id="gpkgStatusDot"></span>
-                <span id="gpkgStatusText">Idle</span>
-              </div>
-              <p class="info-text">
-                Feature tables are read in the browser and reprojected to lon/lat from
-                the file's own SRS definitions. Nothing is uploaded anywhere.
-              </p>
-            </div>
-          </div>
-
           <!-- Map annotations (src/annotate/, src/ui/annotatepanel.js). -->
           <div class="panel collapsed" id="annotPanel" data-url-key="annotate">
             <h3 class="panel-title">
@@ -918,10 +879,6 @@
             </h3>
 
             <div class="panel-body">
-              <div id="styleGpkgSection" style="display: none">
-                <div class="style-section-title">GeoPackages</div>
-                <div id="styleGpkg"></div>
-              </div>
               <div class="style-section-title">Map layers</div>
               <div id="styleTargets"></div>
               <p class="info-text">

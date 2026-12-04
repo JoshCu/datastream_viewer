@@ -144,7 +144,7 @@ The host is the run viewer:
 | `erosion` | `ui/erosionpanel.js` | requires `flow` | Layer: brush footprint. A panel otherwise, driving `flow`'s service. |
 | `nexrad` | `src/nexrad/`, `ui/nexradpanel.js`, `workers/nexrad.js`, `bzip2.js` | — | Layer: station dots (an ordinary entry, off by default); one track per radar (`pick`, not `seek`). No cross-plugin deps (bird mode was removed in Migration 0). |
 | `sim` | `src/sim/`, `sim.worker.js`, `vendor/mc_route` | optional `forcing` | Layer: simulated flow (not a track: its clock has no dates). Rain mode turns off without `forcing`. Claims the flowpaths paint. |
-| `gpkg` | `map/gpkg.js`, `ui/gpkgpanel.js`, `workers/gpkg.js` | — | Dynamic layers: one group per uploaded package, one entry per feature table; style targets per table (this session only); accepts `.gpkg` drops. |
+| `gpkg` | ✅ `plugins/gpkg/` (was `map/gpkg.js`, `ui/gpkgpanel.js`, `workers/gpkg.js`) | — | Dynamic layers: one group per uploaded package, one entry per feature table; style targets per table (this session only); accepts `.gpkg` drops. |
 | `export` | `map/export.js`, `map/exportgrid.js`, `ui/exportpanel.js` | — | Layer: the export area box. Renders the map to PNG with the visible layers' legends. Draws its box through a click capture. |
 | `annotate` | `src/annotate/`, `ui/annotatepanel.js` | — | Layer: the annotations (one entry). Its tools take the map's clicks and drags through a capture (they do it by hand today, in the capture phase on the map container). Images through the core's image resolver. Export includes it for free, being map layers. |
 
@@ -1446,7 +1446,7 @@ Each step leaves the app working. Commit per step.
        through a style target's `apply`).
      - Track visibility is saved for plugin tracks (`<id>.<key>` in
        `layers=`); the core's tracks still aren't.
-6. **Pilot: `winds`.** Self-contained after step 0. *(winds, export done)* Proves out the panel
+6. **Pilot: `winds`.** Self-contained after step 0. *(done)* Proves out the panel
    shell, an entry (its marker), `ctx.contextMenu` and a service.
    **`export`** and **`gpkg`** follow. Both are self-contained apart from
    the extension points above: export needs legends and a capture for its
@@ -1468,6 +1468,14 @@ Each step leaves the app working. Commit per step.
      options moved to `ctx.storage` (migrated once from `exportOptions`),
      and `ctx.on(target, type, fn)` adds a DOM listener for the plugin's
      life.
+   - GeoPackages, as built: `src/plugins/gpkg/` (`plugin.js`, `gpkg.js`,
+     `worker/gpkg.js`, the first `workerTasks`). Its Map Styles section
+     went: each table registers a `session` style target, listed by the
+     panel under the package's name and opened by the row's gear, with a
+     Reset to the colours it was given. A package is a sub-group
+     (`ctx.layers.entry({ group: { id, … } })`, removed with
+     `ctx.layers.removeGroup`). The host now turns a plugin off past a
+     throwing `hide()` rather than stopping halfway.
 7. **Variable control.** Extract it from the Display Variable panel and
    build the Run panel on it. Then use it in the legend-only panels as each
    one migrates.

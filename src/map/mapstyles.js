@@ -7,7 +7,7 @@
 // runtime through ctx.style.target (plugins/host.js → registerStyleTarget),
 // keyed "<plugin>.<key>". A `session: true` target isn't saved (a
 // GeoPackage table, whose package only exists while it's loaded).
-// GeoPackage tables are still styled through map/gpkg.js for now.
+// (GeoPackage tables are session targets, registered by the gpkg plugin.)
 //
 // A target with a `group` is listed under that group's heading in the panel
 // (the HUC levels), as the plugin spec lists targets by owner.

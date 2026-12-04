@@ -37,7 +37,6 @@ import { loadUsgsCatalog } from "../data/usgscatalog.js";
 import { setupUsgsPanel } from "../ui/usgspanel.js";
 import { setupHuc } from "./huc.js";
 import { setupHucPanel } from "../ui/hucpanel.js";
-import { setupGpkgPanel } from "../ui/gpkgpanel.js";
 import { setupAnnotatePanel } from "../ui/annotatepanel.js";
 import { addImageResolver, resolveImage } from "./images.js";
 import { setupStylePanel } from "../ui/stylepanel.js";
@@ -264,7 +263,6 @@ export function init() {
   setupErosionPanel();
   setupUsgsPanel();
   setupHucPanel();
-  setupGpkgPanel();
   setupAnnotatePanel();
   setupStylePanel();
   setupSimPanel();

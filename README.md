@@ -297,6 +297,9 @@ src/
     export/                   Export Image: plugin.js (area box, zoom, furniture, render),
                               export.js (map image at a zoom + furniture), exportgrid.js
                               (coordinate frames + grid lines, pure)
+    gpkg/                     GeoPackages: plugin.js (panel, drops, menu sub-group per package,
+                              session style target per table), gpkg.js (packages on the map),
+                              worker/gpkg.js (sql.js + proj4 reader, a parse-pool task)
   annotate/
     store.js                  annotations as GeoJSON features, selection, undo/redo, saved in localStorage
     layers.js                 the annotation source + layers, arrowheads, picking
