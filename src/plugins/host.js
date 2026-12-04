@@ -472,6 +472,12 @@ function makeCtx(r) {
       return map;
     },
     status: (kind, text) => setStatus(kind, text, id),
+    // One of the plugin's files as a URL, relative to its folder: what a DEM
+    // worker task module is import()ed from ("worker/handtask.js").
+    url: (ref) => pluginUrl(id, ref).href,
+    // fn() when the plugin is turned off: whatever it put up by hand (a
+    // runtime canvas source, a marker, an element outside its panel).
+    onOff: (fn) => void own.offs.add(fn),
     slider: (settings, elId, key, fmt, apply) => bindSlider(settings, elId, key, fmt, apply),
     // Expand a panel (this plugin's by default) so its settings are in view.
     open(key = id) {

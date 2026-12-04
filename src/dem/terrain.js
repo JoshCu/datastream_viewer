@@ -18,7 +18,7 @@
 // at and refreshed when the map stops moving over them again.
 //
 // Mosaics: every DEM task request carries deltasFor() its box (flow/field.js,
-// fim/fim.js); the callers that edit ask the flow field to rebuild
+// plugins/flood/fim.js); the callers that edit ask the flow field to rebuild
 // (rebuildFlowField).
 // ====================================================================
 import { map } from "../state.js";

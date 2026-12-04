@@ -21,8 +21,8 @@
 // - The NWM tiles are read from an invisible layer (FIM_NWM_LOADER) on
 //   their source, so they load whatever the NWM line layer's toggle says.
 // - The worker is its own DEM worker (src/dem/) running the `hand` task
-//   (fim/handtask.js), not the particle field's: that one comes and goes
-//   with the flow panel. Its tiles are HTTP-cache hits once the map has
+//   (worker/handtask.js), not the particle field's: that one comes and goes
+//   with the flow particles. Its tiles are HTTP-cache hits once the map has
 //   drawn them.
 // - The HAND field is computed once per view. Each timestep only computes
 //   the per-reach stages and redraws the image, on the GPU when WebGL2 is
@@ -30,7 +30,8 @@
 //   a small one), else in one CPU pass. The flooded area is counted once
 //   the clock stops moving.
 // ====================================================================
-import { map, state } from "../state.js";
+import { map, state } from "../../state.js";
+import { FORCING_LAYER, REACH_SETS, isValid } from "../../config.js";
 import {
   FIM_SOURCE,
   FIM_LAYER,
@@ -42,17 +43,12 @@ import {
   FLOOD_DEEP_M,
   FLOOD_SHALLOW_COLOR,
   FLOOD_DEEP_COLOR,
-  FORCING_LAYER,
-  REACH_SETS,
-  isValid,
-} from "../config.js";
-import { valueAt, hasVariable } from "../data/access.js";
-import { demSource, visibleBox, boxAt } from "../dem/source.js";
-import { newDemWorker } from "../dem/worker.js";
-import { deltasFor } from "../dem/terrain.js";
-import { onTimeChange } from "../ui/time.js";
-import { onActiveDatasetChange } from "../data/sources.js";
-import { ngenCrosswalk, outletWbOf } from "../data/networks.js";
+} from "./constants.js";
+import { valueAt, hasVariable } from "../../data/access.js";
+import { demSource, visibleBox, boxAt } from "../../dem/source.js";
+import { newDemWorker } from "../../dem/worker.js";
+import { deltasFor } from "../../dem/terrain.js";
+import { ngenCrosswalk, outletWbOf } from "../../data/networks.js";
 import { channelOf, stageFor, stageForDepth } from "./stage.js";
 import { createGpuPainter } from "./gpupaint.js";
 
@@ -60,8 +56,9 @@ import { createGpuPainter } from "./gpupaint.js";
 // because the flowlines are only read from tiles already loaded for the view.
 const MARGIN = 0.1;
 const DEBOUNCE_MS = 400;
-// The DEM worker task that computes HAND.
-const HAND_TASK = new URL("./handtask.js", import.meta.url).href;
+// The DEM worker task that computes HAND (ctx.url: the plugin's folder, in
+// the single-file build too).
+let HAND_TASK = null;
 const EARTH_CIRCUMFERENCE_M = 40075016.686;
 // The flooded-area readout waits this long after the last repaint.
 const AREA_DELAY_MS = 250;
@@ -591,13 +588,20 @@ export function setFimActive(on) {
   status("idle", "Off");
 }
 
-// Called once at startup (ui/floodpanel.js).
-export function setupFim() {
-  onTimeChange(() => paint());
-  onActiveDatasetChange(() => paint());
-  map.on("moveend", scheduleFim);
+// Called once from the plugin's setup.
+export function setupFim(ctx) {
+  HAND_TASK = ctx.url("worker/handtask.js");
+  ctx.onTimeChange(() => paint());
+  ctx.onDataset(() => paint());
+  ctx.onMap("moveend", scheduleFim);
   // A basemap switch drops the runtime source; put the image back.
-  map.on("style.load", () => paint());
+  ctx.onMap("style.load", () => paint());
+  // Turned off: the entries' hide has stopped it; drop the image too.
+  ctx.onOff(() => {
+    setFimActive(false);
+    if (map.getLayer(FIM_LAYER)) map.removeLayer(FIM_LAYER);
+    if (map.getSource(FIM_SOURCE)) map.removeSource(FIM_SOURCE);
+  });
 }
 
 export function setFimFrom(value) {

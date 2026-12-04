@@ -10,7 +10,7 @@
 // another (the particle field, the map's edited tiles).
 //
 // Task modules: what to do with a mosaic lives with whoever wants it (flow's
-// `field` in flow/fieldtask.js, flood's `hand` in fim/handtask.js). The
+// `field` in flow/fieldtask.js, flood's `hand` in plugins/flood/worker/handtask.js). The
 // worker import()s the module by URL once and calls its export named by
 // `task` as `fn(request, dem)`, where `dem` is
 //   mosaic()        the request's mosaic: { elev, tiles, fallback, failed },

@@ -1,13 +1,13 @@
 // ====================================================================
-// Flood mapping panel, in one of two modes:
+// The flood plugin's panel, in one of two modes:
 //
 // - "flat": a flat water surface raised and lowered over the terrain.
 //   Everything whose ground is below the water level is tinted by depth (the
-//   FLOOD_LAYER color-relief layer on the DEM, map/basemap-style.js), so
-//   moving the level only rewrites that layer's colour ramp.
+//   FLOOD_LAYER color-relief layer on the DEM, at the `dem` slot), so moving
+//   the level only rewrites that layer's colour ramp.
 // - "nwm": flooding from the loaded run (NWM, or ngen through the NWM
-//   crosswalk), per reach and per timestep, by HAND (src/fim/fim.js, which
-//   owns its own layer and status).
+//   crosswalk), per reach and per timestep, by HAND (fim.js, which owns its
+//   own layer and status).
 //
 // The rest of this comment is about the flat mode.
 // The level is entered relative to sea level or to a reference point picked
@@ -18,19 +18,14 @@
 // tilts the camera; while either shows, hovering the map shows the ground
 // elevation, plus the water depth where it's flooded. The panel's mode picker
 // chooses which controls are in view, and switches the map over if one shows.
+// Picking the reference point holds the map's clicks (ctx.clicks.capture).
 // ====================================================================
-import { map, state } from "../state.js";
-import {
-  FLOOD_LAYER,
-  FLOOD_DEEP_M,
-  FLOOD_SHALLOW_COLOR,
-  FLOOD_DEEP_COLOR,
-} from "../config.js";
-import { labeledRow } from "./dom.js";
-import { layerEntry, layerGroup, refreshLayerEntries } from "../map/layers.js";
-import { setStatus } from "./panels.js";
-import { setupFim, setFimActive, setFimFrom, setFimDepthFrom, onFimStatus, fimAt } from "../fim/fim.js";
-import { onActiveDatasetChange } from "../data/sources.js";
+import { map, state } from "../../state.js";
+import { FLOOD_LAYER, FLOOD_DEEP_M, FLOOD_SHALLOW_COLOR, FLOOD_DEEP_COLOR } from "./constants.js";
+import { labeledRow } from "../../ui/dom.js";
+import { refreshLayerEntries } from "../../map/layers.js";
+import { setStatus } from "../../ui/panels.js";
+import { setupFim, setFimActive, setFimFrom, setFimDepthFrom, onFimStatus, fimAt } from "./fim.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 const $ = (id) => document.getElementById(id);
@@ -39,16 +34,17 @@ const fmt = (m) => `${m.toFixed(1)} m (${(m * FT_PER_M).toFixed(1)} ft)`;
 const signed = (m) => (m < 0 ? m.toFixed(1) : `+${m.toFixed(1)}`);
 
 let active = false; // one of the two entries shows
-let flatEntry = null; // the layer entries (setupFloodPanel)
+let ctx = null;
+let flatEntry = null; // the layer entries (setup)
 let runEntry = null;
 let mode = "flat"; // "flat" | "nwm"
 let level = null; // water surface, m above sea level; null until first fit
 let ref = null; // { lngLat, elev }: the picked reference point
 let base = "sea"; // what the level is entered relative to: "sea" | "ref"
-let picking = false;
+let picking = null; // the click capture's release() while picking
 let needsFit = false; // refit the slider to the view at the next idle
 let marker = null;
-let downAt = null; // where the pointer went down, to tell a pick from a drag
+let tooltip = null; // the hover readout, over the map
 
 // Ground elevation (m) under a point from the 3D terrain, or null when the
 // terrain is off. queryTerrainElevation includes the exaggeration.
@@ -63,19 +59,35 @@ const baseElev = () => (base === "ref" && ref ? ref.elev : 0);
 
 // ---- The water layer --------------------------------------------------
 
+// Under everything else of ours, so rivers and gages stay on top. Shares
+// the hillshade's DEM source. The host re-adds it from this spec after a
+// style switch, so what's set on the map is set here too.
+const waterSpec = {
+  id: FLOOD_LAYER,
+  type: "color-relief",
+  source: "hillshadeSource",
+  layout: { visibility: "none" },
+  paint: {
+    "color-relief-color": ["interpolate", ["linear"], ["elevation"], 0, "rgba(0, 0, 0, 0)", 1, "rgba(0, 0, 0, 0)"],
+  },
+};
+
 // Darkest at FLOOD_DEEP_M below the surface, lightest just under it, and
 // clear above it (the last two stops are a hair apart so the shore is sharp).
 function applyWater() {
-  if (!map.getLayer(FLOOD_LAYER)) return;
   const shown = active && mode === "flat" && level != null;
-  map.setLayoutProperty(FLOOD_LAYER, "visibility", shown ? "visible" : "none");
-  if (!shown) return;
-  map.setPaintProperty(FLOOD_LAYER, "color-relief-color", [
-    "interpolate", ["linear"], ["elevation"],
-    level - FLOOD_DEEP_M, FLOOD_DEEP_COLOR,
-    level - 0.01, FLOOD_SHALLOW_COLOR,
-    level, "rgba(0, 0, 0, 0)",
-  ]);
+  waterSpec.layout.visibility = shown ? "visible" : "none";
+  if (shown) {
+    waterSpec.paint["color-relief-color"] = [
+      "interpolate", ["linear"], ["elevation"],
+      level - FLOOD_DEEP_M, FLOOD_DEEP_COLOR,
+      level - 0.01, FLOOD_SHALLOW_COLOR,
+      level, "rgba(0, 0, 0, 0)",
+    ];
+  }
+  if (!map.getLayer(FLOOD_LAYER)) return;
+  map.setLayoutProperty(FLOOD_LAYER, "visibility", waterSpec.layout.visibility);
+  if (shown) map.setPaintProperty(FLOOD_LAYER, "color-relief-color", waterSpec.paint["color-relief-color"]);
 }
 
 function setLevel(m) {
@@ -88,6 +100,7 @@ function setLevel(m) {
 // ---- Controls ---------------------------------------------------------
 
 function syncControls() {
+  if (!ctx.root.isConnected) return; // turned off
   const slider = $("floodLevel");
   const b = baseElev();
   if (level != null) {
@@ -102,7 +115,7 @@ function syncControls() {
   }
   $("floodBase").value = base;
   $("floodBase").querySelector('option[value="ref"]').disabled = !ref;
-  $("floodPickBtn").classList.toggle("active", picking);
+  $("floodPickBtn").classList.toggle("active", !!picking);
   $("floodPickBtn").textContent = picking ? "Click the map…" : "Pick reference";
   $("floodClearRefBtn").disabled = !ref;
   $("floodRefInfo").textContent = ref
@@ -144,9 +157,22 @@ function fitSlider() {
 
 // ---- Reference point --------------------------------------------------
 
+// While picking, the map's left button is the pick's alone, so a click
+// doesn't also open a reach, gage or catchment.
 function setPicking(on) {
-  picking = on;
-  map.getContainer().classList.toggle("flood-picking", on);
+  if (on === !!picking) return;
+  if (on) {
+    picking = ctx.clicks.capture({
+      cursor: "crosshair",
+      click: (p) => {
+        setPicking(false);
+        setReference(p.lngLat);
+      },
+    });
+  } else {
+    picking();
+    picking = null;
+  }
   syncControls();
 }
 
@@ -168,23 +194,6 @@ function showMarker() {
   }
   marker ??= new maplibregl.Marker({ color: "#2b8cdf", scale: 0.6 });
   marker.setLngLat(ref.lngLat).addTo(map);
-}
-
-// A pick swallows the click before MapLibre sees it (capture phase on the
-// map's container, which is the canvas container's parent), so it doesn't
-// also open a reach, gage or catchment. A drag isn't a pick.
-function onPointerDown(e) {
-  downAt = picking ? [e.clientX, e.clientY] : null;
-}
-
-function onClickCapture(e) {
-  if (!picking || !downAt) return;
-  if (Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
-  e.stopPropagation();
-  e.preventDefault();
-  const rect = map.getCanvasContainer().getBoundingClientRect();
-  setPicking(false);
-  setReference(map.unproject([e.clientX - rect.left, e.clientY - rect.top]));
 }
 
 // ---- Hover readout ----------------------------------------------------
@@ -214,7 +223,6 @@ function nwmRows(elev, at) {
 }
 
 function onMouseMove(e) {
-  const tooltip = $("floodTooltip");
   const elev = active ? elevationAt(e.lngLat) : null;
   const rows = !active ? [] : mode === "nwm" ? nwmRows(elev, fimAt(e.lngLat)) : elev == null ? [] : flatRows(elev);
   if (!rows.length) {
@@ -230,7 +238,7 @@ function onMouseMove(e) {
 }
 
 function hideTooltip() {
-  $("floodTooltip").classList.remove("visible");
+  tooltip?.classList.remove("visible");
 }
 
 // ---- Show / hide ------------------------------------------------------
@@ -266,18 +274,24 @@ function hideMode(m) {
 
 // Show the controls for the mode, and switch its layer on (the other's off).
 function applyMode() {
-  $("floodMode").value = mode;
-  $("floodFlat").style.display = mode === "flat" ? "" : "none";
-  $("floodNwm").style.display = mode === "nwm" ? "" : "none";
+  if (ctx.root.isConnected) {
+    $("floodMode").value = mode;
+    $("floodFlat").style.display = mode === "flat" ? "" : "none";
+    $("floodNwm").style.display = mode === "nwm" ? "" : "none";
+  }
   if (mode !== "flat") setPicking(false);
   setFimActive(active && mode === "nwm");
   applyWater();
   showMarker();
 }
 
-export function setupFloodPanel() {
-  setupFim();
-  onFimStatus(({ kind, text }) => setStatus(kind, text, "fim"));
+export default function setup(c) {
+  ctx = c;
+  ctx.layers.add(waterSpec, "dem");
+  setupFim(ctx);
+  onFimStatus(({ kind, text }) => {
+    if (ctx.root.isConnected) setStatus(kind, text, "fim");
+  });
   $("floodMode").addEventListener("change", (e) => {
     const m = e.target.value;
     if (active) {
@@ -291,7 +305,7 @@ export function setupFloodPanel() {
   $("floodStageFrom").addEventListener("change", (e) => setFimFrom(e.target.value));
   $("floodDepthFrom").addEventListener("change", (e) => setFimDepthFrom(e.target.value));
   // The depth choice only applies to an ngen run (an NWM run has no depth).
-  onActiveDatasetChange(({ data }) => {
+  ctx.onDataset(({ data }) => {
     $("floodDepthFromRow").style.display = data && !data.reaches && !data.isDiff ? "" : "none";
     refreshLayerEntries(); // the run's flood map needs a run
   });
@@ -305,6 +319,9 @@ export function setupFloodPanel() {
     syncControls();
   });
   $("floodPickBtn").addEventListener("click", () => setPicking(!picking));
+  ctx.on(document, "keydown", (e) => {
+    if (e.key === "Escape" && picking) setPicking(false);
+  });
   $("floodClearRefBtn").addEventListener("click", () => {
     ref = null;
     base = "sea";
@@ -316,36 +333,36 @@ export function setupFloodPanel() {
     `linear-gradient(to right, ${FLOOD_SHALLOW_COLOR}, ${FLOOD_DEEP_COLOR})`;
   $("floodLegendMax").textContent = `${FLOOD_DEEP_M}+ m`;
 
-  const container = map.getContainer();
-  container.addEventListener("pointerdown", onPointerDown, true);
-  container.addEventListener("click", onClickCapture, true);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && picking) setPicking(false);
+  // The hover readout, beside the map's other tooltips.
+  tooltip = document.createElement("div");
+  tooltip.className = "tooltip";
+  tooltip.id = "floodTooltip";
+  document.getElementById("tooltip").after(tooltip);
+  ctx.onOff(() => {
+    tooltip.remove();
+    marker?.remove();
   });
 
-  map.on("mousemove", onMouseMove);
-  map.getCanvas().addEventListener("mouseleave", hideTooltip);
-  map.on("moveend", () => {
+  ctx.onMap("mousemove", onMouseMove);
+  ctx.on(map.getCanvas(), "mouseleave", hideTooltip);
+  ctx.onMap("moveend", () => {
     if (active) needsFit = true;
   });
-  map.on("idle", () => {
+  ctx.onMap("idle", () => {
     if (!active || mode !== "flat" || !needsFit) return;
     needsFit = false;
     fitSlider();
   });
 
-  layerGroup({ id: "flood", label: "Flood", order: 30 });
-  flatEntry = layerEntry({
-    key: "flood.level",
+  flatEntry = ctx.layers.entry({
+    id: "level",
     label: "Water level",
-    group: "flood",
     show: () => showMode("flat"),
     hide: () => hideMode("flat"),
   });
-  runEntry = layerEntry({
-    key: "flood.run",
+  runEntry = ctx.layers.entry({
+    id: "run",
     label: "Flood map (run)",
-    group: "flood",
     available: () => !!state.data,
     hint: "Load a run first",
     show: () => showMode("nwm"),

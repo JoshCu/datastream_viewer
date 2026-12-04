@@ -25,7 +25,7 @@ export function setTimeIndex(i) {
   trackMoved("run", clamped);
 }
 
-// Other things drawn per timestep (the flood map, src/fim/) subscribe here
+// Other things drawn per timestep (the flood plugin's map) subscribe here
 // rather than adding a line above. fn(timeIndex), after the repaint is
 // scheduled.
 const timeListeners = new Set();

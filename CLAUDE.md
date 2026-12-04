@@ -281,7 +281,8 @@ className, dotClass, run(search) }`, sorted among the core's by `order`; a
 provider whose `prefix(text)` claims the query gets it alone; `search` has
 `setText`, `setStatus`, `begin`, `frame(bounds)`, `points(lonLats)` and
 `gage(id)`); `ctx.on(target, type, fn)` is a DOM listener dropped when
-the plugin is turned off. Services:
+the plugin is turned off. `ctx.url(ref)` resolves a path in the plugin's folder
+(a DEM task module) and `ctx.onOff(fn)` runs cleanup when it's turned off. Services:
 `setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
 `peekPlugin(id)` (always with a fallback; `onPluginsChange(fn)` fires when
 plugins turn on or off, to resubscribe). A panel's old `open=` key maps to
@@ -668,7 +669,7 @@ instance** of `dem/dem.worker.js` (`newDemWorker()` in `dem/worker.js`), so
 flood's multi-second HAND never holds up the particle field or the map's
 edited tiles. What to compute over a mosaic lives with its owner as a **task
 module**: flow's `field` (`flow/fieldtask.js`) and flood's `hand`
-(`fim/handtask.js`). A request is `{ type: "task", module, task, epoch, id,
+(`plugins/flood/worker/handtask.js`, passed by `ctx.url(...)`). A request is `{ type: "task", module, task, epoch, id,
 z, x0, y0, w, h, url, encoding, tileSize, deltas, … }`; the worker
 `import()`s the module by URL once and calls `fn(req, dem)`, where `dem`
 gives `mosaic()`, `rowMetres()`, `stale()` and `reply()` (for a preview).
@@ -677,8 +678,10 @@ are found a few levels into plain objects and arrays). The protocol is at the
 top of `dem.worker.js`. Task modules follow the worker-side rules (pure, no
 DOM/map/`state.js`), and `src/dem/` worker-side modules (`dem.worker.js`,
 `mosaic.js`, `tileio.js`, `route.js`, `deltas.js`) import only each other.
-A new task module needs a `build.sh` line, named as its source file, and a
-`new URL("./<name>.js", import.meta.url)` from a module in its own folder.
+A core task module needs a `build.sh` line, named as its source file, and a
+`new URL("./<name>.js", import.meta.url)` from a module in its own folder; a
+plugin's goes in its `worker/` folder (built with its worker tasks) and is
+named by `ctx.url("worker/<name>.js")`.
 
 - **`dem/source.js`**: `demSource()` (`DEM_SOURCE`, the hillshade's
   raster-dem source: its `tiles`/`encoding`/`tileSize` are read off
@@ -809,20 +812,26 @@ atomic `acc` buffer. Don't add a binding; pack into those.
 
 Terrain edits themselves are the DEM service's (above).
 
-### Flood mapping from a run (`src/fim/`, `ui/floodpanel.js`)
+### Flood mapping (`plugins/flood/`)
 
-The flood panel's "the loaded run" mode (its other mode is the flat
-`FLOOD_LAYER` level). `fim/fim.js` plans a box over the view at a DEM zoom
+A plugin, with two entries, `flood.level` and `flood.run`; showing one
+hides the other. The flat water level is a color-relief layer on the
+hillshade's DEM (`FLOOD_LAYER`, at the `dem` slot) whose ramp is rewritten
+as the level moves. Its reference pick holds the map's clicks through
+`ctx.clicks.capture`, and its hover readout is an element the plugin puts
+next to the map's tooltips. Its constants are the plugin's `constants.js`.
+
+The loaded run's flood map: `fim.js` plans a box over the view at a DEM zoom
 tied to the map's (`FIM_MIN_ZOOM`..`FIM_MAX_ZOOM`, stepped down to
 `FIM_MAX_CELLS` and `FIM_MAX_SIDE`), collects every NWM flowline in the loaded
 tiles (`querySourceFeatures`; an invisible `FIM_NWM_LOADER` layer keeps them
 loading whatever the NWM toggle says) and sends a `hand` task
-(`fim/handtask.js`) to **its own DEM worker** — not the particle field's,
+(`worker/handtask.js`) to **its own DEM worker** — not the particle field's,
 which lives and dies with the flow panel — so it shares the mosaic, the
 ancestor fallback and the terrain deltas. Above `HAND_PREVIEW_CELLS` the
 task first replies with a half-resolution field (`preview: true`, z − 1,
 from the same mosaic, so no extra tiles); the request stays pending for the
-full one. `fim/hand.js` burns the lines in (lowered `BURN_M`; higher
+full one. `hand.js` burns the lines in (lowered `BURN_M`; higher
 order wins a shared cell), routes with `drainageTree()` from `dem/route.js`
 and walks its topological `order` backwards: a burned cell is its own
 drainage, others copy their receiver's. It returns HAND + a per-cell reach
@@ -830,19 +839,20 @@ number, once per view. `drainageTree`'s flood uses an inlined bucket queue
 (1/256 m bins) instead of a heap; it's memory-bound from there (cells are
 visited in elevation order, all over the grid), so the GPU wouldn't help it.
 
-Per timestep (`onTimeChange` in `ui/time.js`, the subscription
-`setTimeIndex` fires) each reach gets a stage (`fim/stage.js`) against its
+Per timestep (`ctx.onTimeChange`, the subscription `setTimeIndex` fires)
+each reach gets a stage (`stage.js`) against its
 RouteLink compound channel (z = 1 / `ChSlp`), less the bankfull depth by
 default: an NWM run's from flow ÷ velocity; an **ngen run's** from t-route's
 `depth` (else flow ÷ velocity) on the reach's **outlet wb-N**, looked up in the
 NextGen ↔ NWM crosswalk (`ngenCrosswalk()` in `data/networks.js`, parse-worker
 task `crosswalk`, one 2.4 MB GET then IndexedDB; exactly one flowpath per
-COMID is its outlet). The image is drawn by `fim/gpupaint.js` (WebGL2: HAND
+COMID is its outlet). The image is drawn by `gpupaint.js` (WebGL2: HAND
 and reach numbers uploaded as textures once per field, the stages as a small
 texture per step, depth + colour in a fragment shader) or, without WebGL2,
 one CPU pass into a 2D canvas. Either canvas backs a runtime canvas source
-(`FIM_SOURCE`, re-added after a style switch; a non-animated canvas uploads
-via `play(); pause()`). The flooded-area readout is counted on the CPU only
+(`FIM_SOURCE`, which `fim.js` adds itself and re-adds after a style switch,
+and removes in `ctx.onOff`; a non-animated canvas uploads via `play();
+pause()`). The flooded-area readout is counted on the CPU only
 once the clock stops (`AREA_DELAY_MS`). The HAND field doesn't depend on the
 run.
 

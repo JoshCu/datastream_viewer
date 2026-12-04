@@ -10,7 +10,7 @@
 //   reply at half resolution (z − 1, possibly half-cell x0 / y0), then the
 //   full one.
 // ====================================================================
-import { burnLines, computeHand } from "./hand.js";
+import { burnLines, computeHand } from "../hand.js";
 
 // Above this many cells, a HAND request first gets a half-resolution answer
 // from the same mosaic (a quarter of the cells, so ~a quarter of the

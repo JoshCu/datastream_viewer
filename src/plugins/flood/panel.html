@@ -1,0 +1,75 @@
+<div class="nexrad-row flood-row">
+  <span class="flood-unit">Water from</span>
+  <select id="floodMode" class="select" title="Where the water level comes from">
+    <option value="flat">a flat level</option>
+    <option value="nwm">the loaded run</option>
+  </select>
+</div>
+
+<div id="floodNwm" style="display: none">
+  <div class="nexrad-row flood-row" id="floodDepthFromRow" style="display: none">
+    <span class="flood-unit">Depth from</span>
+    <select id="floodDepthFrom" class="select"
+            title="An ngen run's channel depth: t-route's own depth, or flow ÷ velocity through the reach's NWM RouteLink channel (as for an NWM run)">
+      <option value="troute">t-route depth</option>
+      <option value="channel">flow ÷ velocity + channel</option>
+    </select>
+  </div>
+  <div class="nexrad-row flood-row">
+    <span class="flood-unit">Stage above</span>
+    <select id="floodStageFrom" class="select"
+            title="What the DEM's river cells are taken to be: the top of the bank (in-bank flow floods nothing) or the channel bed">
+      <option value="bankfull">bankfull</option>
+      <option value="bed">channel bed</option>
+    </select>
+  </div>
+  <div class="status" id="fimStatus">
+    <span class="status-dot" id="fimStatusDot"></span>
+    <span id="fimStatusText">Off</span>
+  </div>
+  <p class="info-text">
+    Height above nearest drainage (HAND) is computed from the DEM in view, with the NWM
+    flowlines burned in, so each cell knows which reach it drains to. Each timestep
+    gives each reach a depth: for an NWM run, flow ÷ velocity is a wetted area that the
+    reach's RouteLink channel (trapezoid + floodplain) turns into a depth; an ngen run
+    uses t-route's depth on the flowpath at the reach's outlet (via the NextGen ↔ NWM
+    crosswalk, 2.4 MB once), or that flowpath's flow ÷ velocity through the same NWM
+    channel if you pick it. Cells whose HAND is below the stage are flooded. Follows
+    the timeline.
+  </p>
+</div>
+
+<div id="floodFlat">
+<div class="speed-control">
+  <label for="floodLevel">Level</label>
+  <input type="range" id="floodLevel" min="0" max="100" step="0.1" value="0" />
+  <span class="speed-value" id="floodLevelValue">-</span>
+</div>
+<div class="nexrad-row flood-row">
+  <input type="number" id="floodLevelInput" class="select" step="0.1"
+         title="Water level (m)" />
+  <span class="flood-unit">m above</span>
+  <select id="floodBase" class="select" title="What the level is measured from">
+    <option value="sea">sea level</option>
+    <option value="ref">reference</option>
+  </select>
+</div>
+<div class="nexrad-row">
+  <button class="btn secondary" id="floodPickBtn"
+          title="Click the map to use the ground there as the reference">Pick reference</button>
+  <button class="btn secondary" id="floodClearRefBtn">Clear</button>
+</div>
+<div class="meta-line" id="floodRefInfo">No reference point</div>
+<div class="meta-line" id="floodSurface"></div>
+<p class="info-text">
+  A flat water surface over the terrain: everything below the level is
+  flooded, whether or not it's connected to a river. The slider spans the
+  elevations in view. Pick a reference point (say, a river bank) to set the
+  level as a height above it. Hover the map for elevation and depth.
+</p>
+</div>
+<div class="legend">
+  <div class="legend-title">Water depth</div>
+  <div class="legend-gradient" id="floodLegendGradient"></div>
+  <div class="legend-labels"><span>0 m</span><span id="floodLegendMax">-</span></div>
+</div>

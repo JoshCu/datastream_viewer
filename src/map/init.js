@@ -47,7 +47,6 @@ import { setupForcingPanel, onForcingHover, onForcingLeave } from "../ui/forcing
 import { setupForcingPlot } from "../ui/forcingplot.js";
 import { setupNwmPanel } from "../ui/nwmpanel.js";
 import { setupContextMenu } from "../ui/contextmenu.js";
-import { setupFloodPanel } from "../ui/floodpanel.js";
 import { syncGridToDataset } from "./grid.js";
 import { setupFlowPanel } from "../ui/flowpanel.js";
 import { setupErosionPanel } from "../ui/erosionpanel.js";
@@ -236,7 +235,6 @@ export function init() {
   setupForcingPanel();
   setupForcingPlot();
   setupContextMenu();
-  setupFloodPanel();
   setupFlowPanel();
   setupErosionPanel();
   setupAnnotatePanel();

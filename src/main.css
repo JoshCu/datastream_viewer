@@ -2794,32 +2794,6 @@ body.hydro-open .sim-map-controls {
     color: var(--text-secondary);
 }
 
-/* ====================================================================
-   Flood mapping (src/ui/floodpanel.js)
-   ==================================================================== */
-.flood-row {
-    align-items: center;
-    margin-top: 10px;
-}
-
-.flood-unit {
-    font-size: 11px;
-    color: var(--text-secondary);
-    white-space: nowrap;
-}
-
-.flood-picking canvas {
-    cursor: crosshair !important;
-}
-
-.tooltip-value.flood-depth {
-    color: #5aaae6;
-}
-
-#floodTooltip {
-    transform: translateY(-100%);
-}
-
 /* Rainfall: the provider's credit under the panel and hydrograph section */
 .rain-credit {
     font-size: 11px;

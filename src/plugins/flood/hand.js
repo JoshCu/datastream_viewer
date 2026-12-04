@@ -3,7 +3,7 @@
 // inundation mapping (src/fim/).
 //
 // Pure: no DOM, no map. Runs in the DEM worker (src/dem/dem.worker.js), via
-// the `hand` task (fim/handtask.js), on the same kind of mosaic the flow
+// the `hand` task (worker/handtask.js), on the same kind of mosaic the flow
 // field is built from. Steps:
 //
 // 1. Burn: rasterize the reach polylines into the grid (8-connected, so D8
@@ -20,7 +20,7 @@
 // A cell whose path leaves the grid, or reaches the sea, without crossing a
 // burned line has no reach (0) and NaN HAND.
 // ====================================================================
-import { drainageTree } from "../dem/route.js";
+import { drainageTree } from "../../dem/route.js";
 
 // How far burned cells are lowered before routing (m). Enough to beat the
 // DEM's noise and a levee or road fill beside a channel; it never shows in

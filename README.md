@@ -278,7 +278,6 @@ src/
     contextmenu.js            map right-click menu
     rainpanel.js              rainfall panel: product, dates, load, credit
     flowpanel.js              flow particles panel: count, speed, trail, colour, detail, GPU/CPU
-    floodpanel.js             flood mapping panel: flat level, or flooding from the NWM run
     erosionpanel.js           particle erosion panel: interaction, erosion, brushes, terrain reset
     sliders.js                range inputs bound to settings keys, kept in step across panels
     annotatepanel.js          Annotate panel: tools, style of the selected / next mark, undo, GeoJSON
@@ -302,6 +301,10 @@ src/
                               info.js (station panel), search.js (river groups + sites),
                               dams.js + usgsdams.json, networkgages.js + .json, constants.js,
                               worker/usgscatalog.js (the catalog fetch, a parse-pool task)
+    flood/                    flood mapping: plugin.js (panel, flat water level, reference pick,
+                              hover readout), fim.js (the run's flood map: HAND per view, depth
+                              image per timestep), hand.js (burn-in + HAND, pure), stage.js,
+                              gpupaint.js (WebGL2 depth image), worker/handtask.js (DEM task)
     huc/                      HUC boundaries: huc.js (per-level layers + entries + style targets,
                               the units under a point, the searched-for outline), plugin.js
                               (panel, hover section, search provider), hucindex.js (units by
@@ -339,12 +342,6 @@ src/
     particles.js              particle sim + trails, drawn as a deck.gl LineLayer; CPU step
     gpusim.js                 the same step as a WebGPU compute shader
     brush.js                  raise / lower / rain brushes
-  fim/
-    fim.js                    NWM-run flood map: HAND field per view, depth image per timestep
-    handtask.js               DEM worker task: HAND over the mosaic, half-resolution preview first
-    hand.js                   flowline burn-in + height above nearest drainage per cell (pure)
-    stage.js                  stage from flow / velocity or depth through the RouteLink channel (pure)
-    gpupaint.js               WebGL2 depth image: HAND + reach textures, per-step stage texture
   sim/
     network.js                live routing: reach collection, step loop, paint + panel
     sim.worker.js             owns the wasm Network; steps it off the main thread
