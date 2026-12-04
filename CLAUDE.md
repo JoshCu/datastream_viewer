@@ -261,7 +261,11 @@ it as `fn(msg, { lib })` (`lib("hyparquet")` etc. are the lazy CDN loaders);
 `ctx.onMap("settled", fn)` is `onSettled` (`map/settled.js`);
 `ctx.contextMenu.add({ order, items })` is `addContextMenuItems`
 (`ui/contextmenu.js`: providers get `{ point, lngLat, catchment, reach }`;
-the core's items are 10–30). Services:
+the core's items are 10–30); `ctx.clicks.capture({ down, move, up, click,
+cursor })` is `capturePointer` (`map/capture.js`: the map's left button
+for one owner until released, taken in the capture phase like the
+annotation tools); `ctx.on(target, type, fn)` is a DOM listener dropped when
+the plugin is turned off. Services:
 `setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
 `peekPlugin(id)`.
 
@@ -807,9 +811,11 @@ left mousedown / click / dblclick on the canvas in the **capture phase on the
 map container**, before MapLibre's handlers, so no other click handler fires
 (drag tools also stop the pan). Collapsing the panel turns the tool off.
 
-### Export image (`map/export.js`, `map/exportgrid.js`, `ui/exportpanel.js`)
+### Export image (`plugins/export/`)
 
-The live map is resized to the output's pixel size and read back (see the
+A plugin. The area box is drawn through `ctx.clicks.capture` (so the drag
+neither pans nor clicks what's under it), on layers at the `top` slot. The
+legends are every visible one in `ui/legends.js`. The live map is resized to the output's pixel size and read back (see the
 file header). The frame and grid are lines of constant x / y in a chosen
 frame (`exportgrid.js`: lon/lat, DMS, Web Mercator, UTM in the area's
 centre zone), drawn as sampled polylines so UTM's slant is true, labelled

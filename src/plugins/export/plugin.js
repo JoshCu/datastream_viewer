@@ -1,15 +1,18 @@
 // ====================================================================
-// Export panel: pick an area (drag a box, or take the view), a zoom, and the
-// map furniture, then render it to a PNG through map/export.js.
+// The export plugin: pick an area (drag a box, or take the view), a zoom,
+// and the map furniture, then render it to a PNG through export.js. The
+// legends are every visible one on the map (ui/legends.js). The box is
+// drawn through a pointer capture, so the drag doesn't pan the map or click
+// what's under it.
 // ====================================================================
-import { map } from "../state.js";
-import { CORNERS, composeExport, exportSize, maxExportSide, renderMapImage } from "../map/export.js";
-import { FRAMES, frameByKey, frameGrid, stepLabel } from "../map/exportgrid.js";
-import { visibleLegends } from "./legends.js";
-import { setStatus } from "./panels.js";
+import { CORNERS, composeExport, exportSize, maxExportSide, renderMapImage } from "./export.js";
+import { FRAMES, frameByKey, frameGrid, stepLabel } from "./exportgrid.js";
+import { visibleLegends } from "../../ui/legends.js";
 
-const $ = (id) => document.getElementById(id);
-const status = (kind, text) => setStatus(kind, text, "export");
+let ctx;
+let map;
+const $ = (id) => ctx.$(id);
+const status = (kind, text) => ctx.status(kind, text);
 
 const SOURCE = "export-area";
 const FILL = "export-area-fill";
@@ -17,12 +20,14 @@ const LINE = "export-area-line";
 
 const CORNER_LABELS = { tl: "Top left", tr: "Top right", bl: "Bottom left", br: "Bottom right" };
 
-// Furniture choices kept between visits (never in a link).
-const OPTIONS_KEY = "exportOptions";
+// Furniture choices kept between visits (never in a link): ctx.storage's
+// "options", which used to be localStorage's "exportOptions".
+const LEGACY_OPTIONS_KEY = "exportOptions";
 const SAVED_IDS = ["exportCrs", "exportGridStep", "exportNorthPos", "exportScalePos", "exportLegendPos", "exportShadow"];
 
 let bounds = null; // [w, s, e, n]
-let drawing = null; // { start: LngLat } while dragging a box
+let drawing = null; // { start: LngLat, release } while drawing a box
+let sourceSpec = null; // the area source as given to ctx.layers (re-added from it)
 
 function areaGeoJSON() {
   const features = [];
@@ -37,20 +42,26 @@ function areaGeoJSON() {
   return { type: "FeatureCollection", features };
 }
 
-function syncArea() {
-  if (!map.style?._loaded) return;
-  if (!map.getSource(SOURCE)) {
-    map.addSource(SOURCE, { type: "geojson", data: areaGeoJSON() });
-    map.addLayer({ id: FILL, type: "fill", source: SOURCE, paint: { "fill-color": "#00d4ff", "fill-opacity": 0.08 } });
-    map.addLayer({
+// The box on the map. The host re-adds the source from its spec after a
+// style change, so the spec keeps the current box.
+function addArea() {
+  sourceSpec = { type: "geojson", data: areaGeoJSON() };
+  ctx.layers.addSource(SOURCE, sourceSpec);
+  ctx.layers.add({ id: FILL, type: "fill", source: SOURCE, paint: { "fill-color": "#00d4ff", "fill-opacity": 0.08 } }, "top");
+  ctx.layers.add(
+    {
       id: LINE,
       type: "line",
       source: SOURCE,
       paint: { "line-color": "#00d4ff", "line-width": 2, "line-dasharray": [3, 2] },
-    });
-  } else {
-    map.getSource(SOURCE).setData(areaGeoJSON());
-  }
+    },
+    "top",
+  );
+}
+
+function syncArea() {
+  sourceSpec.data = areaGeoJSON();
+  map.getSource(SOURCE)?.setData(sourceSpec.data);
 }
 
 function setAreaVisible(on) {
@@ -130,11 +141,20 @@ function saveOptions() {
     const el = $(id);
     out[id] = el.type === "checkbox" ? el.checked : el.value;
   }
+  ctx.storage.set("options", out);
+}
+
+function savedOptions() {
+  let saved = ctx.storage.get("options");
+  if (saved) return saved;
   try {
-    localStorage.setItem(OPTIONS_KEY, JSON.stringify(out));
+    saved = JSON.parse(localStorage.getItem(LEGACY_OPTIONS_KEY));
+    localStorage.removeItem(LEGACY_OPTIONS_KEY);
   } catch {
-    // Blocked storage: the choices still apply this visit.
+    // Unreadable: defaults.
   }
+  if (saved) ctx.storage.set("options", saved);
+  return saved ?? {};
 }
 
 function setupOptions() {
@@ -143,12 +163,7 @@ function setupOptions() {
     el.replaceChildren(...CORNERS.map((c) => new Option(CORNER_LABELS[c], c)));
     el.value = el.dataset.default;
   }
-  let saved = {};
-  try {
-    saved = JSON.parse(localStorage.getItem(OPTIONS_KEY)) ?? {};
-  } catch {
-    // Unreadable: defaults.
-  }
+  const saved = savedOptions();
   if (saved.exportCrs) $("exportCrs").value = saved.exportCrs;
   if (!$("exportCrs").value) $("exportCrs").value = FRAMES[0].key;
   fillStepOptions();
@@ -172,22 +187,6 @@ function setupOptions() {
 
 // ---- Drawing a box -------------------------------------------------------
 
-function startDrawing() {
-  map.dragPan.disable();
-  map.boxZoom.disable();
-  map.getCanvas().style.cursor = "crosshair";
-  $("exportDrawBtn").classList.add("active");
-  drawing = { start: null };
-}
-
-function stopDrawing() {
-  map.dragPan.enable();
-  map.boxZoom.enable();
-  map.getCanvas().style.cursor = "";
-  $("exportDrawBtn").classList.remove("active");
-  drawing = null;
-}
-
 const boxOf = (a, b) => [
   Math.min(a.lng, b.lng),
   Math.min(a.lat, b.lat),
@@ -195,24 +194,31 @@ const boxOf = (a, b) => [
   Math.max(a.lat, b.lat),
 ];
 
-function setupDrawing() {
-  map.on("mousedown", (e) => {
-    if (!drawing) return;
-    e.preventDefault();
-    drawing.start = e.lngLat;
+// Drag a box: the capture keeps the drag from panning the map.
+function startDrawing() {
+  $("exportDrawBtn").classList.add("active");
+  drawing = { start: null };
+  drawing.release = ctx.clicks.capture({
+    cursor: "crosshair",
+    down: (p) => {
+      drawing.start = p.lngLat;
+    },
+    move: (p, dragging) => {
+      if (dragging && drawing?.start) setBounds(boxOf(drawing.start, p.lngLat));
+    },
+    up: (p) => {
+      if (!drawing?.start) return;
+      const box = boxOf(drawing.start, p.lngLat);
+      stopDrawing();
+      if (box[2] - box[0] > 0 && box[3] - box[1] > 0) setBounds(box);
+    },
   });
-  map.on("mousemove", (e) => {
-    if (drawing?.start) setBounds(boxOf(drawing.start, e.lngLat));
-  });
-  map.on("mouseup", (e) => {
-    if (!drawing?.start) return;
-    const box = boxOf(drawing.start, e.lngLat);
-    stopDrawing();
-    if (box[2] - box[0] > 0 && box[3] - box[1] > 0) setBounds(box);
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && drawing) stopDrawing();
-  });
+}
+
+function stopDrawing() {
+  drawing?.release();
+  $("exportDrawBtn").classList.remove("active");
+  drawing = null;
 }
 
 // ---- Render ----------------------------------------------------------------
@@ -271,9 +277,19 @@ function syncMapZoom() {
   $("exportMapZoom").textContent = `map z${map.getZoom().toFixed(1)}`;
 }
 
-export function setupExportPanel() {
+export default function setup(c) {
+  ctx = c;
+  map = ctx.map;
+  // Covers the page while the map is resized to the export's size.
+  const overlay = document.createElement("div");
+  overlay.className = "export-overlay";
+  overlay.id = "exportOverlay";
+  overlay.innerHTML = "<div>Rendering export…</div>";
+  document.body.append(overlay);
+
+  addArea();
   setupOptions();
-  map.on("zoom", syncMapZoom);
+  ctx.onMap("zoom", syncMapZoom);
   syncMapZoom();
   $("exportMapZoom").addEventListener("click", () => {
     $("exportZoom").value = Math.round(map.getZoom() * 2) / 2;
@@ -290,7 +306,8 @@ export function setupExportPanel() {
   $("exportZoom").addEventListener("input", syncReadout);
   $("exportRenderBtn").addEventListener("click", render);
   $("exportZoom").value = Math.round(map.getZoom());
-  map.on("style.load", syncArea);
-  setupDrawing();
+  ctx.on(document, "keydown", (e) => {
+    if (e.key === "Escape" && drawing) stopDrawing();
+  });
   syncReadout();
 }

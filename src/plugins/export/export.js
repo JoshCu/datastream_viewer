@@ -10,7 +10,7 @@
 // back. deck.gl overlays (particles, radar) draw on their own canvas and
 // aren't included.
 // ====================================================================
-import { map } from "../state.js";
+import { map } from "../../state.js";
 import { frameByKey, frameGrid, stepLabel } from "./exportgrid.js";
 
 const TILE = 512; // MapLibre's world is 512 × 2^zoom px

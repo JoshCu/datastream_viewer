@@ -38,7 +38,6 @@ import { setupUsgsPanel } from "../ui/usgspanel.js";
 import { setupHuc } from "./huc.js";
 import { setupHucPanel } from "../ui/hucpanel.js";
 import { setupGpkgPanel } from "../ui/gpkgpanel.js";
-import { setupExportPanel } from "../ui/exportpanel.js";
 import { setupAnnotatePanel } from "../ui/annotatepanel.js";
 import { addImageResolver, resolveImage } from "./images.js";
 import { setupStylePanel } from "../ui/stylepanel.js";
@@ -267,7 +266,6 @@ export function init() {
   setupHucPanel();
   setupGpkgPanel();
   setupAnnotatePanel();
-  setupExportPanel();
   setupStylePanel();
   setupSimPanel();
   setupBrush();

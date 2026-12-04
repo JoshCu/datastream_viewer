@@ -37,6 +37,7 @@ import { STYLE_TARGETS, registerStyleTarget } from "../map/mapstyles.js";
 import { acceptFiles } from "../ui/files.js";
 import { addLegend } from "../ui/legends.js";
 import { addContextMenuItems } from "../ui/contextmenu.js";
+import { capturePointer } from "../map/capture.js";
 import { setMapCredit } from "../map/credits.js";
 import { deckDevice, setDeckLayers, setDeckTooltip } from "../map/deck.js";
 import { runTask } from "../data/loader.js";
@@ -472,9 +473,16 @@ function makeCtx(r) {
     whenStyleReady,
     onDataset: (fn) => onActiveDatasetChange(live(fn)),
     onTimeChange: (fn) => onTimeChange(live(fn)),
-    on(name, fn) {
-      if (!listeners.has(name)) listeners.set(name, new Set());
-      listeners.get(name).add(live(fn));
+    // A host event (ctx.on("catchment-focus", fn)), or a DOM listener for
+    // the page's life (ctx.on(document, "keydown", fn)), dropped when the
+    // plugin is turned off.
+    on(nameOrTarget, fnOrType, maybeFn, opts) {
+      if (typeof nameOrTarget !== "string") {
+        always(domBinding(nameOrTarget, fnOrType, live(maybeFn), opts));
+        return;
+      }
+      if (!listeners.has(nameOrTarget)) listeners.set(nameOrTarget, new Set());
+      listeners.get(nameOrTarget).add(live(fnOrType));
     },
     emit: (name, payload) => emitPluginEvent(name, payload),
 
@@ -551,6 +559,16 @@ function makeCtx(r) {
         const h = registerStyleTarget({ group: m.title, ...t, key: `${id}.${t.key}`, owner: id });
         own.styles.add(h);
         return h;
+      },
+    },
+
+    clicks: {
+      // The map's left button for this plugin alone until release():
+      // { down(p), move(p, dragging), up(p), click(p), cursor } (map/capture.js).
+      capture(handlers) {
+        const release = capturePointer(handlers);
+        own.offs.add(release);
+        return release;
       },
     },
 

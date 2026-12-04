@@ -10,4 +10,5 @@
 // ====================================================================
 export default [
   { id: "winds", load: () => import("./winds/index.js"), enabled: true, after: "hucPanel" },
+  { id: "export", load: () => import("./export/index.js"), enabled: true, after: "annotPanel" },
 ];

@@ -1446,7 +1446,7 @@ Each step leaves the app working. Commit per step.
        through a style target's `apply`).
      - Track visibility is saved for plugin tracks (`<id>.<key>` in
        `layers=`); the core's tracks still aren't.
-6. **Pilot: `winds`.** Self-contained after step 0. *(winds done)* Proves out the panel
+6. **Pilot: `winds`.** Self-contained after step 0. *(winds, export done)* Proves out the panel
    shell, an entry (its marker), `ctx.contextMenu` and a service.
    **`export`** and **`gpkg`** follow. Both are self-contained apart from
    the extension points above: export needs legends and a capture for its
@@ -1459,6 +1459,15 @@ Each step leaves the app working. Commit per step.
      can copy them. The flood panel's borrowed `.winds-meta` became the
      core `.meta-line`. Removing an entry now marks it hidden before its
      `hide()` runs.
+   - Export, as built: `src/plugins/export/` (`plugin.js`, `export.js`,
+     `exportgrid.js`). `ctx.clicks.capture` exists in its modal form only
+     (`map/capture.js`, `capturePointer`): the map's left button goes to
+     the newest capture, stopped in the capture phase on the map container,
+     so nothing pans or clicks under it; `ctx.clicks.add` comes with the
+     click priorities. The render overlay is made by the plugin, its saved
+     options moved to `ctx.storage` (migrated once from `exportOptions`),
+     and `ctx.on(target, type, fn)` adds a DOM listener for the plugin's
+     life.
 7. **Variable control.** Extract it from the Display Variable panel and
    build the Run panel on it. Then use it in the legend-only panels as each
    one migrates.

@@ -207,14 +207,13 @@ src/
     interactions.js           hover tooltip, click info, catchment click, upstream highlight; base + network layer entries
     layers.js                 layer entries + groups (the layers menu's rows), on the `layers` setting
     settled.js                "the camera stopped moving": the first idle after a move
+    capture.js                pointer captures: the map's left button for one owner (ctx.clicks.capture)
     deck.js                   deck.gl loader + one MapboxOverlay per mode (NEXRAD, flow particles)
     credits.js                the map's attribution, plus a credit per overlay on show
     search.js                 search box + suggestions: gages, river groups, catchments
     divides.js                catchments by place: under a point, in view (core divides query)
     usgssites.js              always-on USGS catalog gage layer, filtered/coloured by type
     huc.js                    HUC boundary layers per level, and the units under a point
-    export.js                 map image at a zoom + furniture (frame, grid, north arrow, scale, legend)
-    exportgrid.js             export coordinate frames (lon/lat, DMS, Web Mercator, UTM) + grid lines (pure)
     images.js                 the map's one missing-image resolver, shared by gages and annotations (leaf)
   color/
     colormaps.js              shared colour maps (sequential, diverging)
@@ -288,7 +287,6 @@ src/
     floodpanel.js             flood mapping panel: flat level, or flooding from the NWM run
     erosionpanel.js           particle erosion panel: interaction, erosion, brushes, terrain reset
     sliders.js                range inputs bound to settings keys, kept in step across panels
-    exportpanel.js            Export Image panel: area, zoom, frame, grid, furniture corners
     annotatepanel.js          Annotate panel: tools, style of the selected / next mark, undo, GeoJSON
   plugins/
     host.js                   the plugin host: boot, panels, ctx (docs/plugins.md)
@@ -296,6 +294,9 @@ src/
     winds/                    winds aloft: manifest, panel.html/css, plugin.js (panel, marker,
                               right-click item, service), openmeteo.js (fetch + cache,
                               interpolation), compass.js
+    export/                   Export Image: plugin.js (area box, zoom, furniture, render),
+                              export.js (map image at a zoom + furniture), exportgrid.js
+                              (coordinate frames + grid lines, pure)
   annotate/
     store.js                  annotations as GeoJSON features, selection, undo/redo, saved in localStorage
     layers.js                 the annotation source + layers, arrowheads, picking
