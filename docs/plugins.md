@@ -1,7 +1,7 @@
 # Plugin spec (draft)
 
-Status: **draft**, nothing implemented yet, subject to change. Written
-against `aca11e5`. This describes how the viewer's optional modes become
+Status: **draft**, subject to change. Written against `aca11e5`; migration
+steps 0–3 are done (see *Migration*). This describes how the viewer's optional modes become
 plugins that can be enabled individually, and what the host has to provide
 so they stop importing each other.
 
@@ -133,18 +133,18 @@ The host is the run viewer:
 
 | Plugin | From | Needs | Draws |
 |---|---|---|---|
-| `nwm` | `ui/nwmpanel.js`, `data/nwm.js`, `data/retro.js`, `workers/nwm.js`, `workers/retro.js` | — | Loads runs (onto the core NWM network); hydrograph provider: retrospective series. |
-| `rain` | `src/rain/`, `data/rain.js`, `workers/rain.js`, `ui/rainpanel.js` | — | Track: rainfall (cells or catchment means); hydrograph provider: rain strip; hover section; map credit. |
-| `forcing` | `src/forcing/`, `ui/forcingpanel.js`, `ui/forcingplot.js` (replaced by plots in the hydrograph), `workers/forcing.js` | — | Track: forcings on the catchments (with a wave); hover section; hydrograph provider: forcing plots (precipitation shares `"rain"`). The biggest service provider. |
-| `usgs` | `data/usgscatalog.js`, `data/usgsdams*`, `data/networkgages*`, `map/usgssites.js`, `map/usgsdensity.js`, `ui/usgspanel.js`, `workers/usgscatalog.js` | — | Layers: sites, site labels, density. Search provider. Provides catalog lookups to the core's gage tooltip. |
-| `huc` | `map/huc.js`, `ui/hucpanel.js`, `data/hucindex.js`, `workers/hucindex.js` | — | Layers: one per HUC level; hover section; search provider; style targets (one per level, moving out of `mapstyles.js`). |
-| `winds` | `src/winds/`, `ui/windspanel.js` | — | Layer: the point marker. Takes `compass()` with it (from `nexrad/birds.js`). |
-| `flood` | `ui/floodpanel.js`, `src/fim/`, `workers/hand.js`, FLOOD_LAYER | — | Layers: flat water level; flood map from the loaded run (uses the DEM service, the NWM network and the crosswalk, all core). |
-| `flow` | `src/flow/` (minus what moves to the DEM service), `ui/flowpanel.js` | — | Layers: particles, debug overlay. Owns `flowState` **and** `erosionState` (particles.js reads both). |
-| `erosion` | `ui/erosionpanel.js` | requires `flow` | Layer: brush footprint. A panel otherwise, driving `flow`'s service. |
-| `nexrad` | `src/nexrad/`, `ui/nexradpanel.js`, `workers/nexrad.js`, `bzip2.js` | — | Layer: station dots (an ordinary entry, off by default); one track per radar (`pick`, not `seek`). No cross-plugin deps once bird mode is removed (Migration 0). |
+| `nwm` | `ui/nwmpanel.js`, `ui/retrohydro.js`, `data/nwm.js`, `data/retro.js`, `workers/nwm.js`, `workers/retro.js` | — | Loads runs (onto the core NWM network); hydrograph provider: retrospective series. |
+| `rain` | `src/rain/` (with `hydro.js`), `data/rain.js`, `workers/rain.js`, `ui/rainpanel.js` | — | Track: rainfall (cells or catchment means); hydrograph provider: rain strip; hover section; map credit. |
+| `forcing` | `src/forcing/` (with `hydro.js`, its hydrograph provider), `ui/forcingpanel.js`, `workers/forcing.js` | — | Track: forcings on the catchments (with a wave); hover section; hydrograph provider: forcing plots (precipitation shares `"rain"`). The biggest service provider. |
+| `usgs` | ✅ `plugins/usgs/` (was `data/usgscatalog.js`, `data/usgsdams*`, `data/networkgages*`, `map/usgssites.js`, `map/usgsdensity.js`, `ui/usgspanel.js`, `workers/usgscatalog.js`) | — | Layers: sites, site labels, density. Search provider. Provides catalog lookups to the core's gage tooltip. |
+| `huc` | ✅ `plugins/huc/` (was `map/huc.js`, `ui/hucpanel.js`, `data/hucindex.js`, `workers/hucindex.js`) | — | Layers: one per HUC level; hover section; search provider; style targets (one per level, moving out of `mapstyles.js`). |
+| `winds` | `src/winds/`, `ui/windspanel.js` | — | Layer: the point marker. `compass()` is `winds/compass.js` (moved from `nexrad/birds.js` in Migration 0). |
+| `flood` | ✅ `plugins/flood/` (was `ui/floodpanel.js`, `src/fim/`, FLOOD_LAYER) | — | Layers: flat water level; flood map from the loaded run (uses the DEM service, the NWM network and the crosswalk, all core). |
+| `flow` | ✅ `plugins/flow/` (was `src/flow/` minus the DEM service, `ui/flowpanel.js`) | — | Layers: particles, debug overlay. Owns `flowState` **and** `erosionState` (particles.js reads both). |
+| `erosion` | ✅ `plugins/erosion/` (was `ui/erosionpanel.js`, `flow/brush.js`) | requires `flow` | Layer: brush footprint. A panel otherwise, driving `flow`'s service. |
+| `nexrad` | ✅ `plugins/nexrad/` (was `src/nexrad/`, `ui/nexradpanel.js`, `workers/nexrad.js`, `bzip2.js`) | — | Layer: station dots (an ordinary entry, off by default); one track per radar (`pick`, not `seek`). No cross-plugin deps (bird mode was removed in Migration 0). |
 | `sim` | `src/sim/`, `sim.worker.js`, `vendor/mc_route` | optional `forcing` | Layer: simulated flow (not a track: its clock has no dates). Rain mode turns off without `forcing`. Claims the flowpaths paint. |
-| `gpkg` | `map/gpkg.js`, `ui/gpkgpanel.js`, `workers/gpkg.js` | — | Dynamic layers: one group per uploaded package, one entry per feature table; style targets per table (this session only); accepts `.gpkg` drops. |
+| `gpkg` | ✅ `plugins/gpkg/` (was `map/gpkg.js`, `ui/gpkgpanel.js`, `workers/gpkg.js`) | — | Dynamic layers: one group per uploaded package, one entry per feature table; style targets per table (this session only); accepts `.gpkg` drops. |
 | `export` | `map/export.js`, `map/exportgrid.js`, `ui/exportpanel.js` | — | Layer: the export area box. Renders the map to PNG with the visible layers' legends. Draws its box through a click capture. |
 | `annotate` | `src/annotate/`, `ui/annotatepanel.js` | — | Layer: the annotations (one entry). Its tools take the map's clicks and drags through a capture (they do it by hand today, in the capture phase on the map container). Images through the core's image resolver. Export includes it for free, being map layers. |
 
@@ -158,7 +158,7 @@ one plugin owns, so they move into core:
 
 | Today | Used by | Becomes |
 |---|---|---|
-| `flow/flow.worker.js` (tile fetch, LRU, ancestor fill, `buildMosaic`), `flow/demio.js`, `flow/terrain.js` + `terrain.worker.js` (terrain edits, `flowdem://`), `data/workers/flowroute.js` (`drainageTree`) | flow particles, flood's HAND field, erosion | **`src/dem/`**: one DEM worker that owns the tile cache, mosaics, terrain deltas and Priority-Flood routing. It takes task modules from plugins: flow's field packing, flood's `hand`. Terrain edits are core state that any plugin may read (flood) or write (erosion, through `flow`). |
+| `flow/flow.worker.js` (tile fetch, LRU, ancestor fill, `buildMosaic`), `flow/demio.js`, `flow/terrain.js` + `terrain.worker.js` (terrain edits, `flowdem://`), `data/workers/flowroute.js` (`drainageTree`) | flow particles, flood's HAND field, erosion | **`src/dem/`**: one DEM worker script that owns the tile cache, mosaics, terrain deltas and Priority-Flood routing (an instance per user, so one's routing doesn't block another's). It takes task modules from plugins: flow's field packing, flood's `hand`. Terrain edits are core state that any plugin may read (flood) or write (erosion, through `flow`). |
 | `data/workers/hdf5layout.js`, `rangeFetcher` (in `workers/forcing.js`), `planRuns` | forcing, NWM | `data/workers/hdf5.js` + `data/workers/ranges.js` |
 | `matchScore` (`data/usgscatalog.js`), `compact`/`nameWords` (`workers/usgscatalog.js`) | USGS, HUC search | `data/namematch.js` (main thread and worker) |
 | `ngenCrosswalk()`, `nwmFeatureTable()` (`data/nwm.js`), `workers/crosswalk.js` | flood (ngen FIM), NWM retrospective, later diffs | `data/networks.js`: facts about the two core networks |
@@ -202,12 +202,16 @@ export default {
   icon: `<svg …>…</svg>`,    // the panel title and the layers-menu group (decoration only)
   requires: [],              // plugin ids that must be enabled; set up first
   optional: [],              // used if enabled; set up first if present
-  panel: new URL("./panel.html", import.meta.url),   // or null for no sidebar panel
-  css: new URL("./panel.css", import.meta.url),      // optional
+  panel: "panel.html",       // relative to the plugin's folder; null for no sidebar panel
+  css: "panel.css",          // optional
   setup: () => import("./plugin.js"),                 // module whose default is setup(ctx)
-  workerTasks: { rainTile: new URL("./worker/rain.js", import.meta.url) },  // optional
+  workerTasks: { rainTile: "worker/rain.js" },  // optional
 };
 ```
+
+Paths are relative to the plugin's folder and resolved by the host, so the
+single-file build only copies them next to the page (`dist/<id>/`); a
+`URL` object is taken as is.
 
 `setup(ctx)` runs once at boot, after its `requires`/`optional` plugins
 have been set up. It registers the plugin's layers, tracks and providers,
@@ -400,7 +404,7 @@ zarrita, zstddec) become a shared `lib(name)` the task modules ask for:
 
 ```js
 // manifest
-workerTasks: { rainTile: new URL("./worker/rain.js", import.meta.url) },
+workerTasks: { rainTile: "worker/rain.js" },
 
 // plugin
 const result = await ctx.worker.run("rainTile", message, transfer);
@@ -933,9 +937,9 @@ ctx.search.add({ order, prefix: /^huc\d*\b/i, suggest: async (text) => [{ text, 
 
 ### The dock: one hydrograph
 
-Today the hydrograph and the forcing plot share the bottom dock (standing
-on the timeline) and close each other through a `dockopen` document event.
-They merge into **one dock**: the hydrograph, a stack of plots for one
+The hydrograph and the forcing plot shared the bottom dock and closed each
+other through a `dockopen` document event. Since step 10 there is **one
+dock**: the hydrograph, a stack of plots for one
 place (see *Hydrograph*). A reach shows its flow on main and, with
 forcings loaded, its catchment's forcings on plots above it; a clicked
 catchment opens the same dock on that catchment, with whatever applies
@@ -1120,9 +1124,16 @@ ctx.hydrograph.addProvider({
   The core's reach and gage clicks, forcing's catchment click, the
   right-click menu and search's `catchment-focus` all go through it.
 - **`api`** in `section.build` has:
-  - `update()`: series changed;
+  - `update({ fit })`: series changed;
   - `status(text)`;
-  - `window()`: the chart's visible window, for prefilling date ranges.
+  - `window()`: the span the runs' series cover, for prefilling date ranges;
+  - `variable()`, `point()` (the target's `lonLat`, else the middle of the
+    reach's geometry, else its gage) and `current(target)` (is it still
+    the open target, after an await).
+- **`series` ctx** is `{ variable, window(), status(text), current() }`.
+  `series` may return a promise: what's synchronous is drawn at once and
+  a promise's series are added when it lands, if the target is still open.
+  `window()` covers the series of providers ordered before it.
 - **Plots by name.** `"main"` always exists. A plot defined by any plugin
   can be used by any provider, so forcing's precipitation and rain's
   products can share `"rain"` if their units match. Defining a plot id
@@ -1272,7 +1283,8 @@ few services remain:
 **`flow`**
 - `particles` (the entry handle; erosion calls `particles.set(true)`)
 - `state`, `erosionState` (settings objects, for shared sliders)
-- `rebuildField()`, `commitErosion()`, `setBrushTool(tool)`
+- `rebuildField()`, `commitErosion()`, `fieldZoom(dem)` (as built: the
+  brushes moved to erosion, so `setBrushTool` is erosion's own)
 - Used by: erosion. Terrain edits are in the core DEM service now.
 
 **`usgs`**
@@ -1334,7 +1346,7 @@ Plugins announce their own changes through their service (`onChange`), as
 
 Each step leaves the app working. Commit per step.
 
-0. **Remove bird mode.**
+0. **Remove bird mode.** *(done)*
    - In `nexrad`: the `BIRD` pseudo-moment and its product entry, the `PF`
      per-height sums in `data/workers/nexrad.js`, `nexrad/birds.js`,
      `nexrad/surface.js`, the profile tables, `birdRange` and its slider,
@@ -1342,66 +1354,247 @@ Each step leaves the app working. Commit per step.
    - Move `compass()` into `src/winds/`.
    - Remove the bird mode text in CLAUDE.md.
    - After this, nexrad and winds import no other mode.
-1. **Extract shared libraries.** No behaviour change:
-   - HDF5 range reads (forcing + NWM);
-   - name matching (USGS + HUC);
-   - the network facts (crosswalk, NWM feature table);
-   - the divides query.
-2. **DEM service.** Split tile fetching, mosaics, terrain edits and
+1. **Extract shared libraries.** No behaviour change: *(done)*
+   - HDF5 range reads (forcing + NWM): `data/workers/hdf5.js` (generic;
+     `readForcingLayout` moved into `workers/forcing.js`) and
+     `data/workers/ranges.js` (`RANGE_REQUEST_COST_BYTES`);
+   - name matching (USGS + HUC): `data/namematch.js`;
+   - the network facts (crosswalk, NWM feature table, NWM file names):
+     `data/networks.js`. Its worker tasks (`nwmIds`, `crosswalk`) are core
+     tasks, not the NWM plugin's;
+   - the divides query: `map/divides.js`. It queries `FORCING_LAYER`, the
+     always-rendered fill on `divides`; that fill stays core (renamed) when
+     forcing moves out.
+2. **DEM service.** *(done)* Split tile fetching, mosaics, terrain edits and
    routing out of `flow/` into `src/dem/`, with flow's field and flood's
    HAND as task modules. This is the biggest pure refactor; flow and flood
    should behave identically after it.
-3. **Settings store.**
+   - `src/dem/`: `dem.worker.js` (the old flow and terrain workers in one
+     script), `mosaic.js`, `tileio.js`, `route.js`, `deltas.js`,
+     `terrain.js`, `source.js` (`demSource`, `visibleBox`, `boxAt`) and
+     `worker.js` (`newDemWorker`). Config: `DEM_SOURCE`, `DEM_MAX_ZOOM`,
+     `DEM_EDIT_SOURCES`.
+   - Task modules: `flow/fieldtask.js` (`field`, with `flow/cells.js`) and
+     `fim/handtask.js` (`hand`, with `fim/hand.js`; now the flood plugin's
+     `worker/handtask.js`), sent as
+     `{ type: "task", module, task, … }`. `ctx.dem.run` (step 5) wraps that.
+   - One worker *script*, one *instance* per user (field, flood, map tiles),
+     as before: sharing an instance would queue flood's HAND behind the
+     field's routing and both behind the map's edited tiles.
+3. **Settings store.** *(done)*
    - `ui/settings.js` with the URL → saved → default rule, `set`/`note`,
      and per-key merge.
    - Port `layerprefs.js`, `open=`, `map=`, `bucket`/`path`, `nwm=`,
      flow units, the style editor's saved values (`styles`) and the
      `panelLayout` cookie (`panels`, migrated once from the cookie) onto it.
    - Then add the Share popover.
+   - As built: everything saved is one localStorage entry (`settings`);
+     the old `layerToggles`, `flowUnits` and `mapStyles` entries and the
+     cookie are migrated once by each component's `legacy()`. A component
+     reaches the address bar once it has changed or came in the URL
+     (`layers` gets there at load, as its controls note their state).
+     `open` is **not remembered yet**: until step 4, opening a panel starts
+     its layer, so a remembered one would start flow particles or the NWM
+     cycle lookup on every visit. Make it `remember: true` in step 4.
+     Components take a `live()` getter for the popover (the camera, which
+     is only noted on `moveend`), and `url: false` (`panels`).
+     `plugins`, `time` and `run` come with the host, the timeline and the
+     variable control.
 4. **Layers menu, visibility out of panels.**
-   - Build the menu on the store and move the core toggles into it.
-   - Replace every `registerPanelLayer` with an entry or a track's
-     `visible`/`setVisible`, and point the timeline's eyes at tracks.
-   - Delete `ui/panellayers.js`, the map's toggle buttons, and every
-     panel's open-means-active `onToggle`.
-   - The hover tooltip's "panel open" condition goes in this step too.
-   - GeoPackage packages and tables become dynamic entries
-     (`persist: false`), and the Map Styles targets get their gear on the
-     matching rows, opening the centred style window.
+   - ✅ Build the menu on the store and move the core toggles into it
+     (`map/layers.js`, `ui/layersmenu.js`; terrain, hillshade, flowpaths,
+     NWM flowlines, catchments, gages and labels are entries, and the map's
+     toggle buttons are gone).
+   - ✅ Replace every `registerPanelLayer` with an entry or a track's
+     `visible`/`setVisible`, and point the timeline's eyes at tracks. (The
+     run's eye hides its colouring; erosion got an "Erode the terrain"
+     checkbox, since its panel no longer starts it. Track visibility isn't
+     saved yet: that comes with the host's `ctx.time`.)
+   - ✅ Delete `ui/panellayers.js` (and `map/layerprefs.js`), the map's
+     toggle buttons, and every panel's open-means-active `onToggle`. `open`
+     is remembered.
+   - ✅ The hover tooltip's "panel open" condition goes in this step too.
+   - ✅ GeoPackage packages and tables become dynamic entries
+     (`persist: false`, a sub-group per package).
+   - ✅ The Map Styles targets get their gear on the matching rows, opening the
+     centred style window (`ui/stylewindow.js`; GeoPackage tables pass an
+     inline target).
    - This is visible to users. It's worth landing on its own, before any
      plugin moves.
-5. **Host skeleton.**
+5. **Host skeleton.** *(done)*
    - `plugins/host.js` with boot, panel shells, `ctx` basics, entries,
      `whileShown`, slots in the style, `ctx.layers`, plugin worker tasks.
    - The `plugins` component, and plugin rows in the panel menu.
    - The style target registry (`ctx.style`) over today's `STYLE_TARGETS`,
      the window drop host (`ctx.files`) and legends (`ctx.legends`).
    - Wire it from `map/init.js`, with no plugins yet.
-6. **Pilot: `winds`.** Self-contained after step 0. Proves out the panel
+   - As built:
+     - `plugins/index.js` lists `{ id, load, enabled, after? }`, so ids and
+       defaults are known before any manifest loads. Every manifest is
+       imported at boot (they're small), so the panel menu can list plugins
+       that are off.
+     - `layers=` / `open=` imply a plugin only when they came in the URL.
+       `plugins=` takes the explicit and `+`/`-` forms (settings' `decode`
+       now gets the saved-or-default value as a second argument).
+     - Turning a plugin off removes its panel from the sidebar (the menu
+       lists it as a plugin row), and turning it back on in the same
+       session waits for a reload.
+     - New core modules: `map/settled.js` (the `settled` event),
+       `ui/files.js` (the drop host; gpkg's window handler moved onto it)
+       and `ui/legends.js` (the run registers its legend, and Export draws
+       every visible legend). `registerStyleTarget` in `map/mapstyles.js`
+       keeps the saved values of targets that aren't registered.
+     - `ctx` also has `emit`, `onTimeChange`, `mapControl`, `deck` and
+       `storage`. Not yet: `ctx.dem` (flood and flow keep their own DEM
+       workers until step 9), `ctx.ui.variableControl` (step 7), and the
+       extension points (`clicks`, `hover`, `contextMenu`, `search`,
+       `hydrograph`, `runs`, `claim`), which land with the step that first
+       needs each.
+     - A plugin layer is re-added from its spec after a style change, so
+       paint set at runtime has to be set again (on `style.load`, or
+       through a style target's `apply`).
+     - Track visibility is saved for plugin tracks (`<id>.<key>` in
+       `layers=`); the core's tracks still aren't.
+6. **Pilot: `winds`.** Self-contained after step 0. *(done)* Proves out the panel
    shell, an entry (its marker), `ctx.contextMenu` and a service.
    **`export`** and **`gpkg`** follow. Both are self-contained apart from
    the extension points above: export needs legends and a capture for its
    box; gpkg needs dynamic entries, file drops and session style targets.
+   - Winds, as built: `src/plugins/winds/` (manifest, `panel.html`,
+     `panel.css`, `plugin.js`, `openmeteo.js`, `compass.js`); its panel goes
+     after HUC's (`after` in `plugins/index.js`). `ctx.contextMenu` is
+     `addContextMenuItems` in `ui/contextmenu.js`, whose own items moved
+     onto it. Manifest paths became folder-relative strings so `build.sh`
+     can copy them. The flood panel's borrowed `.winds-meta` became the
+     core `.meta-line`. Removing an entry now marks it hidden before its
+     `hide()` runs.
+   - Export, as built: `src/plugins/export/` (`plugin.js`, `export.js`,
+     `exportgrid.js`). `ctx.clicks.capture` exists in its modal form only
+     (`map/capture.js`, `capturePointer`): the map's left button goes to
+     the newest capture, stopped in the capture phase on the map container,
+     so nothing pans or clicks under it; `ctx.clicks.add` comes with the
+     click priorities. The render overlay is made by the plugin, its saved
+     options moved to `ctx.storage` (migrated once from `exportOptions`),
+     and `ctx.on(target, type, fn)` adds a DOM listener for the plugin's
+     life.
+   - GeoPackages, as built: `src/plugins/gpkg/` (`plugin.js`, `gpkg.js`,
+     `worker/gpkg.js`, the first `workerTasks`). Its Map Styles section
+     went: each table registers a `session` style target, listed by the
+     panel under the package's name and opened by the row's gear, with a
+     Reset to the colours it was given. A package is a sub-group
+     (`ctx.layers.entry({ group: { id, … } })`, removed with
+     `ctx.layers.removeGroup`). The host now turns a plugin off past a
+     throwing `hide()` rather than stopping halfway.
 7. **Variable control.** Extract it from the Display Variable panel and
    build the Run panel on it. Then use it in the legend-only panels as each
-   one migrates.
-8. **`nexrad`, `huc`, `usgs`.**
+   one migrates. *(control and Run panel done)*
+   - As built: `ui/variablecontrol.js` as specified, plus `show.units` (the
+     flow-units picker, a core setting, shown in the Run panel),
+     `colorDataset` (the view stand-in, for the legend and the
+     distribution stats) and `idPrefix`. `refresh()` returns the value
+     rather than calling `onChange`, so the owner paints the new run once.
+     The `run` component is `variable,scale,colormap,range` and holds the
+     user's choice; a diff's colour map is kept apart and not saved.
+     Stats: min / median / p95 / max over the colour range's data, and
+     this step's mean, total and count over every feature
+     (`stepTotals()` in `data/access.js`, shared with the run's clip).
+     `ui/runpanel.js` is the Run panel; `panels.js` keeps collapsing and
+     status lines. Forcing keeps its own controls until it migrates.
+8. **`nexrad`, `huc`, `usgs`.** *(done)*
    - Nexrad: `ctx.deck`, `ctx.worker`, the stations entry, its `pick`
      tracks.
+     - As built: `src/plugins/nexrad/`, its decoder a worker task
+       (`decode`; the pool now transfers typed arrays nested in a task's
+       result). New on the host: `ctx.deck.load()`, `ctx.clicks.own(layer)`
+       (the core's click handlers skip it, replacing `NEXRAD_SITE_LAYER`
+       in `interactions.js`), and a track's `saveAs`, the key its eye is
+       saved under, so the per-radar tracks save one `nexrad.radars`.
+       `nexradState` left `state.js`. `.nexrad-row` stays core CSS (the
+       flood panel uses it). The manifest's `layerGroup` keeps its group
+       "NEXRAD" at order 45, where the core one was.
    - HUC: grouped entries, a hover section, a search provider, its style
      targets out of `mapstyles.js`.
+     - As built: `src/plugins/huc/`, the index reads as worker tasks
+       (`names`, `bounds`). New on the host: the manifest's `layerGroup`
+       (`{ label, order, eye, defaults }`), `ctx.hover.section` (a
+       `rows(point)` giving `{ title, rows }`; the outline isn't needed
+       yet), `ctx.search.add` (`{ order, prefix, open, suggest, clear }`,
+       `prefix` a function; a row's `run(search)` gets `setText`,
+       `setStatus`, `begin` and `frame(bounds)`), an entry's `legacyKey`
+       and a style target's `legacy`, which move `layers=huc8` and saved
+       `huc8` styles to `huc.huc8`. The core's search rows are ordered
+       around providers: catchment 0, the top river group and exact site
+       10, providers 20+, other groups and sites 30, lookups 40.
    - USGS: entries, a search provider, a core consumer via `host.peek`.
+     - As built: `src/plugins/usgs/`, the catalog fetch a worker task
+       (`catalog`), the dams and network-gage tables beside it. Its
+       entries are `usgs.sites`, `usgs.labels` and `usgs.density` (a bare
+       `density` is renamed); the core's gage entries now cover the run's
+       gages alone ("Run gages", "Gage labels"). Its service is `meta`,
+       `site`, `siteGroups`, `showSite` and `onChange`. The core reads it
+       through `peekPlugin("usgs")` with a fallback each time: the gage
+       tooltip, the run gages' filter and colour, and search's gage
+       placement and direct lookup. New on the host: `onPluginsChange(fn)`
+       for a core consumer to resubscribe. The search API gained
+       `points(lonLats)` and `gage(id)`, and rows `className` /
+       `dotClass`. The panel's `open=gages` maps to `usgs` (`ui/url.js`).
+       The shared `.usgs-type` / `.usgs-range` rows stay core CSS.
 9. **`flood`, `flow` + `erosion`.** On the DEM service.
    - Flood: two entries, the reference pick via `ctx.clicks.capture`, and
      `ctx.onTimeChange` for the flood map.
+     - As built: `src/plugins/flood/` (`plugin.js`, `fim.js`, `hand.js`,
+       `stage.js`, `gpupaint.js`, `constants.js`), its HAND task at
+       `worker/handtask.js`, named for the DEM worker by `ctx.url(...)`
+       (new on the host, with `ctx.onOff(fn)` for cleanup that isn't a
+       listener: the FIM canvas source, the hover readout, the marker).
+       Entries `flood.level` / `flood.run`, keys unchanged. The water
+       layer is a spec at the `dem` slot whose ramp is mutated with the
+       map. The hover readout is created by the plugin next to
+       `#tooltip`; `FLOOD_LAYER` and `FIM_*` left `config.js` /
+       `basemap-style.js`.
    - Flow/erosion: `requires`, the shared sliders, and the brushes via
      capture.
+     - As built: `src/plugins/flow/` (`plugin.js`, `field.js`, `cells.js`,
+       `particles.js`, `gpusim.js`, `debug.js`, `state.js` with both
+       settings objects, `constants.js` with the `FLOW_*` constants from
+       `config.js`), its field task at `worker/fieldtask.js` (by
+       `ctx.url`, so `build.sh` lost its line); `src/plugins/erosion/`
+       (`plugin.js`, `brush.js`, `panel.css` with the `erosion-brush-on`
+       rules). Erosion `requires: ["flow"]` and binds the shared speed and
+       momentum sliders to flow's `state` with `ctx.slider`. The brushes
+       hold the map's left button through `ctx.clicks.capture` while a
+       tool is on and erosion is ticked, so a stroke neither pans nor
+       clicks through. Capture gained `touch: true`: a one-finger drag is
+       down / move / up, and a second finger ends the stroke and is left
+       to MapLibre's pinch. The footprint is a plugin source + layers
+       (`erosion-brush`, `top` slot). Its `ctx.onOff` commits the erosion
+       and releases the tool.
+       `setupTerrainEdits()` moved to the core's `init()`.
 10. **Hydrograph plots.** The plot stack, providers and sections. Port
     runs and USGS observations to providers first, with no visible change.
     Then the rain and forcing strips and the NWM retrospective section,
     through the `strips` table they already share. Then fold the forcing
     plot into the hydrograph (one dock, `ctx.hydrograph.open`, multiple
     forcing plots) and delete `ui/forcingplot.js` and `dockopen`.
+    - As built: `ui/hydrograph.js` holds the plot stack and the provider
+      registry (`defineHydrographPlot`, `addHydrographProvider`,
+      `refreshHydrograph({ fit, sections })`, `onHydrographTarget`,
+      `openHydrograph(target)`, `openCatchmentHydrograph(catId, lonLat)`).
+      The core's providers are `ui/hydrocore.js` (`runs`, order 0;
+      `usgs`, order 100, the `reference`); the others are still core
+      modules until their plugin steps: `ui/retrohydro.js` (10),
+      `forcing/hydro.js` (20), `rain/hydro.js` (30, defines `"rain"`).
+      Section builders are `ui/hydrosection.js` (imports nothing).
+      Above-main plots stack outward in definition order. A target gained
+      `from: "catchment"`, set by a catchment click, the right-click item
+      and search: forcing then shows its defaults (precipitation and
+      temperature) if nothing is picked; the picked set is sticky. A plot
+      click seeks the timeline when the axis is absolute. Main is hidden
+      when only other plots have data. `ctx.hydrograph` is `definePlot`,
+      `addProvider` (id prefixed, gated on the plugin being on, removed
+      when it's turned off), `open`, `target`, `refresh` and `onTarget`.
+      The plot stack isn't split out into `ui/timeplot.js` yet; nothing
+      else needs it.
 11. **`rain`, `nwm`.**
     - Rain: a track, a hover section, a hydrograph provider, a credit, and
       `ctx.setting` for product and window (closing the `todo.md` gap).

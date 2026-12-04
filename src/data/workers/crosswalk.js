@@ -8,7 +8,7 @@
 // reach's whole flow. ZSTD pages (hyparquet takes the decoder as a
 // compressor). The file is 2.4 MB and the columns used are nearly all of
 // it, so it's one GET: column-chunk Range reads came to 2.9 MB. The main
-// thread keeps the result in IndexedDB (data/nwm.js).
+// thread keeps the result in IndexedDB (data/networks.js).
 //
 // `hyparquet` and `zstd` (zstddec) are injected by the worker.
 // ====================================================================

@@ -115,9 +115,6 @@ export const GAGE_URI_PREFIX = "gages-";
 export const GAGE_LAYER = "conus_gages";
 // SDF triangle the gage layer draws (made in map/gages.js, recoloured per site).
 export const GAGE_ICON = "gage-triangle";
-// NEXRAD station dots (nexrad/sites.js); a click there picks the station, so
-// it shouldn't also open a reach or forcing panel.
-export const NEXRAD_SITE_LAYER = "nexrad-sites-dot";
 export const GAGE_GLOW_LAYER = "conus_gages_glow";
 export const GAGE_LABEL_LAYER = "conus_gages_label";
 export const GAGE_FEATURE = { source: "gages", sourceLayer: "gages" };
@@ -126,64 +123,6 @@ export const GAGE_FEATURE = { source: "gages", sourceLayer: "gages" };
 export const USGS_API = "https://api.waterdata.usgs.gov/ogcapi/v1";
 export const USGS_FLOW_PARAM = "00060"; // discharge, ft³/s
 export const CFS_TO_CMS = 0.028316846592;
-
-// The USGS site catalog (data/usgscatalog.js): every monitoring location with
-// a continuous time series, from combined-metadata, cached in IndexedDB and
-// refreshed in the background once it's older than this.
-export const USGS_CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
-// A series that reported within this long of the catalog fetch is "active".
-export const USGS_ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-// Catalog gage dots (map/usgssites.js), drawn under the run's gage dots.
-export const USGS_SITES_SOURCE = "usgs-sites";
-export const USGS_SITES_LAYER = "usgs-sites";
-export const USGS_SITES_LABEL_LAYER = "usgs-sites-label";
-// Their density heatmap (map/usgsdensity.js).
-export const USGS_DENSITY_SOURCE = "usgs-density";
-export const USGS_DENSITY_LAYER = "usgs-density";
-// Hydrologic unit boundaries (map/huc.js). `key` is the level's source-layer
-// and its toggle in map/layerprefs.js; `minzoom` is where its tiles start.
-export const HUC_SOURCE = "huc";
-export const HUC_LEVELS = [
-  { key: "huc2", label: "HUC 2", name: "Region", minzoom: 0, color: "#6a1b9a", width: 3 },
-  { key: "huc4", label: "HUC 4", name: "Subregion", minzoom: 3, color: "#ad1457", width: 2.5 },
-  { key: "huc6", label: "HUC 6", name: "Basin", minzoom: 4, color: "#d84315", width: 2 },
-  { key: "huc8", label: "HUC 8", name: "Subbasin", minzoom: 5, color: "#2e7d32", width: 1.5 },
-  { key: "huc10", label: "HUC 10", name: "Watershed", minzoom: 7, color: "#00838f", width: 1 },
-  { key: "huc12", label: "HUC 12", name: "Subwatershed", minzoom: 8, color: "#546e7a", width: 0.75 },
-];
-export const hucLineLayer = (key) => `${key}-line`;
-export const hucFillLayer = (key) => `${key}-fill`;
-export const hucSearchLayer = (key) => `${key}-search`; // the searched-for unit's outline
-// What a site observes, in priority order: a dot takes the colour of the
-// first shown type it has. A parameter belongs to the first type whose
-// `match` its name hits ("other" catches the rest), so order matters there
-// too — e.g. "Elevation, GW" must not reach the stage pattern's elevations.
-export const USGS_OBS_TYPES = [
-  { key: "flow", label: "Discharge", color: "#e8175d", match: /^discharge|^stream ?flow/i },
-  {
-    key: "stage",
-    label: "Stage / water level",
-    color: "#3987e5",
-    match: /gage height|stream level|lake\/res|ocean\/est|reservoir|tidal elev|^elevation, (ngvd|navd)/i,
-  },
-  { key: "groundwater", label: "Groundwater", color: "#8c564b", match: /, gw\b|depth lsd|groundwater|bpcorr|well/i },
-  {
-    key: "quality",
-    label: "Water quality",
-    color: "#199e70",
-    match: /cond|oxygen|^ph\b|turbidity|salinity|no3|nitrate|chl|fdom|fpc|fpe|sediment|sedmnt|ssc|po4|e coli|fluoresc|diss gases/i,
-  },
-  { key: "temp", label: "Water temperature", color: "#f28e2b", match: /^temperature, water/i },
-  { key: "velocity", label: "Velocity", color: "#17becf", match: /velocity/i },
-  { key: "precip", label: "Precipitation", color: "#7b4fc9", match: /precipitation/i },
-  {
-    key: "weather",
-    label: "Weather / soil",
-    color: "#b39b00",
-    match: /\bair\b|wind|humidity|solar|soil|snow|evapotrans|heat flux|illumination|radiation|cosmic|pavement|\bPAR\b/i,
-  },
-  { key: "other", label: "Other", color: "#8a8f98", match: /./ },
-];
 
 // Hydrograph line colors: a fixed categorical order (never cycled), checked
 // for color-blind separation between neighbours on the dark panel surface.
@@ -265,25 +204,15 @@ export const SIM_CHANNEL_BY_ORDER = [
   { bw: 110, tw: 250, cs: 0.12, n: 0.04 }, // order 10+
 ];
 
-// Flow particles (src/flow/). The DEM source they route over (the hillshade's,
+// The DEM service (src/dem/). The source its workers read (the hillshade's,
 // so the tiles are the ones the map already fetched).
-export const FLOW_DEM_SOURCE = "hillshadeSource";
-// Deepest zoom the field is built at; past the data's own depth, tiles fall
+export const DEM_SOURCE = "hillshadeSource";
+// Deepest zoom a mosaic is built at; past the data's own depth, tiles fall
 // back to their ancestors anyway.
-export const FLOW_MAX_ZOOM = 16;
-// Field size cap (cells); the zoom steps down until the view fits. Routing
-// costs ~0.25 s per million cells.
-export const FLOW_MAX_CELLS = 3_000_000;
-// Manning's v = R^⅔ S^½ / n, with hydraulic depth R ∝ Q^0.4 and Q ∝ upstream
-// area: v ∝ √S · A^0.27. Rivers run faster than their slope alone suggests.
-export const FLOW_MANNING_EXP = 0.27;
-// Particle lifetimes, frames: each gets a random one in this range.
-export const FLOW_LIFE_FRAMES = [120, 480];
-// Particles lifted this far above the terrain (m, before exaggeration).
-export const FLOW_LIFT_M = 3;
-// The raster-dem sources terrain edits (flow/terrain.js) are drawn on: the
+export const DEM_MAX_ZOOM = 16;
+// The raster-dem sources terrain edits (dem/terrain.js) are drawn on: the
 // 3D terrain's and the hillshade's.
-export const FLOW_EDIT_SOURCES = ["terrainSource", "hillshadeSource"];
+export const DEM_EDIT_SOURCES = ["terrainSource", "hillshadeSource"];
 
 // ---- NWM operational output (src/data/nwm.js) -------------------------
 //
@@ -300,7 +229,7 @@ export const NWM_VARIABLES = { flow: "streamflow", velocity: "velocity" };
 // so these come from ncdump (identical in every configuration).
 export const NWM_SCALE = 0.01;
 export const NWM_FILL = -999900;
-// Configurations. `folder`/`file` build the object key (see data/nwm.js):
+// Configurations. `folder`/`file` build the object key (see data/networks.js):
 //   nwm.YYYYMMDD/<folder>/nwm.tHHz.<product>.<file>.<step>.conus.nc
 // `{m}` is the ensemble member. `steps` lists the step suffixes, `every` is
 // the cycle interval in hours, `stride` the default time stride.
@@ -409,33 +338,9 @@ export const HOVER_CELL_LAYER = "hover-cell";
 export const SEARCH_POINT_SOURCE = "search-point";
 export const SEARCH_POINT_LAYER = "search-point";
 export const FORCING_FILL_OPACITY = 0.75;
-// Flood mapping (ui/floodpanel.js): a color-relief layer on the DEM that
-// tints everything below the water level, deeper = darker.
-export const FLOOD_LAYER = "flood-water";
-// Depth (m) at which the water reaches its darkest colour.
-export const FLOOD_DEEP_M = 10;
-export const FLOOD_SHALLOW_COLOR = "rgba(90, 170, 230, 0.55)";
-export const FLOOD_DEEP_COLOR = "rgba(8, 40, 110, 0.85)";
-// Flood mapping from a run (src/fim/): depth = stage − HAND per DEM
-// cell, drawn as an image on its own canvas source and layer.
-export const FIM_SOURCE = "fim-depth";
-export const FIM_LAYER = "fim-depth";
-// An invisible line layer on the NWM flowlines, so their tiles load (and
-// can be read for burning in) whether or not the NWM layer is shown.
-export const FIM_NWM_LOADER = "fim-nwm-loader";
-// The HAND mosaic's zoom (in the DEM source's tiles) follows the map's, at
-// most FIM_MAX_ZOOM, stepped down to fit FIM_MAX_CELLS. Below FIM_MIN_ZOOM
-// (~30 m cells for 512 px tiles at 40°N) the panel asks to zoom in: the
-// reaches' channels are a cell or two wide there, and the tiles carry the
-// channel attributes only from z7 anyway.
-export const FIM_MIN_ZOOM = 7;
-export const FIM_MAX_ZOOM = 14;
-export const FIM_MAX_CELLS = 4_000_000;
-// The image is one WebGL texture, so neither side may pass this.
-export const FIM_MAX_SIDE = 4096;
 // What one extra range request is worth in transferred bytes, when deciding
-// whether to merge nearby rows into one request (data/workers/forcing.js).
-export const FORCING_REQUEST_COST_BYTES = 64 * 1024;
+// whether to merge nearby rows into one request (data/workers/ranges.js).
+export const RANGE_REQUEST_COST_BYTES = 64 * 1024;
 // When a scattered fetch would move at least this fraction of the bytes of
 // fetching every remaining row, fetch the whole variable blocks instead.
 export const FORCING_WHOLE_FILE_FRACTION = 0.6;

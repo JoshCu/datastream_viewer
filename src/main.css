@@ -87,8 +87,8 @@ body {
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
+#shareBtn,
 #panelSettingsBtn {
-    margin-left: auto;
     background: none;
     border: none;
     padding: 0;
@@ -97,6 +97,11 @@ body {
     cursor: pointer;
 }
 
+#shareBtn {
+    margin-left: auto;
+}
+
+#shareBtn svg,
 #panelSettingsBtn svg {
     width: 20px;
     height: 20px;
@@ -183,35 +188,6 @@ body {
     height: var(--space-md);
 }
 
-/* A panel's icon as its map layer's switch (ui/panellayers.js). */
-.panel-layer-toggle {
-    background: none;
-    border: none;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    color: inherit;
-    cursor: inherit;
-    transition: color var(--transition-fast);
-}
-
-.panel-layer-toggle.can-toggle {
-    cursor: pointer;
-}
-
-.panel-layer-toggle.can-toggle:hover {
-    color: var(--text-primary);
-}
-
-.panel-layer-toggle.on,
-.panel-layer-toggle.on:hover {
-    color: #4da6ff;
-}
-
-.panel-layer-toggle.on svg {
-    filter: drop-shadow(0 0 2px #4da6ff) drop-shadow(0 0 5px #1f8bff);
-}
-
 /* Collapsible panels (S3 browser, upload) */
 .panel-collapse-toggle {
     margin-left: auto;
@@ -273,7 +249,8 @@ body {
 
 .panel-settings[hidden],
 .sidebar.hide .panel-settings,
-.sidebar.hide #panelSettingsBtn {
+.sidebar.hide #panelSettingsBtn,
+.sidebar.hide #shareBtn {
     display: none;
 }
 
@@ -370,6 +347,110 @@ body {
 
 .panel-settings-row input:not(:checked) ~ * {
     opacity: 0.5;
+}
+
+/* A plugin's enabled switch (plugins/host.js), and the rows of plugins
+   with no panel in the sidebar. */
+.panel-settings-plugin {
+    flex: none !important;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: var(--space-sm);
+}
+
+.panel-settings-tag {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.panel-settings-plugin input:not(:checked) ~ * {
+    opacity: 1;
+}
+
+.panel-settings-plugin-row {
+    padding-left: 28px;
+}
+
+.panel-settings-name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    height: 30px;
+}
+
+.panel-settings-name svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: var(--text-secondary);
+}
+
+/* Share popover (ui/sharepanel.js): the panel menu's look, a row per setting
+   with a summary of its value, and the link. */
+#shareList {
+    list-style: none;
+}
+
+.share-popover .panel-settings-row label {
+    padding: 6px var(--space-sm);
+}
+
+.share-summary {
+    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.share-label {
+    flex: none;
+}
+
+.share-link {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-sm);
+    border-top: 1px solid var(--border-color);
+    margin-top: var(--space-xs);
+}
+
+.share-link input {
+    width: 100%;
+    padding: 4px 6px;
+    font: inherit;
+    font-size: 11px;
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+}
+
+.share-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: 12px;
+}
+
+.share-actions button {
+    background: none;
+    border: 1px solid var(--accent-primary);
+    border-radius: var(--radius-sm);
+    padding: 2px var(--space-sm);
+    font: inherit;
+    color: var(--accent-primary);
+    cursor: pointer;
+}
+
+.share-actions a {
+    color: var(--text-secondary);
 }
 
 /* Aura on panels opened by a shared link (?open=...). Removed on animationend
@@ -593,6 +674,33 @@ input[type="range"]::-webkit-slider-thumb {
     font-family: "IBM Plex Mono", monospace;
 }
 
+/* The variable control's statistics (ui/variablecontrol.js) */
+.vc-stats {
+    margin-top: var(--space-sm);
+    display: grid;
+    gap: 2px;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.vc-stats-row {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: baseline;
+}
+
+.vc-stats-label {
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.vc-stats-values {
+    font-family: "IBM Plex Mono", monospace;
+    font-variant-numeric: tabular-nums;
+}
+
 /* Main content */
 .main-content {
     flex: 1;
@@ -775,7 +883,8 @@ input[type="range"]::-webkit-slider-thumb {
   color: #c0102e;
 }
 
-/* USGS Gages panel (ui/usgspanel.js): one row per observation type */
+/* Checkbox rows with a swatch, name and count, and date / number ranges:
+   first the USGS Gages panel's (plugins/usgs), now shared by other panels */
 .usgs-types {
   margin: 6px 0 10px;
 }
@@ -806,37 +915,6 @@ input[type="range"]::-webkit-slider-thumb {
 .usgs-range .select {
   flex: 1;
   min-width: 0;
-}
-
-.usgs-range.usgs-area {
-  flex: 1;
-  margin-top: 0;
-  min-width: 0;
-}
-
-.usgs-list-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 12px 0 8px;
-}
-
-.usgs-shown {
-  flex: 1;
-  font: 11px "IBM Plex Mono", monospace;
-  color: var(--text-secondary);
-}
-
-.usgs-icon-btn {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  flex: none;
-}
-
-.usgs-icon-btn svg {
-  width: 16px;
-  height: 16px;
 }
 
 .usgs-swatch {
@@ -1594,51 +1672,6 @@ input[type="range"]::-webkit-slider-thumb {
     color: var(--accent-danger);
 }
 
-/* GeoPackages panel: a package's feature tables under its header row */
-.gpkg-layers {
-    display: flex;
-    flex-direction: column;
-    padding-left: 4px;
-}
-
-.gpkg-layer {
-    font-size: 12px;
-}
-
-.gpkg-layer.off {
-    opacity: 0.5;
-}
-
-.gpkg-layer .usgs-type-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.gpkg-fit {
-    width: 20px;
-    height: 20px;
-    flex: none;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-
-.gpkg-fit:hover {
-    color: var(--accent-primary);
-}
-
-.gpkg-fit svg {
-    width: 12px;
-    height: 12px;
-}
-
 /* Map Styles panel */
 .style-section-title {
     margin: 4px 0 6px;
@@ -1749,6 +1782,61 @@ input[type="range"]::-webkit-slider-thumb {
     font: 11px "IBM Plex Mono", monospace;
     color: var(--text-primary);
     text-align: right;
+}
+
+/* The style window (ui/stylewindow.js): centred, over the map, not modal. */
+.style-window {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1000;
+    width: min(320px, calc(100vw - 32px));
+    padding: 10px 14px 12px;
+    background: color-mix(in srgb, var(--bg-secondary) 97%, transparent);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(20px);
+}
+
+.style-window[hidden] {
+    display: none;
+}
+
+.style-window-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.style-window-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.style-window-close {
+    width: 26px;
+    height: 26px;
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.style-window-close:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
 }
 
 /* A file dragged over the window: anything can be dropped. */
@@ -2453,17 +2541,14 @@ body.hydro-open #info-panel {
 }
 
 /* Beats the inline cursor the layer hover handlers set on the canvas. */
-#map.sim-brush-on canvas,
-#map.flow-brush-on canvas {
+#map.sim-brush-on canvas {
     cursor: crosshair !important;
 }
 
 /* The brush owns one-finger drags, so the browser mustn't claim them for
    scrolling (that cancels the pointer stream after the first touch). */
 #map.sim-brush-on .maplibregl-canvas-container,
-#map.sim-brush-on canvas,
-#map.flow-brush-on .maplibregl-canvas-container,
-#map.flow-brush-on canvas {
+#map.sim-brush-on canvas {
     touch-action: none;
 }
 
@@ -2630,66 +2715,15 @@ body.hydro-open .sim-map-controls {
     color: var(--text-muted);
 }
 
-/* ====================================================================
-   Forcing plot dock (src/ui/forcingplot.js): small multiples in the
-   hydrograph dock's frame.
-   ==================================================================== */
-.forcing-body {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-}
-
-.forcing-grid {
-    position: absolute;
-    inset: 0;
+/* Forcings' variable checkboxes in the hydrograph section. */
+.hydro-forcing-vars {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    grid-auto-rows: 132px;
-    gap: 6px 14px;
-    padding: 8px 12px;
-    overflow-y: auto;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 8px;
+    margin-bottom: 4px;
 }
 
-.forcing-cell {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.forcing-cell-head {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    font-size: 11px;
-    color: var(--text-secondary);
-}
-
-.forcing-cell-label {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.forcing-cell-value {
-    font-family: "IBM Plex Mono", monospace;
-    color: var(--text-primary);
-    white-space: nowrap;
-}
-
-.forcing-cell-chart {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-}
-
-.forcing-cell-chart svg {
-    cursor: crosshair;
-}
-
-/* ====================================================================
-   NEXRAD point cloud (src/nexrad/, src/ui/nexradpanel.js)
-   ==================================================================== */
+/* A row of controls side by side (NEXRAD's station rows, the flood panel). */
 .nexrad-row {
     display: flex;
     gap: 6px;
@@ -2701,171 +2735,11 @@ body.hydro-open .sim-map-controls {
     min-width: 0;
 }
 
-.nexrad-step {
-    flex: 0 0 34px;
-    font-size: 18px;
-    line-height: 1;
-}
-
-/* A station row: station, ‹ scan ›, remove. The left edge marks the row
-   used last, which locked stepping follows. */
-.nexrad-radar {
-    gap: 4px;
-    padding-left: 4px;
-    border-left: 2px solid transparent;
-}
-
-.nexrad-radar .nexrad-step {
-    flex-basis: 28px;
-}
-
-.nexrad-radar.active {
-    border-left-color: var(--accent-primary);
-}
-
-.nexrad-radar .nexrad-station {
-    flex: 0 0 70px;
-}
-
-.nexrad-remove {
-    font-size: 16px;
-}
-
-#nexradStatus {
-    margin-top: 10px;
-}
-
-/* One line per radar in the summary. */
-#nexradStatusText {
-    white-space: pre-line;
-}
-
-#nexradControls {
-    margin-top: var(--space-md);
-}
-
-#nexradDate {
-    color-scheme: dark;
-}
-
-/* Bird mode profiles: one small table per radar, highest bin first. */
-.nexrad-profile {
-    margin-top: var(--space-md);
-    font-size: 11px;
-}
-
-.nexrad-profile-title {
-    margin-bottom: 4px;
-    font-weight: 600;
-}
-
-.nexrad-profile table {
-    width: 100%;
-    border-collapse: collapse;
-    font-variant-numeric: tabular-nums;
-}
-
-.nexrad-profile th,
-.nexrad-profile td {
-    padding: 1px 4px;
-    text-align: right;
-}
-
-.nexrad-profile th {
-    font-weight: 500;
-    opacity: 0.7;
-}
-
-.nexrad-profile tr.insects td {
-    color: var(--text-muted);
-}
-
-/* ====================================================================
-   Winds aloft (src/winds/, src/ui/windspanel.js)
-   ==================================================================== */
-#windsResult {
-    margin-top: var(--space-md);
-}
-
-#windsChart {
-    display: block;
-    width: 100%;
-}
-
-.winds-axis {
-    fill: var(--text-secondary);
-    font-size: 9px;
-    font-family: var(--font-mono);
-}
-
-.winds-arrow {
-    fill: none;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
-
-.winds-selected {
-    fill: var(--selected-fill);
-}
-
-.winds-meta {
+/* A small secondary line under a panel's controls. */
+.meta-line {
     margin: 4px 0;
     font-size: 11px;
     color: var(--text-secondary);
-}
-
-.winds-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-}
-
-.winds-table th,
-.winds-table td {
-    padding: 1px 4px;
-    text-align: right;
-}
-
-.winds-table th {
-    font-weight: 500;
-    color: var(--text-secondary);
-}
-
-.nexrad-profile .link-btn {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--accent-primary);
-    font: inherit;
-    cursor: pointer;
-}
-
-/* ====================================================================
-   Flood mapping (src/ui/floodpanel.js)
-   ==================================================================== */
-.flood-row {
-    align-items: center;
-    margin-top: 10px;
-}
-
-.flood-unit {
-    font-size: 11px;
-    color: var(--text-secondary);
-    white-space: nowrap;
-}
-
-.flood-picking canvas {
-    cursor: crosshair !important;
-}
-
-.tooltip-value.flood-depth {
-    color: #5aaae6;
-}
-
-#floodTooltip {
-    transform: translateY(-100%);
 }
 
 /* Rainfall: the provider's credit under the panel and hydrograph section */
@@ -2907,6 +2781,181 @@ body.hydro-open .sim-map-controls {
 
 .sidebar.hide ~ .main-content .timeline {
     left: var(--space-md);
+}
+
+/* The layers menu (ui/layersmenu.js): bottom left of the map, standing on the
+   timeline and clear of the hydrograph dock, as the other bottom-anchored
+   controls are. */
+.layers-menu {
+    position: absolute;
+    left: calc(var(--sidebar-w) + var(--space-md));
+    bottom: calc(var(--space-md) + var(--tl-h));
+    z-index: 96;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-xs);
+    pointer-events: none;
+}
+
+.layers-menu > * {
+    pointer-events: auto;
+}
+
+.sidebar.hide ~ .main-content .layers-menu {
+    left: var(--space-md);
+}
+
+body.hydro-open .layers-menu {
+    bottom: calc(var(--hydro-h) + 2 * var(--space-md) + var(--tl-h));
+}
+
+.layers-menu-btn {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--bg-secondary) 96%, transparent);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md, 8px);
+    color: var(--accent-primary);
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.layers-menu-btn[aria-expanded="true"] {
+    border-color: var(--accent-primary);
+}
+
+.layers-menu-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.layers-menu-panel {
+    width: 250px;
+    max-height: min(70vh, calc(100vh - var(--tl-h) - 120px));
+    overflow-y: auto;
+    padding: var(--space-sm);
+    background: color-mix(in srgb, var(--bg-secondary) 96%, transparent);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(20px);
+}
+
+.layers-menu-panel[hidden] {
+    display: none;
+}
+
+.layers-menu-header,
+.layers-group-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+}
+
+.layers-menu-header {
+    padding: 2px var(--space-xs) var(--space-xs);
+}
+
+.layers-group {
+    padding: var(--space-xs) 0;
+    border-top: 1px solid var(--border-color);
+}
+
+.layers-group-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: 2px var(--space-xs);
+    color: var(--text-muted);
+}
+
+.layers-subgroup {
+    margin-left: var(--space-sm);
+    padding: 0;
+    border-top: none;
+}
+
+.layers-subgroup .layers-group-title {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 12px;
+}
+
+.layers-group-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.layers-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: 1px var(--space-xs);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+}
+
+.layers-row:hover {
+    background: var(--bg-tertiary);
+}
+
+.layers-row.unavailable {
+    opacity: 0.45;
+}
+
+.layers-row-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.layers-row.off .layers-row-label {
+    color: var(--text-muted);
+}
+
+.layers-eye,
+.layers-gear {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.layers-eye.on {
+    color: var(--accent-primary);
+}
+
+.layers-eye:disabled {
+    cursor: default;
+}
+
+.layers-eye:hover:not(:disabled),
+.layers-gear:hover {
+    background: var(--bg-tertiary);
+    color: var(--accent-primary);
+}
+
+.layers-eye svg,
+.layers-gear svg {
+    width: 16px;
+    height: 16px;
 }
 
 /* MapLibre's corner controls (the attribution) stand on the dock too. */
@@ -3173,70 +3222,6 @@ body.hydro-open .sim-map-controls {
     .tl-row.is-held .tl-held {
         display: none;
     }
-}
-
-/* Export panel */
-.export-readout {
-    margin: 4px 0 8px;
-    font: 11px "IBM Plex Mono", monospace;
-    color: var(--text-secondary);
-}
-
-.export-readout.export-warn {
-    color: var(--accent-danger);
-}
-
-#exportDrawBtn.active {
-    outline: 2px solid var(--accent-primary);
-}
-
-/* Covers the page while the map is resized to the export's size. */
-.export-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 10000;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    font-size: 15px;
-}
-
-.export-overlay.visible {
-    display: flex;
-}
-
-/* A furniture checkbox with its corner picker on the right. */
-.export-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.export-corner {
-    padding: 3px 6px;
-    font-size: 11px;
-    flex: 0 1 auto;
-}
-
-/* The map's live zoom beside the export zoom; a click copies it over. */
-.export-mapzoom {
-    flex: none;
-    padding: 4px 8px;
-    font: 11px "IBM Plex Mono", monospace;
-    color: var(--text-secondary);
-    background: var(--bg-primary);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-variant-numeric: tabular-nums;
-}
-
-.export-mapzoom:hover {
-    color: var(--accent-primary);
-    border-color: var(--accent-primary);
 }
 
 /* Annotate panel */

@@ -1,19 +1,24 @@
 // ====================================================================
-// User style choices for the map's own layers: one declarative entry per
-// target, each with its controls' defaults and an apply(values) that paints
-// them. Saved in localStorage and re-applied after a style load.
+// User style choices for the map's own layers: a registry of targets, each
+// with its controls' defaults and an apply(values) that paints them. Saved as
+// the `styles` setting (ui/settings.js) and re-applied after a style load.
 //
-// GeoPackage tables are styled through map/gpkg.js (setGpkgLayerStyle),
-// per session, since a package's tables only exist while it's loaded.
+// The core's targets are STYLE_TARGETS' first entries; plugins add theirs at
+// runtime through ctx.style.target (plugins/host.js → registerStyleTarget),
+// keyed "<plugin>.<key>". A `session: true` target isn't saved (a
+// GeoPackage table, whose package only exists while it's loaded). A
+// `legacy` key is where its values were saved before (the HUC levels, before
+// their plugin): they move to the target's key when it registers.
 //
 // A target with a `group` is listed under that group's heading in the panel
-// (the HUC levels), as the plugin spec lists targets by owner.
+// (a plugin's title), as the plugin spec lists targets by owner.
 // ====================================================================
 import { map } from "../state.js";
-import { HUC_LEVELS, hucLineLayer } from "../config.js";
+import { setting } from "../ui/settings.js";
 import { BASE_FLOWPATH_PAINT, BASE_NWM_PAINT, mapWidthStops, setFlowpathCustom } from "./flowpathstyle.js";
 import { ORDER_FADE_OPACITY } from "./basemap-style.js";
 
+// Where the values were saved before the settings store.
 const STORAGE_KEY = "mapStyles";
 
 // "rgb(0, 119, 187)" -> "#0077bb", for <input type="color">.
@@ -67,47 +72,94 @@ export const STYLE_TARGETS = [
         14, rgba(v.color, v.opacity),
       ]),
   },
-  ...HUC_LEVELS.map(({ key, label, name, color: c, width }) => ({
-    key,
-    group: "HUC boundaries",
-    label: `${label} · ${name}`,
-    props: { color: color(c), width: range("Width", width, 0.25, 8, 0.25), opacity: opacity(0.85) },
-    apply: (v) => {
-      const layer = hucLineLayer(key);
-      setPaint(layer, "line-color", v.color);
-      setPaint(layer, "line-width", v.width);
-      setPaint(layer, "line-opacity", v.opacity);
-    },
-  })),
 ];
 
 const defaults = (t) => Object.fromEntries(Object.entries(t.props).map(([k, p]) => [k, p.def]));
 
-function loadSaved() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? {};
-  } catch {
-    return {};
-  }
-}
-
-const saved = loadSaved();
-const values = Object.fromEntries(STYLE_TARGETS.map((t) => [t.key, { ...defaults(t), ...saved[t.key] }]));
-
-function save() {
-  // Only what differs from the defaults, so a changed default still reaches
-  // everyone who never touched that control.
-  const out = {};
+// What differs from the defaults: { targetKey: { prop: value } }. Only that
+// is kept, so a changed default still reaches everyone who never touched that
+// control.
+function changedValues() {
+  // Saved values of targets that aren't registered (a plugin turned off) are
+  // kept as they are.
+  const out = Object.fromEntries(Object.entries(saved).filter(([k]) => !STYLE_TARGETS.some((t) => t.key === k)));
   for (const t of STYLE_TARGETS) {
+    if (t.session) continue;
     const d = defaults(t);
     const changed = Object.entries(values[t.key]).filter(([k, v]) => v !== d[k]);
     if (changed.length) out[t.key] = Object.fromEntries(changed);
   }
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
-  } catch {
-    // Private mode / blocked storage: the choice still applies this session.
+  return out;
+}
+
+// The `styles` component (ui/settings.js): remembered, but personal, so it's
+// only in a link when ticked in the Share popover (mirror: false).
+const styles = setting({
+  key: "styles",
+  label: "Map styles",
+  default: {},
+  mirror: false,
+  encode: (v) => (Object.keys(v).length ? JSON.stringify(v) : null),
+  decode: (s) => {
+    const v = JSON.parse(s);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
+  },
+  summary: (v) => {
+    const keys = Object.keys(v);
+    const names = keys.map((k) => STYLE_TARGETS.find((t) => t.key === k)?.label ?? k);
+    return keys.length ? `${keys.length} changed (${names.join(", ")})` : "defaults";
+  },
+  // Before the store: the same object under "mapStyles".
+  legacy: () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_KEY);
+      return raw && raw !== "{}" ? raw : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+});
+
+let saved = styles.value;
+const values = Object.fromEntries(STYLE_TARGETS.map((t) => [t.key, { ...defaults(t), ...saved[t.key] }]));
+const listeners = new Set();
+
+function save() {
+  styles.set(changedValues());
+  saved = styles.value;
+}
+
+// fn(): a target was registered or removed (the Map Styles panel relists).
+export function onStyleTargetsChange(fn) {
+  listeners.add(fn);
+}
+
+const targetsChanged = () => listeners.forEach((fn) => fn());
+
+// Add a target at runtime: { key, label, hint?, group?, props, apply,
+// session? }. Its saved values (unless `session`) apply now if the style has
+// loaded, and after every style load. Returns { remove() }.
+export function registerStyleTarget(t) {
+  if (STYLE_TARGETS.some((x) => x.key === t.key)) throw new Error(`Style target ${t.key} registered twice`);
+  STYLE_TARGETS.push(t);
+  if (!t.session && t.legacy && saved[t.legacy] && !saved[t.key]) {
+    const { [t.legacy]: moved, ...rest } = saved;
+    saved = { ...rest, [t.key]: moved };
+    styles.set(saved);
   }
+  values[t.key] = { ...defaults(t), ...(t.session ? {} : saved[t.key]) };
+  if (map?.style?._loaded) t.apply(values[t.key]);
+  targetsChanged();
+  return {
+    remove() {
+      const i = STYLE_TARGETS.indexOf(t);
+      if (i < 0) return;
+      STYLE_TARGETS.splice(i, 1);
+      delete values[t.key];
+      targetsChanged();
+    },
+  };
 }
 
 export const styleValues = (key) => values[key];

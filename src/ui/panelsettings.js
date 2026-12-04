@@ -1,21 +1,47 @@
 // ====================================================================
 // The sidebar's panel settings menu: show/hide each panel and rearrange them.
 //
-// The layout is saved in a cookie as the panel ids in display order, hidden
-// ones prefixed with "-" (dataPanel.-varPanel.s3Panel...). No cookie means the
-// order in index.html, all shown. The DOM is the live state: the menu's rows
+// The layout is the `panels` setting (ui/settings.js; saved, never in a
+// URL): the panel ids in display order, hidden ones prefixed with "-"
+// (runPanel.-s3Panel.nwmPanel...). Nothing saved means the order in
+// index.html, all shown. It used to be the `panelLayout` cookie, which is read
+// once into the store and deleted. The DOM is the live state: the menu's rows
 // are rebuilt from it on opening, and saving reads it back.
 //
 // Hiding is a preference, not a lock. A hidden collapsible panel that something
 // opens (a link's `open=`, the context menu's winds, erosion opening flow) shows
 // while it's open, and goes away again when collapsed; see .panel-hidden in
 // main.css. The checkbox keeps showing the preference.
+//
+// Plugin panels (plugins/host.js) are added once their plugin is set up
+// (addPanel) and take their place in the saved layout like any other. Every
+// plugin also gets an "enabled" switch on its row; one that's off, or has no
+// panel, is listed after the panels. The host supplies those rows'
+// facts and acts on the switch (setPluginRows).
 // ====================================================================
-import { stopPanelLayer } from "./panellayers.js";
+import { setting } from "./settings.js";
 
 const COOKIE = "panelLayout";
-const COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
 const HIDDEN = "panel-hidden";
+
+function readCookie() {
+  const prefix = `${COOKIE}=`;
+  const entry = document.cookie.split("; ").find((c) => c.startsWith(prefix));
+  return entry ? entry.slice(prefix.length) : null;
+}
+
+const layoutSetting = setting({
+  key: "panels",
+  label: "Panel layout",
+  default: null,
+  url: false,
+  legacy: () => {
+    const raw = readCookie();
+    if (raw == null) return undefined;
+    document.cookie = `${COOKIE}=; max-age=0; SameSite=Lax`;
+    return raw || undefined;
+  },
+});
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,23 +50,17 @@ let defaultOrder; // Panel ids as index.html has them.
 
 const panelElements = () => [...container.children].filter((el) => el.classList.contains("panel"));
 
-// ---- Cookie ----------------------------------------------------------
-
-function readCookie() {
-  const prefix = `${COOKIE}=`;
-  const entry = document.cookie.split("; ").find((c) => c.startsWith(prefix));
-  return entry ? entry.slice(prefix.length) : null;
-}
+// ---- Saving ----------------------------------------------------------
 
 function saveLayout() {
   const layout = panelElements()
     .map((el) => (el.classList.contains(HIDDEN) ? "-" : "") + el.id)
     .join(".");
-  document.cookie = `${COOKIE}=${layout}; max-age=${COOKIE_MAX_AGE_S}; SameSite=Lax`;
+  layoutSetting.set(layout);
 }
 
 // Saved ids in order, without any panel that no longer exists. A panel newer
-// than the cookie goes after whichever panel it follows in index.html.
+// than the saved layout goes after whichever panel it follows in index.html.
 function savedOrder(tokens) {
   const order = tokens.map((t) => t.replace(/^-/, "")).filter((id) => defaultOrder.includes(id));
   defaultOrder.forEach((id, i) => {
@@ -62,27 +82,42 @@ function applyOrder(ids) {
   }
 }
 
+// Panels merged into another: their place (and hiding) goes to it, the
+// first one listed winning.
+const RENAMED = { dataPanel: "runPanel", varPanel: "runPanel" };
+
+function renamed(tokens) {
+  const seen = new Set();
+  return tokens
+    .map((t) => {
+      const hidden = t.startsWith("-");
+      const id = t.replace(/^-/, "");
+      return (hidden ? "-" : "") + (RENAMED[id] ?? id);
+    })
+    .filter((t) => {
+      const id = t.replace(/^-/, "");
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+}
+
 function applySavedLayout() {
-  const raw = readCookie();
+  const raw = layoutSetting.value;
   if (!raw) return;
-  const tokens = raw.split(".");
+  const tokens = renamed(raw.split("."));
   applyOrder(savedOrder(tokens));
   for (const token of tokens) {
     if (token.startsWith("-")) $(token.slice(1))?.classList.add(HIDDEN);
   }
-  // Browsers cap a script-set cookie's lifetime (Brave 180 days, below the
-  // max-age asked for), so renew it on each visit rather than only on a change.
-  saveLayout();
 }
 
 function setPanelShown(panel, shown) {
-  // Through the title, so the panel's own close handling runs (flow particles
-  // stop, the flood map clears) rather than leaving it on with no way to reach it.
+  // Collapsed through the title, so `open` follows. Its layers stay as they
+  // are: they're shown and hidden from the layers menu and the timeline.
   if (!shown && panel.dataset.urlKey && !panel.classList.contains("collapsed")) {
     panel.querySelector(".panel-title").click();
   }
-  // Started from its icon, it can be running with the panel collapsed.
-  if (!shown) stopPanelLayer(panel.id);
   panel.classList.toggle(HIDDEN, !shown);
 }
 
@@ -93,6 +128,79 @@ function panelName(panel) {
   const title = panel.querySelector(".panel-title");
   const text = [...title.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
   return text ? text.textContent.trim() : panel.id;
+}
+
+// The host's plugin list: { list() -> [{ id, title, icon, enabled, loaded,
+// active, panelId }], setEnabled(id, on) }.
+let plugins = { list: () => [], setEnabled: () => {} };
+
+export function setPluginRows(provider) {
+  plugins = provider;
+  if (!$("panelSettings").hidden) buildRows();
+}
+
+// A plugin panel the host just put in the sidebar: its place in the saved
+// layout, or where it was put.
+export function addPanel(panel) {
+  if (!defaultOrder.includes(panel.id)) {
+    const prev = panel.previousElementSibling;
+    const at = prev ? defaultOrder.indexOf(prev.id) + 1 : 0;
+    defaultOrder.splice(at, 0, panel.id);
+  }
+  applySavedLayout();
+}
+
+// What a plugin row says: on and running, or what the next reload changes.
+function pluginState(p) {
+  if (p.enabled && p.active) return ["plugin", "Enabled: turn off to drop it from the next reload"];
+  if (p.enabled && p.loaded) return ["on after reload", "Turned back on: it shows again after a reload"];
+  if (p.enabled) return ["plugin", "Enabled"];
+  if (p.loaded) return ["off after reload", "Turned off: gone after a reload"];
+  return ["plugin · off", "Turn on to load it now"];
+}
+
+function pluginSwitch(p) {
+  const wrap = document.createElement("label");
+  wrap.className = "panel-settings-plugin";
+  const [tagText, tip] = pluginState(p);
+  wrap.title = tip;
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.className = "panel-settings-switch";
+  check.checked = p.enabled;
+  check.setAttribute("aria-label", `${p.title} plugin enabled`);
+  check.addEventListener("change", async () => {
+    check.disabled = true;
+    try {
+      await plugins.setEnabled(p.id, check.checked);
+    } finally {
+      buildRows();
+    }
+  });
+  const tag = document.createElement("span");
+  tag.className = "panel-settings-tag";
+  tag.textContent = tagText;
+  wrap.append(tag, check);
+  return wrap;
+}
+
+// A plugin with no panel in the sidebar (off, or panel-less).
+function pluginRow(p) {
+  const row = document.createElement("li");
+  row.className = "panel-settings-row panel-settings-plugin-row";
+  const label = document.createElement("span");
+  label.className = "panel-settings-name";
+  if (p.icon) {
+    const holder = document.createElement("span");
+    holder.innerHTML = p.icon;
+    const svg = holder.querySelector("svg");
+    if (svg) label.append(svg);
+  }
+  const text = document.createElement("span");
+  text.textContent = p.title;
+  label.append(text);
+  row.append(label, pluginSwitch(p));
+  return row;
 }
 
 function buildRow(panel) {
@@ -124,11 +232,13 @@ function buildRow(panel) {
   label.append(check, icon, text);
 
   row.append(handle, label);
+  const plugin = plugins.list().find((p) => p.panelId === panel.id);
+  if (plugin) row.append(pluginSwitch(plugin));
   return row;
 }
 
 function commitRowOrder() {
-  applyOrder([...$("panelSettingsList").children].map((row) => row.dataset.panel));
+  applyOrder([...$("panelSettingsList").children].map((row) => row.dataset.panel).filter(Boolean));
   saveLayout();
 }
 
@@ -176,7 +286,10 @@ function setupRowMoves(row, handle) {
 }
 
 function buildRows() {
-  $("panelSettingsList").replaceChildren(...panelElements().map(buildRow));
+  const panels = panelElements();
+  const ids = new Set(panels.map((el) => el.id));
+  const rest = plugins.list().filter((p) => !p.panelId || !ids.has(p.panelId));
+  $("panelSettingsList").replaceChildren(...panels.map(buildRow), ...rest.map(pluginRow));
 }
 
 function setMenuOpen(open) {
@@ -186,7 +299,8 @@ function setMenuOpen(open) {
 }
 
 function resetLayout() {
-  document.cookie = `${COOKIE}=; max-age=0; SameSite=Lax`;
+  layoutSetting.note(null);
+  layoutSetting.clearSaved();
   applyOrder(defaultOrder);
   for (const panel of panelElements()) setPanelShown(panel, true);
   buildRows();
@@ -199,7 +313,7 @@ export function setupPanelSettings() {
   defaultOrder = panelElements().map((el) => el.id);
 
   applySavedLayout();
-  // Set by the inline script in index.html when there's a cookie to apply.
+  // Set by the inline script in index.html when there's a layout to apply.
   document.documentElement.classList.remove("panel-layout-pending");
 
   const menu = $("panelSettings");

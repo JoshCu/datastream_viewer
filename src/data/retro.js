@@ -1,7 +1,7 @@
 // ====================================================================
 // NWM retrospective 3.0: one reach's series over a window, for the
 // hydrograph. DOM-free. The reach's column comes from the operational
-// COMID table (same order; data/nwm.js), the chunk reads and zstd decode
+// COMID table (same order; data/networks.js), the chunk reads and zstd decode
 // run in the parse worker (data/workers/retro.js).
 //
 // Chunks hold 672 hours (28 days), so a window costs one chunk per 28 days
@@ -17,7 +17,7 @@ import {
   RETRO_VARIABLES,
 } from "../config.js";
 import { runTask } from "./loader.js";
-import { nwmFeatureTable, nwmRowOf } from "./nwm.js";
+import { nwmFeatureTable, nwmRowOf } from "./networks.js";
 
 const HOUR_MS = 3600 * 1000;
 

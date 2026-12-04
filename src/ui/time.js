@@ -2,10 +2,10 @@
 // The current timestep: the one place that changes it, and its readout.
 // ====================================================================
 import { state } from "../state.js";
-import { TIMELINE_COLORS, isValid } from "../config.js";
-import { derived } from "../data/access.js";
+import { TIMELINE_COLORS } from "../config.js";
+import { derived, stepTotals } from "../data/access.js";
 import { listSources } from "../data/sources.js";
-import { scheduleFeatureStateUpdate } from "../map/paint.js";
+import { scheduleFeatureStateUpdate, runColouringShown, setRunColouring } from "../map/paint.js";
 import { updateHydrographCursor } from "./hydrograph.js";
 import { registerTimelineTracks, syncTimeline, trackMoved } from "./timeline.js";
 
@@ -25,7 +25,7 @@ export function setTimeIndex(i) {
   trackMoved("run", clamped);
 }
 
-// Other things drawn per timestep (the flood map, src/fim/) subscribe here
+// Other things drawn per timestep (the flood plugin's map) subscribe here
 // rather than adding a line above. fn(timeIndex), after the repaint is
 // scheduled.
 const timeListeners = new Set();
@@ -38,16 +38,7 @@ function runWave() {
   const dataset = state.data;
   const cache = derived(dataset, state.variable);
   if (cache.wave) return cache.wave;
-  const { featureIds, nTimes } = dataset;
-  const m = dataset.matrices[state.variable];
-  const values = new Float64Array(nTimes);
-  for (let f = 0; f < featureIds.length; f++) {
-    const base = f * nTimes;
-    for (let t = 0; t < nTimes; t++) {
-      const v = m[base + t];
-      if (isValid(v)) values[t] += v;
-    }
-  }
+  const values = stepTotals(dataset, state.variable).sum;
   let min = Infinity;
   let max = -Infinity;
   for (const v of values) {
@@ -73,7 +64,8 @@ export function setupRunTimeline() {
         relative: !data.timeAbsolute,
         index: () => state.timeIndex,
         seek: setTimeIndex,
-        panel: "dataPanel",
+        visible: runColouringShown,
+        setVisible: setRunColouring,
         wave: runWave,
       },
     ];

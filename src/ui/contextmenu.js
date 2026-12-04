@@ -1,6 +1,13 @@
 // ====================================================================
 // Map right-click menu: forcings, hydrograph and upstream highlight for
-// whatever is under the cursor, and the winds aloft at that point.
+// whatever is under the cursor, plus what plugins add (ctx.contextMenu in
+// plugins/host.js: winds aloft at that point).
+//
+// Items come from providers, in `order`:
+//   addContextMenuItems({ order, items: ({ point, lngLat, catchment, reach })
+//     => [{ label, hint?, disabled?, action }] })
+// `catchment` (the core divides query) and `reach` (on the active run's
+// network, null with no run) are worked out once per opening.
 //
 // A right-drag rotates/pitches the map, so the menu only opens for a right
 // click that didn't move. Where the browser fires `contextmenu` on mousedown
@@ -10,17 +17,26 @@
 // ====================================================================
 import { state, map } from "../state.js";
 import { reachSetOf } from "../config.js";
-import { catchmentAt } from "../forcing/viewport.js";
+import { catchmentAt } from "../map/divides.js";
 import { hasForcingSource } from "../forcing/loader.js";
 import { isUpstreamHighlighted, reachAt, toggleUpstreamHighlight } from "../map/interactions.js";
 import { showFeatureInfo } from "./infopanel.js";
-import { openForcingPlot } from "./forcingplot.js";
-import { showWindsAt } from "./windspanel.js";
+import { openCatchmentHydrograph } from "./hydrograph.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 const CLICK_SLOP_PX = 4;
 
 let menu = null;
+const providers = []; // { order, items }
+
+export function addContextMenuItems(provider) {
+  providers.push(provider);
+  providers.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  return () => {
+    const i = providers.indexOf(provider);
+    if (i >= 0) providers.splice(i, 1);
+  };
+}
 
 export function setupContextMenu() {
   menu = document.createElement("div");
@@ -75,31 +91,50 @@ function close() {
   menu?.classList.remove("visible");
 }
 
+// The core's own items.
+addContextMenuItems({
+  order: 10,
+  items: ({ lngLat, catchment }) =>
+    catchment
+      ? [
+          hasForcingSource()
+            ? { label: `Forcings for cat-${catchment.id}`, action: () => openCatchmentHydrograph(catchment.id, [lngLat.lng, lngLat.lat]) }
+            : { label: `Forcings for cat-${catchment.id}`, hint: "Pick a forcing cycle first", disabled: true },
+        ]
+      : [],
+});
+addContextMenuItems({
+  order: 20,
+  items: ({ reach }) =>
+    reach
+      ? [{ label: `Hydrograph for ${reachSetOf(state.data).label(reach.id, state.data)}`, action: () => showFeatureInfo(reach) }]
+      : [],
+});
+addContextMenuItems({
+  order: 30,
+  items: ({ catchment, lngLat }) =>
+    catchment
+      ? [
+          {
+            label: isUpstreamHighlighted(catchment)
+              ? "Clear upstream highlight"
+              : `Highlight upstream of cat-${catchment.id}`,
+            action: () => toggleUpstreamHighlight(catchment, lngLat),
+          },
+        ]
+      : [],
+});
+
 function itemsAt(point, lngLat) {
-  const items = [];
-  const catchment = catchmentAt(point);
-  const reach = state.data ? reachAt(point) : null;
-  if (catchment) {
-    const id = catchment.id;
-    items.push(
-      hasForcingSource()
-        ? { label: `Forcings for cat-${id}`, action: () => openForcingPlot(id, point) }
-        : { label: `Forcings for cat-${id}`, hint: "Pick a forcing cycle first", disabled: true },
-    );
-  }
-  if (reach) {
-    items.push({ label: `Hydrograph for ${reachSetOf(state.data).label(reach.id, state.data)}`, action: () => showFeatureInfo(reach) });
-  }
-  if (catchment) {
-    items.push({
-      label: isUpstreamHighlighted(catchment)
-        ? "Clear upstream highlight"
-        : `Highlight upstream of cat-${catchment.id}`,
-      action: () => toggleUpstreamHighlight(catchment, lngLat),
-    });
-  }
-  items.push({ label: "Winds aloft here", action: () => showWindsAt(lngLat.lat, lngLat.lng) });
-  return items;
+  const at = { point, lngLat, catchment: catchmentAt(point), reach: state.data ? reachAt(point) : null };
+  return providers.flatMap((p) => {
+    try {
+      return p.items(at) ?? [];
+    } catch (err) {
+      console.error("Context menu item failed", err);
+      return [];
+    }
+  });
 }
 
 function open(clientX, clientY) {

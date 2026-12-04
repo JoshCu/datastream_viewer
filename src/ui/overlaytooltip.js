@@ -1,9 +1,9 @@
 // ====================================================================
-// Hover tooltip for the forcings, rainfall and HUC boundaries, while their panel
-// is open and their layer showing: the forcing and rain values under the cursor
-// at each one's own clock, with the catchment or rain cell they're read from
-// outlined, and the hydrologic units there. They can be up at once, as a section
-// each.
+// Hover tooltip for the forcings, rainfall and plugins' sections: the forcing
+// and rain values under the cursor at each one's own clock, with the
+// catchment or rain cell they're read from outlined, and whatever sections
+// plugins add (ctx.hover.section: the HUC plugin's hydrologic units). They
+// can be up at once, as a section each, while their data shows.
 //
 // It hangs below-left of the cursor, since the other tooltips take the right
 // (reach and gage below, flood above) and can be up at the same time.
@@ -22,18 +22,30 @@ import {
 } from "../config.js";
 import { onForcingChange } from "../forcing/store.js";
 import { onRainChange, rainCatchmentValue, rainCellAt } from "../rain/rain.js";
-import { hucAt, shownHucLevels } from "../map/huc.js";
 import { labeledRow } from "./dom.js";
 
 const $ = (id) => document.getElementById(id);
 const CURSOR_GAP = 15;
 const EDGE_PAD = 8;
 
-const isOpen = (panelId) => !$(panelId).classList.contains("collapsed");
-const forcingOn = () => !!forcingState.run && forcingState.visible && isOpen("forcingPanel");
-const rainOn = () => !!rainState.grid && rainState.visible && isOpen("rainPanel");
+// A section shows while its data does, whatever its panel is doing.
+const forcingOn = () => !!forcingState.run && forcingState.visible;
+const rainOn = () => !!rainState.grid && rainState.visible;
 const rainByCatchment = () => rainOn() && rainState.display === "catchments";
-const hucOn = () => isOpen("hucPanel") && shownHucLevels().length > 0;
+
+// Plugins' sections: { order, enabled(), rows(point, lngLat) -> { title,
+// rows: [[label, value]] } | null }, after forcing and rain, by order.
+const sections = [];
+const sectionsOn = () => sections.some((s) => s.enabled());
+
+export function addHoverSection(section) {
+  sections.push(section);
+  sections.sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+  return () => {
+    const i = sections.indexOf(section);
+    if (i >= 0) sections.splice(i, 1);
+  };
+}
 
 const fmtTime = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")}Z`;
 const row = (label, value) => labeledRow(label, value, { prefix: "tooltip" });
@@ -110,24 +122,22 @@ function rainSection(divideId, cell) {
   return [titleEl(`${name} cell`), row(label, text), row("Centre", `${cell.lat.toFixed(3)}, ${cell.lng.toFixed(3)}`), time];
 }
 
-function hucSection(units) {
-  return [
-    titleEl("Hydrologic units"),
-    // Some units have no name in the tiles, only their code in its place.
-    ...units.map(({ level, huc, name }) => row(level.label, name && name !== huc ? `${huc} · ${name}` : huc)),
-  ];
+function section({ title, rows }) {
+  return [titleEl(title), ...rows.map(([label, value]) => row(label, value))];
 }
 
 // ---- Tracking the cursor -----------------------------------------------
 
 let pointer = null; // { point, lngLat }, while over the map
 let size = null; // { w, h, mapH, minX }, measured when the contents change
-let hucUnits = []; // hucAt()'s answer for the pointer
+let shown = []; // the sections' answers for the pointer
+let shownKey = "";
 
 function hide() {
   outlineDivide(null);
   outlineCell(null);
-  hucUnits = [];
+  shown = [];
+  shownKey = "";
   $("overlayTooltip").classList.remove("visible");
 }
 
@@ -144,16 +154,15 @@ function place() {
 function render() {
   const showForcing = forcingOn() && outlinedDivide != null;
   const showRain = rainOn() && (rainByCatchment() ? outlinedDivide != null : outlinedCell != null);
-  const showHuc = hucUnits.length > 0;
   const tooltip = $("overlayTooltip");
-  if (!showForcing && !showRain && !showHuc) {
+  if (!showForcing && !showRain && !shown.length) {
     tooltip.classList.remove("visible");
     return;
   }
   const nodes = [];
   if (showForcing) nodes.push(...forcingSection(outlinedDivide));
   if (showRain) nodes.push(...rainSection(outlinedDivide, rainCellAt(pointer.lngLat.lng, pointer.lngLat.lat)));
-  if (showHuc) nodes.push(...hucSection(hucUnits));
+  for (const v of shown) nodes.push(...section(v));
   tooltip.replaceChildren(...nodes);
   // The map runs under the sidebar, so that's the edge on the left (the sidebar
   // slides off screen when hidden).
@@ -171,19 +180,23 @@ function locate() {
   const divide = layers.length ? map.queryRenderedFeatures(pointer.point, { layers })[0]?.id ?? null : null;
   const { lng, lat } = pointer.lngLat;
   const cell = rainOn() && !rainByCatchment() ? rainCellAt(lng, lat) : null;
-  const units = hucOn() ? hucAt(pointer.point) : [];
-  const hucChanged = units.map((u) => u.huc).join() !== hucUnits.map((u) => u.huc).join();
-  const changed = hucChanged || divide !== outlinedDivide || (cell?.key ?? null) !== outlinedCell;
+  const answers = sections
+    .filter((s) => s.enabled())
+    .map((s) => s.rows(pointer.point, pointer.lngLat))
+    .filter(Boolean);
+  const key = JSON.stringify(answers);
+  const changed = key !== shownKey || divide !== outlinedDivide || (cell?.key ?? null) !== outlinedCell;
   outlineDivide(divide);
   outlineCell(cell);
-  hucUnits = units;
+  shown = answers;
+  shownKey = key;
   return changed;
 }
 
 function onMove(e) {
   pointer = { point: e.point, lngLat: e.lngLat };
   if (map.isMoving()) return;
-  if (!forcingOn() && !rainOn() && !hucOn()) {
+  if (!forcingOn() && !rainOn() && !sectionsOn()) {
     hide();
     return;
   }

@@ -1,0 +1,21 @@
+/* ====================================================================
+   The flood plugin's panel, and its hover readout over the map
+   ==================================================================== */
+.flood-row {
+    align-items: center;
+    margin-top: 10px;
+}
+
+.flood-unit {
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.tooltip-value.flood-depth {
+    color: #5aaae6;
+}
+
+#floodTooltip {
+    transform: translateY(-100%);
+}

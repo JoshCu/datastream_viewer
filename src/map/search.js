@@ -1,14 +1,13 @@
 // ====================================================================
 // Map search, behind the magnifier button. As you type, a dropdown offers:
-//   - river groups from the USGS catalog (data/usgscatalog.js): "tom bigbee"
-//     -> Tombigbee River, its gages listed under it; Enter frames them all
-//   - USGS sites by fuzzy name or by site-number prefix
 //   - the catchment, for cat-N / wb-N / a short bare number
-//   - hydrologic units by name or code (data/hucindex.js); "huc 1027" or
-//     "huc8 kansas" asks for nothing else
+//   - whatever plugins' providers offer (ctx.search.add → addSearchProvider):
+//     the USGS plugin's river groups and sites, the HUC plugin's hydrologic
+//     units; a provider's `prefix` ("huc 1027") makes a query its alone
+//   - a direct USGS lookup for a full site number no provider knows
 // A catchment flies there, is outlined, and opens its forcings when a
-// forcing source is set; a gage is ringed, and opens its panel; a hydrologic
-// unit is framed and outlined.
+// forcing source is set; a gage is ringed, and opens its panel; a provider's
+// row runs its own `run()`.
 //
 // A catchment in a divides tile that's already loaded is framed from its
 // geometry straight away. Anything else is looked up in the hydrofabric
@@ -16,9 +15,10 @@
 // (~10 MB of range reads) into a sorted table kept here, then each search
 // reads just that catchment's coordinates.
 //
-// A gage is placed from loaded gage tiles, else the catalog, else the USGS
-// station metadata (data/usgs.js) — so a site number the catalog lacks (no
-// continuous record) is still found.
+// A gage is placed from the USGS plugin's catalog, else loaded gage tiles,
+// else the USGS station metadata (data/usgs.js) — so a site number the
+// catalog lacks (no continuous record), or one searched with the plugin off,
+// is still found.
 // ====================================================================
 import { state, map } from "../state.js";
 import {
@@ -28,16 +28,13 @@ import {
   HIDDEN_FILTER,
   SEARCH_LAYER,
   SEARCH_POINT_SOURCE,
-  USGS_OBS_TYPES,
 } from "../config.js";
 import { runTask } from "../data/loader.js";
 import { fetchGageMeta } from "../data/usgs.js";
-import { getCatalog, searchCatalog, siteTypes, loadUsgsCatalog } from "../data/usgscatalog.js";
-import { hucBounds, hucIndexError, hucIndexLoaded, loadHucIndex, parseHucQuery, searchHucs } from "../data/hucindex.js";
-import { markHuc } from "./huc.js";
+import { peekPlugin } from "../plugins/host.js";
 import { hasForcingSource } from "../forcing/loader.js";
-import { openForcingPlot } from "../ui/forcingplot.js";
-import { showGageInfo, showSiteInfo } from "../ui/gagepanel.js";
+import { openCatchmentHydrograph } from "../ui/hydrograph.js";
+import { showGageInfo } from "../ui/gagepanel.js";
 import { iconButton } from "../ui/dom.js";
 import { sidebarFitOffset } from "./paint.js";
 
@@ -127,10 +124,39 @@ function setSearchPoints(points) {
   });
 }
 
+// ---- Providers ---------------------------------------------------------------
+
+// { order, prefix?, suggest(text) -> [item], open?(refresh), clear?() }. An
+// item is { text, sub?, title?, color?, className?, dotClass?, order?,
+// run(search) } or { note }; `className` adds to the row's classes (the
+// search styles' group / member / inactive), `dotClass` to its dot's.
+// `prefix` (a RegExp or text => bool) says a query is the provider's alone.
+// open() runs when the box opens (load an index; call refresh() once it's
+// in); clear() drops the provider's marks when another search starts.
+const providers = [];
+
+export function addSearchProvider(provider) {
+  providers.push(provider);
+  return () => {
+    const i = providers.indexOf(provider);
+    if (i >= 0) providers.splice(i, 1);
+  };
+}
+
+const claims = (p, text) => (typeof p.prefix === "function" ? p.prefix(text) : !!p.prefix?.test(text));
+
+function providerRows(p, text) {
+  return (p.suggest(text) ?? []).map((item) =>
+    item.note != null
+      ? { kind: "note", text: item.note, order: item.order ?? p.order ?? 100 }
+      : { kind: "provider", item, order: item.order ?? p.order ?? 100 },
+  );
+}
+
 function clearMarks() {
   if (map.getLayer(SEARCH_LAYER)) map.setFilter(SEARCH_LAYER, HIDDEN_FILTER);
   setSearchPoints([]);
-  markHuc();
+  for (const p of providers) p.clear?.();
 }
 
 export function clearSearch() {
@@ -155,12 +181,12 @@ export async function searchCatchment(num, onStatus = () => {}) {
   if (where.bounds) map.fitBounds(where.bounds, { ...FIT_OPTIONS, offset });
   else map.flyTo({ center: where.center, zoom: Math.max(map.getZoom(), POINT_ZOOM), offset });
 
-  // Same as clicking it, once it's on screen: the point narrows the VPU
-  // search for the forcing fetch.
+  // Same as clicking it, once it's on screen (so its VPU is in view for
+  // the forcing fetch).
   map.once("moveend", () => {
     if (seq !== searchSeq || !hasForcingSource()) return;
-    const center = where.bounds ? where.bounds.getCenter() : where.center;
-    openForcingPlot(num, map.project(center));
+    const c = where.bounds ? where.bounds.getCenter() : maplibregl.LngLat.convert(where.center);
+    openCatchmentHydrograph(num, [c.lng, c.lat]);
   });
   return true;
 }
@@ -185,7 +211,8 @@ export async function searchGage(id, onStatus = () => {}) {
   const seq = ++searchSeq;
   const site = id.replace(/^USGS-/, "");
   const usgs = id.startsWith("USGS-");
-  const entry = getCatalog()?.byId.get(id);
+  const usgsPlugin = peekPlugin("usgs");
+  const entry = usgsPlugin?.site(id);
   let feature = usgs ? loadedGage(site) : null;
   let lonLat = entry ? [entry.lon, entry.lat] : feature?.geometry.coordinates;
   if (!lonLat && usgs) {
@@ -213,98 +240,62 @@ export async function searchGage(id, onStatus = () => {}) {
       if (usgs) feature ??= loadedGage(site);
       if (feature && !entry) setSearchPoints([feature.geometry.coordinates]);
       if (feature && state.data?.index.has(feature.properties.id)) showGageInfo(feature);
-      else if (entry) showSiteInfo(id);
+      else if (entry) usgsPlugin.showSite(id);
     });
   });
   return true;
 }
 
-// Frame every gage of a river group and ring them all.
-export function showGroup(group) {
+// Frame the points ([lon, lat]) and ring them all: a river group's gages.
+function showPoints(points) {
   searchSeq++;
   clearMarks();
-  const points = group.sites.map((s) => [s.lon, s.lat]);
   setSearchPoints(points);
   const bounds = new maplibregl.LngLatBounds();
   for (const p of points) bounds.extend(p);
   map.fitBounds(bounds, { ...GROUP_FIT_OPTIONS, offset: sidebarFitOffset() });
 }
 
-// Frame a hydrologic unit and outline it. Resolves false if a newer search took
-// over while its bounds were being read.
-export async function showHuc(unit) {
-  const seq = ++searchSeq;
-  clearMarks();
-  const bounds = await hucBounds(unit);
-  if (seq !== searchSeq) return false;
-  markHuc(unit.level.key, unit.huc);
-  // The sidebar as padding, not an offset: an offset moves the camera without
-  // shrinking the fit, and a unit is framed tight enough that it would run off
-  // the far edge.
+// Frame bounds ([w, s, e, n]) tight, for a provider's area (a hydrologic
+// unit). The sidebar as padding, not an offset: an offset moves the camera
+// without shrinking the fit, and a tight frame would run off the far edge.
+function frameBounds(bounds) {
   const pad = FIT_OPTIONS.padding;
   const left = pad + sidebarFitOffset()[0] * 2;
   map.fitBounds(bounds, { maxZoom: FIT_OPTIONS.maxZoom, padding: { top: pad, right: pad, bottom: pad, left } });
-  return true;
 }
 
 // ---- Suggestions ------------------------------------------------------------
 
 // The dropdown's rows for a query, in display order. Each is
-//   { kind: "group", group } | { kind: "site", site, member? }
-//   | { kind: "catchment", num } | { kind: "huc", unit } | { kind: "lookup", id }
-//   | { kind: "note", text }
-// The best river group comes first with its gages listed under it, so
-// "tom bigbee" shows the whole river and Enter frames it. Hydrologic units
-// follow those gages, or an exact site number when the query is digits.
+//   { kind: "catchment", num } | { kind: "provider", item }
+//   | { kind: "lookup", id } | { kind: "note", text }
+// with an `order`: the catchment 0, providers' rows at theirs (USGS: the
+// best river group with its gages and an exact site number 10, other groups
+// and sites 30; HUC 20), the direct lookup 40, notes 50. So "tom bigbee"
+// shows the whole river first and Enter frames it. A provider whose prefix
+// claims the query gets it alone.
 function suggestionsFor(text) {
-  const hucQuery = parseHucQuery(text);
-  if (hucQuery) {
-    if (hucIndexError()) return [{ kind: "note", text: `HUC list failed to load: ${hucIndexError().message}` }];
-    if (!hucIndexLoaded()) return [{ kind: "note", text: "HUC list loading…" }];
-    if (!hucQuery.query) return [{ kind: "note", text: "Type a HUC code or name" }];
-    const units = searchHucs(hucQuery.query, { level: hucQuery.level });
-    if (!units.length) return [{ kind: "note", text: "No matching hydrologic units" }];
-    return units.map((unit) => ({ kind: "huc", unit }));
+  const only = providers.filter((p) => claims(p, text));
+  if (only.length) {
+    const rows = only.flatMap((p) => providerRows(p, text));
+    return rows.length ? rows : [{ kind: "note", text: "No matches" }];
   }
 
   const out = [];
   const parsed = parseSearch(text);
   const explicitCatchment = /^\s*(cat|wb)/i.test(text);
-  if (parsed?.catchment != null) out.push({ kind: "catchment", num: parsed.catchment });
+  if (parsed?.catchment != null) out.push({ kind: "catchment", num: parsed.catchment, order: 0 });
   if (explicitCatchment) return out;
-  const hucRows = searchHucs(text).map((unit) => ({ kind: "huc", unit }));
-
-  if (!getCatalog()) {
-    out.push(...hucRows);
-    if (parsed?.site) out.push({ kind: "lookup", id: `USGS-${parsed.site}` });
-    out.push({ kind: "note", text: "USGS site list loading…" });
-    return out;
+  out.push(...providers.flatMap((p) => providerRows(p, text)));
+  // A full site number the USGS catalog doesn't have (or with its plugin
+  // off): it may still exist without a continuous record, so offer the
+  // direct lookup.
+  if (parsed?.site && !peekPlugin("usgs")?.site(`USGS-${parsed.site}`)) {
+    out.push({ kind: "lookup", id: `USGS-${parsed.site}`, order: 40 });
   }
-  const { groups, sites } = searchCatalog(text);
-  const [top, ...otherGroups] = groups;
-  const listed = new Set();
-  if (top) {
-    out.push({ kind: "group", group: top });
-    for (const site of top.sites) {
-      out.push({ kind: "site", site, member: true });
-      listed.add(site);
-    }
-  }
-  const exactSite = sites.find((s) => s.no === parsed?.site);
-  if (exactSite) {
-    out.push({ kind: "site", site: exactSite });
-    listed.add(exactSite);
-  }
-  out.push(...hucRows);
-  for (const group of otherGroups) out.push({ kind: "group", group });
-  for (const site of sites) if (!listed.has(site)) out.push({ kind: "site", site });
-  // A full site number the catalog doesn't have: it may still exist without
-  // a continuous record, so offer the direct lookup.
-  if (parsed?.site && !sites.some((s) => s.no === parsed.site)) {
-    out.push({ kind: "lookup", id: `USGS-${parsed.site}` });
-  }
-  if (!out.length) out.push({ kind: "note", text: "No matches" });
-  return out;
+  if (!out.length) out.push({ kind: "note", text: "No matches", order: 50 });
+  return out.sort((a, b) => a.order - b.order);
 }
 
 function dot(color) {
@@ -323,30 +314,18 @@ function optionRow(item) {
   const sub = document.createElement("span");
   sub.className = "map-search-sub";
 
-  if (item.kind === "group") {
-    const { group } = item;
-    main.textContent = group.label;
-    sub.textContent = `${group.states ? `${group.states} · ` : ""}${group.sites.length} gages`;
-    row.append(dot("transparent"), main, sub);
-    row.querySelector(".map-search-dot").classList.add("river");
-  } else if (item.kind === "site") {
-    const { site } = item;
-    const [first] = siteTypes(site, site.active);
-    row.classList.toggle("member", !!item.member);
-    row.classList.toggle("inactive", !site.active);
-    main.textContent = site.name;
-    sub.textContent = site.no;
-    row.title = `${site.id}${site.active ? "" : " (not reporting)"}`;
-    row.append(dot(first != null ? USGS_OBS_TYPES[first].color : "#888"), main, sub);
-  } else if (item.kind === "catchment") {
+  if (item.kind === "catchment") {
     main.textContent = `Catchment cat-${item.num}`;
     row.append(main);
-  } else if (item.kind === "huc") {
-    const { level, huc, name } = item.unit;
-    main.textContent = name || `${level.label} ${huc}`;
-    sub.textContent = name ? `${level.label} · ${huc}` : level.name;
-    row.title = `${level.name} ${huc}`;
-    row.append(dot(level.color), main, sub);
+  } else if (item.kind === "provider") {
+    const { text, sub: subText, title, color, className, dotClass } = item.item;
+    main.textContent = text;
+    sub.textContent = subText ?? "";
+    if (title) row.title = title;
+    if (className) row.classList.add(...className.split(" ").filter(Boolean));
+    const d = dot(color ?? "transparent");
+    if (dotClass) d.classList.add(dotClass);
+    row.append(d, main, sub);
   } else if (item.kind === "lookup") {
     main.textContent = `Look up ${item.id}`;
     sub.textContent = "USGS";
@@ -457,37 +436,27 @@ export class SearchControl {
     this._button.setAttribute("aria-expanded", String(open));
     if (open) {
       this._input.focus();
-      // In case the startup load failed or hasn't begun: searching wants it.
-      if (!getCatalog()) loadUsgsCatalog();
-      this._loadHucs();
+      this._openProviders();
     } else {
       this._renderList([]);
     }
   }
 
-  // Once it's in, whatever's already typed gets its HUC rows. After a failure,
-  // opening the box again retries, rather than every keystroke.
-  _loadHucs() {
-    if (hucIndexLoaded()) return;
+  // Providers load what they search (the USGS catalog, the HUC list) when
+  // the box opens;
+  // once it's in, whatever's already typed gets their rows. After a
+  // failure, opening the box again retries, rather than every keystroke.
+  _openProviders() {
     const refresh = () => {
       if (this._open && this._input.value && !this._input.disabled) this._suggest();
     };
-    loadHucIndex().then(refresh, (err) => {
-      console.error("HUC list failed to load:", err);
-      refresh();
-    });
+    for (const p of providers) p.open?.(refresh);
   }
 
   _suggest() {
     const text = this._input.value;
     if (!text.trim()) return this._renderList([]);
-    const items = suggestionsFor(text);
-    this._renderList(items);
-    if (!getCatalog()) {
-      loadUsgsCatalog().then(() => {
-        if (this._input.value === text && this._open) this._suggest();
-      });
-    }
+    this._renderList(suggestionsFor(text));
   }
 
   _renderList(items) {
@@ -544,32 +513,43 @@ export class SearchControl {
   async _choose(item) {
     if (item.kind === "note") return;
     this._renderList([]);
-    if (item.kind === "group") {
-      this._input.value = item.group.label;
-      showGroup(item.group);
-      this._setStatus(`${item.group.sites.length} gages on the ${item.group.label}`);
-      return;
-    }
-    if (item.kind === "huc") {
-      const { level, huc, name } = item.unit;
-      this._input.value = name || huc;
+    if (item.kind === "provider") {
+      // What a provider's run() gets: begin() starts a search (dropping
+      // the marks) and returns whether it's still the newest; frame(bounds)
+      // frames an area, points(lonLats) frames and rings points, gage(id)
+      // finds a gage as a lookup row does.
+      const search = {
+        setText: (t) => (this._input.value = t),
+        setStatus: (t, isError) => this._setStatus(t, isError),
+        begin: () => {
+          const seq = ++searchSeq;
+          clearMarks();
+          return () => seq === searchSeq;
+        },
+        frame: frameBounds,
+        points: showPoints,
+        gage: (id) => this._find({ kind: "lookup", id }),
+      };
       try {
-        if (await showHuc(item.unit)) this._setStatus(`${level.label} · ${level.name} · ${huc}`);
+        await item.item.run(search);
       } catch (err) {
         console.error("Map search error:", err);
         this._setStatus(`Search failed: ${err.message}`, true);
       }
       return;
     }
-    if (item.kind === "site") this._input.value = item.site.name;
+    await this._find(item);
+  }
+
+  // A catchment or a gage (by monitoring-location id), with the box held
+  // while it's looked up.
+  async _find(item) {
     const onStatus = (s) => this._setStatus(s);
-    const label = item.kind === "catchment" ? `cat-${item.num}` : (item.site?.id ?? item.id);
+    const label = item.kind === "catchment" ? `cat-${item.num}` : item.id;
     this._input.disabled = true;
     try {
       const found =
-        item.kind === "catchment"
-          ? await searchCatchment(item.num, onStatus)
-          : await searchGage(item.site?.id ?? item.id, onStatus);
+        item.kind === "catchment" ? await searchCatchment(item.num, onStatus) : await searchGage(item.id, onStatus);
       const missing =
         item.kind === "catchment" ? `${label} isn't in the hydrofabric` : `${label} wasn't found at USGS`;
       this._setStatus(found ? "" : missing, !found);

@@ -3,8 +3,8 @@
 // and the one playhead that drives them. ui/timelinedock.js draws it.
 //
 // A mode registers a function returning its tracks (nothing, while it has
-// nothing loaded) and calls syncTimeline() when they change, as a panel does
-// with registerPanelLayer. A track is:
+// nothing loaded) and calls syncTimeline() when they change, as a layer entry
+// does in map/layers.js. A track is:
 //
 //   key, label     identity, and the short name in its row
 //   detail         longer description, for the hover tip (optional)
@@ -15,7 +15,10 @@
 //   seek(i)        seeks the layer. A track with this follows the playhead.
 //   pick(i)        a track without seek: steps cost a download (NEXRAD), so it
 //                  ignores the playhead and only moves when one is clicked
-//   panel          its registerPanelLayer id, for the eye button (optional)
+//   visible()      whether the layer shows; with setVisible, the row's eye
+//   setVisible(on) shows or hides it (optional; the eye's click). Code that
+//                  shows or hides a track otherwise calls
+//                  trackVisibilityChanged().
 //   wave()         { values, min, max } to draw in the clip (optional)
 //
 // Each layer keeps its own clock (setTimeIndex and friends stay the only way
@@ -23,7 +26,7 @@
 // through trackMoved(), so the playhead and the other layers come along.
 //
 // A layer the playhead has left stays on its nearest step: the row says so
-// (isHeld), but the layer stays on the map, so its toggle has one meaning.
+// (isHeld), but the layer stays on the map, so its eye has one meaning.
 // Imports nothing.
 // ====================================================================
 
@@ -48,13 +51,27 @@ export function registerTimelineTracks(provider) {
 }
 
 // fn(kind): "tracks" when the set of tracks or their contents changed, "time"
-// when only the playhead moved.
+// when only the playhead moved, "visibility" when a track was shown or hidden.
 export function onTimelineChange(fn) {
   listeners.add(fn);
 }
 
 function emit(kind) {
   for (const fn of listeners) fn(kind);
+}
+
+// A track was shown or hidden (its eyes and clip redraw).
+export function trackVisibilityChanged() {
+  emit("visibility");
+}
+
+export const trackVisible = (track) => !track.visible || track.visible();
+
+// The eye: show or hide a track.
+export function toggleTrack(track) {
+  if (!track.setVisible) return;
+  track.setVisible(!trackVisible(track));
+  emit("visibility");
 }
 
 // ---- Steps -----------------------------------------------------------

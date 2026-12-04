@@ -41,7 +41,10 @@ velocity / depth on the hydrofabric flowpaths over time.
   frame it. The flowpaths recolor via MapLibre feature-state as reaches stream
   into view.
 - **Color scales** — linear, log, sqrt, cbrt, symlog, plus quantile / quantile-class
-  / Jenks natural-breaks classifications.
+  / Jenks natural-breaks classifications. The Run panel holds the variable,
+  scale, colour range, colour map and flow units, the legend, and the run's
+  min / median / p95 / max and this step's mean and total; its choices are
+  remembered and go in a link (`run=velocity,log,viridis,view`).
 - **Inspection** — hover tooltip, per-reach click panel, a basin-total
   curve in the run's timeline clip, and a right-click menu (forcings, hydrograph, highlight upstream
   catchments).
@@ -59,12 +62,13 @@ velocity / depth on the hydrofabric flowpaths over time.
   refreshed daily in the background. The dam data isn't in that API; it's
   built offline by `bun scripts/usgs-dams.js` from the USGS station
   descriptions ("500 ft downstream of powerhouse (dam)") and GAGES-II's count
-  of NID dams per watershed, into `src/data/usgsdams.json`. Each network's gage
+  of NID dams per watershed, into `src/plugins/usgs/usgsdams.json`. Each network's gage
   list is built the same way by `bun scripts/network-gages.js`, into
-  `src/data/networkgages.json`.
+  `src/plugins/usgs/networkgages.json`.
 - **HUC boundaries** — the HUC Boundaries panel draws hydrologic unit outlines,
-  with a toggle per level from HUC 2 to HUC 12. Hover with the panel open for
-  each shown level's code and name. The search box finds units by name or code;
+  with a toggle per level from HUC 2 to HUC 12 (also in the layers menu, whose
+  HUC heading hides and restores them all). Hover for each shown level's code
+  and name. The search box finds units by name or code;
   `huc 1027` or `huc8 kansas` asks for nothing else. The list is built offline
   by `bun scripts/huc-index.js` into `hucindex.parquet`, hosted on S3 at
   `map/index/hucindex.parquet`.
@@ -89,18 +93,11 @@ velocity / depth on the hydrofabric flowpaths over time.
   cloud, each gate at its beam height. With the lock on, stepping one station
   moves the others to their scan nearest its time. Choose reflectivity /
   velocity / ZDR / CC, one tilt or all, a minimum value, and the vertical
-  exaggeration, point size and opacity. Station dots (WSR-88D and TDWR) show on
-  the map while the panel is open; click one to add it. The files are
-  bzip2-decoded in the worker pool. **Birds** mode keeps reflectivity gates
-  whose ρHV < 0.95 (not rain), converts them to birds/km³
-  (η = 10^((dBZ + 13.37)/10) cm²/km³ over 11 cm² per bird) and draws them out
-  to a chosen range (up to 150 km). It lists a per-radar vertical profile from
-  the gates 5–40 km out: mean density with a VAD fit of ground speed and
-  heading per 200 m bin, flagging daytime scans, plus the rain and 10 m wind
-  at the radar when forcings covering it are loaded. Subtracting the
-  Open-Meteo wind at each bin's height gives airspeed; bins under 5 m/s are
-  marked as likely insects.
-- **Flow particles** — a wind-map-style animation of surface runoff. Rain
+  exaggeration, point size and opacity. Station dots (WSR-88D and TDWR) are
+  "Radar stations" in the layers menu; click one to add it. The files are
+  bzip2-decoded in the worker pool.
+- **Flow particles** — "Particles" in the layers menu; the panel holds its
+  settings. A wind-map-style animation of surface runoff. Rain
   falls evenly over the view and runs downhill on the map's own DEM tiles (the
   hillshade's raster-dem source, decoded in a worker). Pits and flats are
   filled (Priority-Flood) so water always drains, and flow accumulation
@@ -110,7 +107,8 @@ velocity / depth on the hydrofabric flowpaths over time.
   each move (coarse first, then full resolution), and tiles past the DEM's
   coverage fall back to their nearest coarser ancestor. Works pitched, on the
   3D terrain. Steps on the GPU (WebGPU compute) or the CPU, selectable.
-- **Particle erosion** — the flow particles carry momentum and share speed
+- **Particle erosion** — "Erode the terrain" in its panel (which shows the
+  particles). The flow particles carry momentum and share speed
   with their neighbours, so river water drags slow hillslope water along.
   Speed lost against the ground (a turn, a head-on stop) erodes it, less on
   steeper (rockier) ground; particles carry the material and drop it as they
@@ -118,7 +116,8 @@ velocity / depth on the hydrofabric flowpaths over time.
   own DEM tiles (3D terrain and hillshade, re-encoded in a worker and served
   through a MapLibre protocol) and the flow is rerouted over it. Brushes
   raise or lower the terrain or rain particles into one spot.
-- **Flood mapping** — either a flat water level over the 3D terrain, or
+- **Flood mapping** — "Water level" or "Flood map (run)" in the layers menu:
+  either a flat water level over the 3D terrain, or
   flooding from the loaded run: height above nearest drainage (HAND) is
   computed for the view from the map's DEM tiles with the NWM flowlines burned
   in (a half-resolution preview first). Each timestep gives a reach a depth —
@@ -193,9 +192,9 @@ split into focused ES modules.
 ```
 index.html                    markup + CDN scripts; loads src/main.js as a module
 scripts/
-  usgs-dams.js                builds src/data/usgsdams.json (gages below dams / with none upstream)
+  usgs-dams.js                builds src/plugins/usgs/usgsdams.json (gages below dams / with none upstream)
   huc-index.js                builds hucindex.parquet (every HUC's code, name, bounds) for S3
-  network-gages.js            builds src/data/networkgages.json (gages on each routing network)
+  network-gages.js            builds src/plugins/usgs/networkgages.json (gages on each routing network)
   export-gages.js             exports the USGS gage layer to a GeoPackage for desktop GIS
 src/
   main.js                     entry point — calls init() once the DOM is ready
@@ -203,19 +202,19 @@ src/
   state.js                    mutable singletons: state, s3State, and the map instance
   units.js                    flow display units (m³/s or ft³/s), remembered in localStorage
   map/
-    basemap-style.js          merges the hydrofabric layers into the base style
+    basemap-style.js          merges the hydrofabric layers into the base style, with the plugin slots
     init.js                   creates the map, binds map + DOM event listeners
     paint.js                  results paint expression + per-reach feature-state
     grid.js                   a gridded (qkrig) run's cells as a GeoJSON fill layer
     statepainter.js           on-screen feature-state painter (reaches + catchments)
-    interactions.js           hover tooltip, click info, catchment click, upstream highlight
+    interactions.js           hover tooltip, click info, catchment click, upstream highlight; base + network layer entries
+    layers.js                 layer entries + groups (the layers menu's rows), on the `layers` setting
+    settled.js                "the camera stopped moving": the first idle after a move
+    capture.js                pointer captures: the map's left button for one owner (ctx.clicks.capture)
     deck.js                   deck.gl loader + one MapboxOverlay per mode (NEXRAD, flow particles)
     credits.js                the map's attribution, plus a credit per overlay on show
     search.js                 search box + suggestions: gages, river groups, catchments
-    usgssites.js              always-on USGS catalog gage layer, filtered/coloured by type
-    huc.js                    HUC boundary layers per level, and the units under a point
-    export.js                 map image at a zoom + furniture (frame, grid, north arrow, scale, legend)
-    exportgrid.js             export coordinate frames (lon/lat, DMS, Web Mercator, UTM) + grid lines (pure)
+    divides.js                catchments by place: under a point, in view (core divides query)
     images.js                 the map's one missing-image resolver, shared by gages and annotations (leaf)
   color/
     colormaps.js              shared colour maps (sequential, diverging)
@@ -230,31 +229,24 @@ src/
     sources.js                registry of loaded runs + active-dataset events
     metrics.js                series alignment + KGE / NSE / PBIAS / … (pure)
     usgs.js                   USGS gage metadata + observed discharge client
-    usgscatalog.js            USGS site catalog: IndexedDB cache, river groups, fuzzy search
-    usgsdams.js               gages just below a dam / with no dams upstream (usgsdams.json)
-    hucindex.js               hydrologic units by name or code, for search
+    namematch.js              name normalization + match scoring for search (USGS, HUC; pure leaf)
     diff.js                   A − B diff of two loaded runs
-    nwm.js                    NWM file names, newest cycle, COMID table + crosswalk cache, load plan + run
+    networks.js               core network facts: NWM file names, COMID table, NextGen crosswalk (IndexedDB)
+    nwm.js                    NWM newest cycle, load plan + run
     retro.js                  NWM retrospective single-reach series + HEAD-measured estimate
     rain.js                   rainfall stores: STAC lookup, load plans from shard indexes, grid + point reads
     loader.js                 load orchestration + the parse/merge worker pool
     workers/
       parse.worker.js         module worker hosting the parsers, merge + forcing fetches
       merge.js                mergeDatasets + bounds (worker-side, pure)
-      hdf5layout.js           async HDF5 layout reader: forcing files + chunked NWM output (pure)
+      hdf5.js                 async HDF5 layout reader: forcing files + chunked NWM output (pure)
+      ranges.js               byte-range fetcher (URL or File) + row-run planning (pure)
       nwm.js                  NWM channel_rt hour reads over range requests (pure)
       retro.js                retrospective zarr chunk reads + column extraction (pure)
       rain.js                 Icechunk rainfall reads: metadata, shard indexes, sampled tiles (pure)
       forcing.js              forcing row fetch/decode over range requests (pure)
       hfindex.js              hydrofabric index lookups: catchment id → lon/lat (pure)
-      usgscatalog.js          USGS site catalog fetch + station-name normalization (pure)
-      nexrad.js               NEXRAD Level II records → per-tilt gate positions + bird profile sums (pure)
-      bzip2.js                bzip2 decoder for the Level II records (pure)
-      flowroute.js            DEM routing: Priority-Flood fill, accumulation, flow direction (pure)
-      hand.js                 flowline burn-in + height above nearest drainage per cell (pure)
       crosswalk.js            NextGen ↔ NWM crosswalk: each COMID's outlet wb-N (pure)
-      flowcells.js            routed field packed for the particles: per-cell record + colour (pure)
-      flowterrain.js          terrain-edit deltas: resampling onto a grid, DEM + PNG encoding (pure)
       parsers/
         netcdf.js             NetCDF4/HDF5 parser (worker-side, pure)
         grid.js               qkrig hourly lat/lon grid → one dataset of cells
@@ -264,30 +256,70 @@ src/
     playback.js               the timeline's play/pause loop
     timeline.js               every layer's clock on one axis: tracks, playhead, seek, step
     timelinedock.js           the timeline dock: clips, ruler, zoom, scrubbing
-    panels.js                 data-info summary, legend, status lines
-    panelsettings.js          show/hide + reorder the panels, saved in a cookie
-    panellayers.js            panel icons: glow while the panel's layer shows, click to toggle it
+    panels.js                 collapsing panels, a link's highlight, status lines
+    runpanel.js               the Run panel: features / steps / reference, and the run's variable control
+    variablecontrol.js        variable buttons, scale, range, colour map, units, legend, stats (any owner)
+    settings.js               the settings store: URL → saved → default, per-component set/note
+    sharepanel.js             Share popover: pick settings, copy a link to this view
+    layersmenu.js             the layers menu at the map's bottom left: an eye per layer entry
+    stylewindow.js            one style target's controls in a centred window (a layers-menu gear)
+    panelsettings.js          show/hide + reorder the panels (the `panels` setting); plugin on/off switches
+    files.js                  the window's file-drop host: each dropped file to its acceptor
+    legends.js                the map's key: every visible colour ramp (Export draws them)
     overlaytooltip.js         forcing / rainfall / HUC hover tooltip + catchment / cell outline
     colormap.js               colour-map picker shared by the run and forcing panels
     time.js                   setTimeIndex() + current-timestep readout
     infopanel.js              reach click info panel
     gagepanel.js              gage click info panel (USGS station details)
-    usgspanel.js              USGS Gages panel: catalog status, per-type show/hide
-    hucpanel.js               HUC Boundaries panel: per-level show/hide
-    hydrograph.js             D3 hydrograph dock: runs vs obs, zoom, metrics
+    hydrograph.js             D3 hydrograph dock: a plot stack fed by providers, zoom, metrics
+    hydrocore.js              the core's hydrograph providers: loaded runs, USGS observations
+    hydrosection.js           builders for providers' side-panel sections
+    retrohydro.js             NWM retrospective hydrograph provider
     nwmpanel.js               NWM Forecast panel: run, cycle, member; load viewport or CONUS
     forcingpanel.js           forcings sidebar panel: source, load buttons, controls
-    forcingplot.js            per-catchment forcing small multiples (dock)
     contextmenu.js            map right-click menu
-    nexradpanel.js            NEXRAD panel: date, per-station scan rows + lock, display controls
-    windspanel.js             winds aloft panel: time–height arrow grid + hour table
     rainpanel.js              rainfall panel: product, dates, load, credit
-    flowpanel.js              flow particles panel: count, speed, trail, colour, detail, GPU/CPU
-    floodpanel.js             flood mapping panel: flat level, or flooding from the NWM run
-    erosionpanel.js           particle erosion panel: interaction, erosion, brushes, terrain reset
     sliders.js                range inputs bound to settings keys, kept in step across panels
-    exportpanel.js            Export Image panel: area, zoom, frame, grid, furniture corners
     annotatepanel.js          Annotate panel: tools, style of the selected / next mark, undo, GeoJSON
+  plugins/
+    host.js                   the plugin host: boot, panels, ctx (docs/plugins.md)
+    index.js                  the plugins the app knows, in sidebar order
+    winds/                    winds aloft: manifest, panel.html/css, plugin.js (panel, marker,
+                              right-click item, service), openmeteo.js (fetch + cache,
+                              interpolation), compass.js
+    export/                   Export Image: plugin.js (area box, zoom, furniture, render),
+                              export.js (map image at a zoom + furniture), exportgrid.js
+                              (coordinate frames + grid lines, pure)
+    nexrad/                   NEXRAD radar: plugin.js (date, per-station scan rows + lock, display
+                              controls, tracks), source.js (listings, download, worker fan-out,
+                              tilt merge), layer.js (a deck.gl PointCloudLayer per radar),
+                              products.js, sites.js (station dots, click to pick), stations.json,
+                              state.js, worker/nexrad.js + bzip2.js (Level II records → gates)
+    usgs/                     USGS gages: plugin.js (panel, catalog load, service, search provider),
+                              catalog.js (IndexedDB cache, river groups, fuzzy search), sites.js
+                              (site dots + labels, filtered/coloured by type), density.js (heatmap),
+                              info.js (station panel), search.js (river groups + sites),
+                              dams.js + usgsdams.json, networkgages.js + .json, constants.js,
+                              worker/usgscatalog.js (the catalog fetch, a parse-pool task)
+    flow/                     flow particles: plugin.js (panel, the Particles entry, the service
+                              erosion drives), state.js (flowState + erosionState), field.js
+                              (which DEM box/zoom to route; coarse → fine), cells.js (per-cell
+                              record + colour, pure), particles.js (sim + deck.gl trails; CPU
+                              step), gpusim.js (the step as a WebGPU compute shader), debug.js,
+                              worker/fieldtask.js (DEM task: route + pack)
+    erosion/                  particle erosion: plugin.js (panel, on flow's service), brush.js
+                              (raise / lower / rain brushes)
+    flood/                    flood mapping: plugin.js (panel, flat water level, reference pick,
+                              hover readout), fim.js (the run's flood map: HAND per view, depth
+                              image per timestep), hand.js (burn-in + HAND, pure), stage.js,
+                              gpupaint.js (WebGL2 depth image), worker/handtask.js (DEM task)
+    huc/                      HUC boundaries: huc.js (per-level layers + entries + style targets,
+                              the units under a point, the searched-for outline), plugin.js
+                              (panel, hover section, search provider), hucindex.js (units by
+                              name or code), worker/hucindex.js (names + bounds tasks)
+    gpkg/                     GeoPackages: plugin.js (panel, drops, menu sub-group per package,
+                              session style target per table), gpkg.js (packages on the map),
+                              worker/gpkg.js (sql.js + proj4 reader, a parse-pool task)
   annotate/
     store.js                  annotations as GeoJSON features, selection, undo/redo, saved in localStorage
     layers.js                 the annotation source + layers, arrowheads, picking
@@ -296,35 +328,23 @@ src/
   rain/
     rain.js                   rainfall on the map: canvas cells or catchment means, its clock
     credit.js                 a product's credit as DOM (panel, hydrograph)
+    hydro.js                  rain at a point as a hydrograph provider
   forcing/
     store.js                  sparse, growable catchment store + change events
     layout.js                 per-file layout scan + IndexedDB cache
     loader.js                 load planning/orchestration (viewport, VPU, catchment)
-    viewport.js               VPUs and catchments in view
+    viewport.js               VPUs in view
     paint.js                  catchment fill expression + feature-state, forcing clock
-  flow/
-    field.js                  which DEM box/zoom to route for the view; coarse → fine requests
-    flow.worker.js            DEM tile LRU, mosaic with ancestor fallback, terrain edits, routing
-    demio.js                  DEM tile fetch + decode (fingerprint-safe), shared by the workers
-    particles.js              particle sim + trails, drawn as a deck.gl LineLayer; CPU step
-    gpusim.js                 the same step as a WebGPU compute shader
+    hydro.js                  a catchment's forcings as a hydrograph provider (plots above main)
+  dem/                        the DEM service, shared by flow particles, erosion and flood
+    source.js                 the DEM source's tiles, the view as a box to build over
+    worker.js                 newDemWorker(): one DEM worker per user
+    dem.worker.js             mosaics for task modules (field, hand); edited map tiles
+    mosaic.js                 DEM tile LRU, mosaic with ancestor fallback, terrain edits added
+    tileio.js                 DEM tile fetch + decode (fingerprint-safe)
+    route.js                  DEM routing: Priority-Flood fill, accumulation, flow direction (pure)
+    deltas.js                 terrain-edit deltas: resampling onto a grid, DEM + PNG encoding (pure)
     terrain.js                terrain-edit store, flowdem:// protocol, map tile refresh
-    terrain.worker.js         edited DEM tiles for the map: original + edits → PNG
-    brush.js                  raise / lower / rain brushes
-  fim/
-    fim.js                    NWM-run flood map: HAND field per view, depth image per timestep
-    stage.js                  stage from flow / velocity or depth through the RouteLink channel (pure)
-    gpupaint.js               WebGL2 depth image: HAND + reach textures, per-step stage texture
-  nexrad/
-    source.js                 bucket listings, scan download, worker fan-out + tilt merge
-    layer.js                  deck.gl PointCloudLayer per radar (via map/deck.js)
-    products.js               moment labels, ranges, colour ramps
-    birds.js                  bird-mode profile: density + VAD solve, sun elevation
-    surface.js                bird-mode surface context (rain, 10 m wind) from loaded forcings
-  winds/
-    openmeteo.js              Open-Meteo pressure-level fetch + cache, wind interpolation
-    sites.js                  station dots/labels, click to pick
-    stations.json             station table (GeoJSON), see its `source` field
   sim/
     network.js                live routing: reach collection, step loop, paint + panel
     sim.worker.js             owns the wasm Network; steps it off the main thread

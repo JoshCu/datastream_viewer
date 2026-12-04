@@ -2,13 +2,12 @@
 // App bootstrap: create the map, bind map + DOM event listeners.
 // ====================================================================
 import { state, forcingState, setMap } from "../state.js";
-import { GAGE_LAYER, FORCING_LAYER, USGS_SITES_LAYER, REACH_SETS } from "../config.js";
+import { GAGE_LAYER, FORCING_LAYER, REACH_SETS } from "../config.js";
 import { updateIncomingStyle } from "./basemap-style.js";
 import {
   activeReachSource,
   applyResultsPaint,
   invalidateResultsView,
-  scheduleFeatureStateUpdate,
   scheduleTilePaint,
   syncPaintToDataset,
 } from "./paint.js";
@@ -18,30 +17,16 @@ import {
   onFlowpathHover,
   onFlowpathLeave,
   onFlowpathClick,
-  runLayerVisible,
-  toggleRunLayer,
   onGageClick,
   onGageHover,
   onGageLeave,
-  onUsgsSiteClick,
-  onUsgsSiteHover,
-  onUsgsSiteLeave,
   invalidateCanvasBox,
-  TerrainControl,
-  HydrofabricControl,
+  watchTerrain,
   refreshTooltip,
 } from "./interactions.js";
-import { flowUnits, onFlowUnitsChange, setFlowUnits } from "../units.js";
-import { GageControl, updateGageFilter, addGageIcon, scheduleNwmGageHarvest } from "./gages.js";
+import { onFlowUnitsChange } from "../units.js";
+import { updateGageFilter, addGageIcon, scheduleNwmGageHarvest, watchUsgsSites } from "./gages.js";
 import { SearchControl } from "./search.js";
-import { setupUsgsSites } from "./usgssites.js";
-import { setupUsgsDensity } from "./usgsdensity.js";
-import { loadUsgsCatalog } from "../data/usgscatalog.js";
-import { setupUsgsPanel } from "../ui/usgspanel.js";
-import { setupHuc } from "./huc.js";
-import { setupHucPanel } from "../ui/hucpanel.js";
-import { setupGpkgPanel } from "../ui/gpkgpanel.js";
-import { setupExportPanel } from "../ui/exportpanel.js";
 import { setupAnnotatePanel } from "../ui/annotatepanel.js";
 import { addImageResolver, resolveImage } from "./images.js";
 import { setupStylePanel } from "../ui/stylepanel.js";
@@ -49,37 +34,37 @@ import { setupS3Browser } from "../s3/browser.js";
 import { setupUploadPanel } from "../ui/upload.js";
 import { loadConus, preloadParquetWasm } from "../data/loader.js";
 import { onActiveDatasetChange } from "../data/sources.js";
-import {
-  updateLegend,
-  initCollapsiblePanels,
-  syncPanelsToDataset,
-} from "../ui/panels.js";
+import { initCollapsiblePanels } from "../ui/panels.js";
+import { refreshRunPanel, setupRunPanel, syncRunPanel } from "../ui/runpanel.js";
 import { setupRunTimeline, syncTimeToDataset } from "../ui/time.js";
-import { setupTimeline, redrawTimeline } from "../ui/timelinedock.js";
+import { setupTimeline } from "../ui/timelinedock.js";
 import { setupHydrograph, closeHydrograph } from "../ui/hydrograph.js";
 import { setupSimPanel, scheduleSimRebuild, stopSimForDataset } from "../sim/network.js";
 import { setupBrush } from "../sim/brush.js";
 import { setupSimRain } from "../sim/rain.js";
 import { forcingTileLoaded, invalidateForcingView } from "../forcing/paint.js";
 import { setupForcingPanel, onForcingHover, onForcingLeave } from "../ui/forcingpanel.js";
-import { setupForcingPlot } from "../ui/forcingplot.js";
+import { setupCoreHydroProviders } from "../ui/hydrocore.js";
+import { setupRetroHydro } from "../ui/retrohydro.js";
+import { setupRainHydro } from "../rain/hydro.js";
+import { setupForcingHydro } from "../forcing/hydro.js";
 import { setupNwmPanel } from "../ui/nwmpanel.js";
 import { setupContextMenu } from "../ui/contextmenu.js";
-import { setupNexradPanel } from "../ui/nexradpanel.js";
-import { setupWindsPanel } from "../ui/windspanel.js";
-import { setupFloodPanel } from "../ui/floodpanel.js";
 import { syncGridToDataset } from "./grid.js";
-import { setupFlowPanel } from "../ui/flowpanel.js";
-import { setupErosionPanel } from "../ui/erosionpanel.js";
-import { setRunColormapId } from "../ui/colormap.js";
+import { setupTerrainEdits } from "../dem/terrain.js";
 import { initialMapView, syncMapView } from "../ui/url.js";
 import { setupPanelSettings } from "../ui/panelsettings.js";
-import { writeUrl as writeLayersUrl } from "./layerprefs.js";
+import { setupSharePanel } from "../ui/sharepanel.js";
+import { setupLayerEntries } from "./layers.js";
+import { setupLayersMenu } from "../ui/layersmenu.js";
+import { setupStyleWindow } from "../ui/stylewindow.js";
 import { syncCredits } from "./credits.js";
 import { invalidateRainView, rainDivideTileLoaded, restoreRainAfterStyle } from "../rain/rain.js";
 import { setupRainPanel } from "../ui/rainpanel.js";
-import { registerPanelLayer, syncPanelLayers } from "../ui/panellayers.js";
 import { setupOverlayTooltip } from "../ui/overlaytooltip.js";
+import { setupFileDrops } from "../ui/files.js";
+import { watchSettled } from "./settled.js";
+import { bootPlugins } from "../plugins/host.js";
 
 
 // maplibregl and pmtiles are globals provided by CDN scripts in index.html.
@@ -96,24 +81,26 @@ let rangeStale = false;
 function refitColorRange() {
   if (!measureView()) return;
   applyResultsPaint();
-  updateLegend();
+  refreshRunPanel();
 }
 
 export function init() {
   // Before anything that can fail on a missing CDN library: it also uncovers
   // the panels (panel-layout-pending).
   setupPanelSettings();
+  setupSharePanel();
+  // Before any run is announced: its `run` setting sets what's painted.
+  setupRunPanel();
 
   // Each module owns its own reaction to the active run changing; the loader
   // just announces it. Order matters only in that a live sim must hand the
   // flowpaths paint back before syncPaintToDataset saves it as the original,
   // and the timeline may seek the new run, so it goes after the paint.
   onActiveDatasetChange(stopSimForDataset);
-  onActiveDatasetChange(syncPanelsToDataset);
+  onActiveDatasetChange(syncRunPanel);
   onActiveDatasetChange(syncGridToDataset); // before paint: it adds the layer painted
   onActiveDatasetChange(syncPaintToDataset);
   onActiveDatasetChange(updateGageFilter);
-  onActiveDatasetChange(syncPanelLayers);
   onActiveDatasetChange(syncTimeToDataset);
   onActiveDatasetChange(() => {
     rangeStale = true;
@@ -139,6 +126,7 @@ export function init() {
     zoomLevelsToOverscale: undefined,
   });
   setMap(map);
+  watchSettled();
   syncCredits();
   map.on("style.load", restoreRainAfterStyle);
   addImageResolver(addGageIcon);
@@ -157,10 +145,11 @@ export function init() {
       })
   );
 
-  // Terrain + hillshade share one group, as do flowpaths + catchments.
-  map.addControl(new TerrainControl());
-  map.addControl(new HydrofabricControl());
-  map.addControl(new GageControl());
+  // Base map, network and gage layers: rows in the layers menu.
+  setupLayerEntries();
+  watchTerrain();
+  setupLayersMenu();
+  setupStyleWindow();
 
   // Catchment click -> forcing plot; the forcing hover readout. The upstream
   // highlight moved to the right-click menu (ui/contextmenu.js).
@@ -180,10 +169,8 @@ export function init() {
   map.on("click", GAGE_LAYER, onGageClick);
   map.on("mousemove", GAGE_LAYER, onGageHover);
   map.on("mouseleave", GAGE_LAYER, onGageLeave);
-  // Every USGS site with a continuous record (map/usgssites.js).
-  map.on("click", USGS_SITES_LAYER, onUsgsSiteClick);
-  map.on("mousemove", USGS_SITES_LAYER, onUsgsSiteHover);
-  map.on("mouseleave", USGS_SITES_LAYER, onUsgsSiteLeave);
+  // The USGS plugin's sites colour and filter them once it's on.
+  watchUsgsSites();
 
   // A camera move only marks cameraMoved; the full-viewport requery of each
   // painter is deferred to idle so it happens once when the pan settles, not
@@ -231,20 +218,11 @@ export function init() {
   // Keep the camera in the URL. Not written until the first move, so a plain
   // visit's URL stays plain.
   map.on("moveend", () => syncMapView(map));
-  // Each layer control applies its starting state on load; then put the
-  // whole set in the URL, so the link reproduces it.
-  map.once("load", writeLayersUrl);
 
   // Warm the shared parquet-wasm binary once the map has settled, so its 6.5MB
   // fetch doesn't contend with the basemap style, glyphs and first tiles. It
   // still lands long before any Parquet/CONUS load can be requested.
   map.once("idle", preloadParquetWasm);
-  // Likewise the USGS site catalog: instant from IndexedDB after the first
-  // visit, ~6 MB from the API (in a worker) when missing or a day old.
-  setupUsgsSites();
-  setupUsgsDensity();
-  setupHuc();
-  map.once("idle", () => loadUsgsCatalog());
 
   setupEventListeners();
   setupTimeline();
@@ -257,76 +235,30 @@ export function init() {
   setupRainPanel();
   setupHydrograph();
   setupForcingPanel();
-  setupForcingPlot();
+  setupCoreHydroProviders();
+  setupRetroHydro();
+  setupRainHydro();
+  setupForcingHydro();
   setupContextMenu();
-  setupNexradPanel();
-  setupWindsPanel();
-  setupFloodPanel();
-  setupFlowPanel();
-  setupErosionPanel();
-  setupUsgsPanel();
-  setupHucPanel();
-  setupGpkgPanel();
+  // Terrain edits are the core's (the erosion plugin and its brushes make
+  // them; flood and the particles read them).
+  setupTerrainEdits();
   setupAnnotatePanel();
-  setupExportPanel();
   setupStylePanel();
   setupSimPanel();
   setupBrush();
   setupSimRain();
   setupOverlayTooltip();
-  registerPanelLayer("dataPanel", {
-    name: "the run",
-    isShowing: runLayerVisible,
-    canToggle: () => !!state.data,
-    toggle: toggleRunLayer,
-  });
+  setupFileDrops();
+
+  // Last: plugins build on everything above (docs/plugins.md).
+  bootPlugins().catch((err) => console.error("Plugins failed to boot", err));
 }
 
 function setupEventListeners() {
-  // Scoped to the variable picker: other panels (erosion tools) reuse the
-  // .var-btn look for their own buttons.
-  document.querySelectorAll("#varSelector .var-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (btn.disabled) return;
-      document
-        .querySelectorAll("#varSelector .var-btn")
-        .forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.variable = btn.dataset.var;
-      updateLegend();
-      applyResultsPaint();
-      // scheduleFeatureStateUpdate() ends in refreshTooltip(), so the tooltip
-      // picks up the new variable without a second call here.
-      scheduleFeatureStateUpdate();
-      redrawTimeline(); // the run's clip draws this variable's total
-    });
-  });
-
-  // The color scale only changes the paint expression (which reads
-  // feature-state), so no feature-state re-apply is needed.
-  document.getElementById("scaleSelect").addEventListener("change", (e) => {
-    state.scale = e.target.value;
-    applyResultsPaint();
-    updateLegend();
-  });
-  document.getElementById("rangeSelect").addEventListener("change", (e) => {
-    state.colorRange = e.target.value;
-    measureView();
-    applyResultsPaint();
-    updateLegend();
-  });
-  document.getElementById("colormapSelect").addEventListener("change", (e) => {
-    setRunColormapId(e.target.value);
-    applyResultsPaint();
-    updateLegend();
-  });
-
   // Flow units only change what's shown; the data and paint stay in m³/s.
-  const unitsSelect = document.getElementById("flowUnitsSelect");
-  unitsSelect.value = flowUnits();
-  unitsSelect.addEventListener("change", (e) => setFlowUnits(e.target.value));
+  // The picker is the Run panel's (ui/variablecontrol.js).
   onFlowUnitsChange(() => {
-    updateLegend();
     refreshTooltip();
   });
 

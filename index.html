@@ -42,10 +42,14 @@
         document.querySelector('.sidebar').classList.toggle('hide');
     }
     // Keep the panels out of sight until a saved layout is applied, which waits
-    // on the CDN module above (src/ui/panelsettings.js).
-    if (document.cookie.includes('panelLayout=')) {
-        document.documentElement.classList.add('panel-layout-pending');
-    }
+    // on the CDN module above (src/ui/panelsettings.js): the `panels` setting
+    // in the settings store (src/ui/settings.js), or the cookie it replaced.
+    try {
+        var saved = JSON.parse(localStorage.getItem('settings') || '{}');
+        if ((saved && saved.panels) || document.cookie.includes('panelLayout=')) {
+            document.documentElement.classList.add('panel-layout-pending');
+        }
+    } catch (e) {}
     </script>
   </head>
   <body>
@@ -60,6 +64,15 @@
               <path d="M2 12l10 5 10-5" />
             </svg>
             <span>Datastream Viewer</span>
+            <button id="shareBtn" type="button" title="Share this view" aria-label="Share this view" aria-expanded="false" aria-controls="sharePopover">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+                <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+              </svg>
+            </button>
             <button id="panelSettingsBtn" type="button" title="Panel settings" aria-label="Panel settings" aria-expanded="false" aria-controls="panelSettings">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                 <line x1="4" y1="6" x2="20" y2="6" />
@@ -85,16 +98,30 @@
           <ul id="panelSettingsList"></ul>
         </div>
 
+        <!-- A link to this view with the chosen settings (src/ui/sharepanel.js). -->
+        <div class="panel-settings share-popover" id="sharePopover" hidden>
+          <div class="panel-settings-header">
+            <span>Share this view</span>
+          </div>
+          <ul id="shareList"></ul>
+          <div class="share-link">
+            <input id="shareLink" type="text" readonly aria-label="Link to share" />
+            <div class="share-actions">
+              <button id="shareCopy" type="button">Copy</button>
+              <a id="shareOpen" href="#" target="_blank" rel="noopener">Open in new tab</a>
+            </div>
+          </div>
+        </div>
+
           <div class="sidebar-content">
-          <!-- Data Info Panel -->
-          <div class="panel" id="dataPanel" style="display: none">
+          <!-- The run (src/ui/runpanel.js): what's loaded, and how it's
+               coloured, through the variable control (ui/variablecontrol.js). -->
+          <div class="panel" id="runPanel" style="display: none">
             <h3 class="panel-title">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                <line x1="3" y1="9" x2="21" y2="9" />
-                <line x1="9" y1="21" x2="9" y2="9" />
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
               </svg>
-              Dataset Info
+              Run
             </h3>
             <div class="data-grid">
               <div class="data-item">
@@ -110,64 +137,9 @@
                 <div class="data-value" id="refTime">-</div>
               </div>
             </div>
+            <div id="runVariableControl"></div>
           </div>
-  
-          <!-- Variable Selection -->
-          <div class="panel" id="varPanel" style="display: none">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-              </svg>
-              Display Variable
-            </h3>
-            <div class="variable-selector" id="varSelector">
-              <button class="var-btn active" data-var="flow">Flow</button>
-              <button class="var-btn" data-var="velocity">Velocity</button>
-              <button class="var-btn" data-var="depth">Depth</button>
-            </div>
-  
-            <div class="scale-select-wrap">
-              <label class="scale-label" for="scaleSelect">Color scale</label>
-              <select id="scaleSelect" class="select scale-select">
-                <option value="linear">Linear</option>
-                <option value="log">Log</option>
-                <option value="sqrt">Square root (√)</option>
-                <option value="cbrt">Cube root (∛)</option>
-                <option value="symlog">Symlog</option>
-                <option value="quantile">Quantile (rank)</option>
-                <option value="quantile-classes">Quantile classes</option>
-                <option value="jenks">Natural breaks (Jenks)</option>
-              </select>
-            </div>
-            <div class="scale-select-wrap">
-              <label class="scale-label" for="rangeSelect">Range</label>
-              <select id="rangeSelect" class="select scale-select">
-                <option value="view">Reaches in view</option>
-                <option value="run">Whole run</option>
-              </select>
-            </div>
-            <div class="scale-select-wrap">
-              <!--<label class="scale-label" for="colormapSelect">Colours</label>-->
-              <select id="colormapSelect" class="select scale-select"></select>
-            </div>
-            <div class="scale-select-wrap">
-              <label class="scale-label" for="flowUnitsSelect">Flow units</label>
-              <select id="flowUnitsSelect" class="select scale-select">
-                <option value="cms">m³/s</option>
-                <option value="cfs">ft³/s</option>
-              </select>
-            </div>
-  
-            <div class="legend">
-              <div class="legend-title" id="legendTitle">Flow (m³/s)</div>
-              <div class="legend-gradient" id="legendGradient"></div>
-              <div class="legend-labels">
-                <span id="legendMin">0</span>
-                <span id="legendMax">100</span>
-              </div>
-            </div>
-          </div>
-  
+
           <!-- S3 Browser Panel -->
           <div class="panel collapsed" id="s3Panel" data-url-key="s3">
             <h3 class="panel-title">
@@ -581,204 +553,6 @@
             </div>
           </div>
 
-          <!-- USGS gages (src/data/usgscatalog.js, src/map/usgssites.js,
-               src/ui/usgspanel.js): every site with a continuous record,
-               coloured and filtered by what it observes. -->
-          <div class="panel collapsed" id="usgsPanel" data-url-key="gages">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="3" />
-                <circle cx="12" cy="12" r="8" />
-              </svg>
-              USGS Gages
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <div class="status" id="usgsStatus">
-                <span class="status-dot" id="usgsStatusDot"></span>
-                <span id="usgsStatusText">Waiting for the map…</span>
-              </div>
-              <!-- One row per observation type, built by usgspanel.js. -->
-              <div class="usgs-types" id="usgsTypes"></div>
-              <div class="nexrad-row">
-                <button class="btn secondary" id="usgsAllBtn">Show all</button>
-                <button class="btn secondary" id="usgsNoneBtn">Hide all</button>
-                <button class="btn secondary" id="usgsRefreshBtn" title="Fetch a fresh site list from USGS">Refresh</button>
-              </div>
-              <!-- Which series count (a period and a minimum record length),
-                   and which sites (drainage area). -->
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="usgsPeriod">Period</label>
-                <select id="usgsPeriod" class="select scale-select">
-                  <option value="recent" id="usgsRecentOption">Reporting recently</option>
-                  <option value="all">Any time</option>
-                  <option value="range">Between dates</option>
-                </select>
-              </div>
-              <div id="usgsRange" hidden>
-                <div class="usgs-range">
-                  <input type="date" id="usgsFrom" class="select" title="From (blank = no start)" />
-                  <span>–</span>
-                  <input type="date" id="usgsTo" class="select" title="To (blank = no end)" />
-                </div>
-                <label class="usgs-type usgs-active">
-                  <input type="checkbox" id="usgsCover" />
-                  <span>Record spans the whole range</span>
-                </label>
-              </div>
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="usgsMinYears">Min record</label>
-                <input type="number" id="usgsMinYears" class="select scale-select" min="0" step="1" placeholder="any" />
-                <span class="scale-label">years</span>
-              </div>
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="usgsMinArea">Drainage</label>
-                <div class="usgs-range usgs-area">
-                  <input type="number" id="usgsMinArea" class="select" min="0" placeholder="min" title="Minimum drainage area (mi²)" />
-                  <span>–</span>
-                  <input type="number" id="usgsMaxArea" class="select" min="0" placeholder="max" title="Maximum drainage area (mi²)" />
-                </div>
-                <span class="scale-label">mi²</span>
-              </div>
-              <!-- From the USGS station descriptions and GAGES-II
-                   (src/data/usgsdams.json, scripts/usgs-dams.js). -->
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="usgsDams">Dams</label>
-                <select id="usgsDams" class="select scale-select" title="Below a dam: from each site's USGS station description. No dams upstream: no National Inventory of Dams dams in the watershed (GAGES-II, 2009), or the description says there's no regulation">
-                  <option value="any">Any</option>
-                  <option value="below">Just below a dam</option>
-                  <option value="notBelow">Not just below a dam</option>
-                  <option value="noDams">No dams upstream</option>
-                </select>
-              </div>
-              <div id="usgsBelowRow" hidden>
-                <div class="scale-select-wrap">
-                  <label class="scale-label" for="usgsBelowMi">Within</label>
-                  <input type="number" id="usgsBelowMi" class="select scale-select" min="0" step="0.5" title="Maximum distance below the dam, as the station description gives it" />
-                  <span class="scale-label">mi</span>
-                </div>
-              </div>
-              <!-- From the hydrofabric's gage tiles and NWM's gage_id
-                   (src/data/networkgages.json, scripts/network-gages.js). -->
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="usgsNetwork">Network</label>
-                <select id="usgsNetwork" class="select scale-select" title="Only sites on a reach of this routing network">
-                  <option value="any">Any site</option>
-                  <option value="nextgen">On NextGen flowpaths</option>
-                  <option value="nwm">On NWM reaches</option>
-                </select>
-              </div>
-              <div class="usgs-list-row">
-                <span class="usgs-shown" id="usgsShown"></span>
-                <button class="btn secondary usgs-icon-btn" id="usgsCopyBtn" title="Copy the shown sites to the clipboard (tab-separated)" aria-label="Copy site list">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="9" y="9" width="12" height="12" rx="2" />
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                  </svg>
-                </button>
-                <button class="btn secondary usgs-icon-btn" id="usgsSaveBtn" title="Save the shown sites as CSV" aria-label="Save site list">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                </button>
-              </div>
-              <!-- The shown sites as a heatmap (src/map/usgsdensity.js). -->
-              <label class="usgs-type">
-                <input type="checkbox" id="usgsDensityOn" />
-                <span>Density heatmap</span>
-              </label>
-              <div id="usgsDensityControls" hidden>
-                <div class="scale-select-wrap">
-                  <label class="scale-label" for="usgsDensityRadius">Radius</label>
-                  <select id="usgsDensityRadius" class="select scale-select" title="How far each site's influence reaches. Zoomed far out it grows, so the kernels stay smooth on screen; the colours still mean the same density">
-                    <option value="10">10 km</option>
-                    <option value="25">25 km</option>
-                    <option value="50">50 km</option>
-                    <option value="100">100 km</option>
-                  </select>
-                </div>
-                <div class="scale-select-wrap">
-                  <label class="scale-label" for="usgsDensityMax">Full scale</label>
-                  <select id="usgsDensityMax" class="select scale-select" title="The density at the top of the colour ramp">
-                    <option value="2">2 per 1000 km²</option>
-                    <option value="5">5 per 1000 km²</option>
-                    <option value="10">10 per 1000 km²</option>
-                    <option value="20">20 per 1000 km²</option>
-                    <option value="50">50 per 1000 km²</option>
-                  </select>
-                </div>
-                <div class="legend">
-                  <div class="legend-title">Shown sites per 1000 km²</div>
-                  <div class="legend-gradient" id="usgsDensityBar"></div>
-                  <div class="legend-labels">
-                    <span>0</span>
-                    <span id="usgsDensityMid"></span>
-                    <span id="usgsDensityTop"></span>
-                  </div>
-                  <div class="usgs-shown" id="usgsDensityLone"></div>
-                </div>
-              </div>
-              <p class="info-text">
-                Every USGS site with a continuous record, from the Water Data API
-                (cached in the browser, refreshed daily). Period and record length
-                apply per parameter, from its first to last value (gaps aren't
-                known); sites with no drainage area drop out once a bound is set.
-                The counts and the copied/saved list follow the filters. A dot takes the colour of
-                the first shown type it observes; larger, dark-ringed dots are gages
-                on the loaded run's reaches, filtered and coloured the same way. The heatmap
-                follows the same filters, so set Network to find where a network's gages
-                cluster; it's for regional patterns and fades out by zoom 12. Search names, rivers or site numbers with the
-                magnifier at the top right.
-              </p>
-            </div>
-          </div>
-
-          <!-- Uploaded GeoPackages (src/map/gpkg.js, src/ui/gpkgpanel.js). -->
-          <div class="panel collapsed" id="gpkgPanel" data-url-key="gpkg">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-                <path d="M12 3l9 5-9 5-9-5z" />
-                <path d="M3 13l9 5 9-5" />
-                <path d="M3 17.5l9 5 9-5" />
-              </svg>
-              GeoPackages
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <div class="upload-zone" id="gpkgZone">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
-                  <path d="M12 3l9 5-9 5-9-5z" />
-                  <path d="M3 13l9 5 9-5" />
-                  <path d="M3 17.5l9 5 9-5" />
-                </svg>
-                <div class="upload-zone-title">Drop .gpkg files anywhere</div>
-                <div class="upload-zone-subtitle">or <span>browse files</span></div>
-              </div>
-              <input type="file" id="gpkgInput" accept=".gpkg" multiple style="display: none" />
-              <div class="upload-file-list" id="gpkgList"></div>
-              <div class="status" id="gpkgStatus">
-                <span class="status-dot" id="gpkgStatusDot"></span>
-                <span id="gpkgStatusText">Idle</span>
-              </div>
-              <p class="info-text">
-                Feature tables are read in the browser and reprojected to lon/lat from
-                the file's own SRS definitions. Nothing is uploaded anywhere.
-              </p>
-            </div>
-          </div>
-
           <!-- Map annotations (src/annotate/, src/ui/annotatepanel.js). -->
           <div class="panel collapsed" id="annotPanel" data-url-key="annotate">
             <h3 class="panel-title">
@@ -871,76 +645,6 @@
             </div>
           </div>
 
-          <!-- Map export to PNG (src/map/export.js, src/ui/exportpanel.js). -->
-          <div class="panel collapsed" id="exportPanel" data-url-key="export">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                <circle cx="12" cy="13" r="4" />
-              </svg>
-              Export Image
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <div class="forcing-actions">
-                <button class="btn" id="exportDrawBtn" title="Drag a box on the map (Esc cancels)">Draw area</button>
-                <button class="btn secondary" id="exportViewBtn">Use view</button>
-                <button class="btn secondary" id="exportClearBtn">Clear</button>
-              </div>
-              <p class="export-readout" id="exportArea"></p>
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="exportZoom">Zoom</label>
-                <input type="number" id="exportZoom" class="select scale-select" min="0" max="22" step="0.5" />
-                <button type="button" class="export-mapzoom" id="exportMapZoom" title="The map's zoom now. Click to export at it."></button>
-              </div>
-              <p class="export-readout" id="exportSize"></p>
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="exportTitle">Title</label>
-                <input type="text" id="exportTitle" class="select scale-select" placeholder="none" />
-              </div>
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="exportCrs">Coordinates</label>
-                <select id="exportCrs" class="select scale-select"></select>
-              </div>
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="exportGridStep">Grid step</label>
-                <select id="exportGridStep" class="select scale-select"></select>
-              </div>
-              <p class="export-readout" id="exportGridInfo"></p>
-              <label class="usgs-type usgs-active"><input type="checkbox" id="exportFrame" checked /><span>Frame with coordinate labels</span></label>
-              <label class="usgs-type usgs-active"><input type="checkbox" id="exportGrid" /><span>Coordinate grid</span></label>
-              <div class="export-item">
-                <label class="usgs-type usgs-active"><input type="checkbox" id="exportNorth" checked /><span>North arrow</span></label>
-                <select id="exportNorthPos" class="select export-corner" data-default="tr" aria-label="North arrow corner"></select>
-              </div>
-              <div class="export-item">
-                <label class="usgs-type usgs-active"><input type="checkbox" id="exportScale" checked /><span>Scale bar</span></label>
-                <select id="exportScalePos" class="select export-corner" data-default="bl" aria-label="Scale bar corner"></select>
-              </div>
-              <div class="export-item">
-                <label class="usgs-type usgs-active"><input type="checkbox" id="exportLegend" checked /><span>Legend (the loaded run)</span></label>
-                <select id="exportLegendPos" class="select export-corner" data-default="br" aria-label="Legend corner"></select>
-              </div>
-              <label class="usgs-type usgs-active"><input type="checkbox" id="exportShadow" checked /><span>Drop shadow behind the boxes</span></label>
-              <div class="forcing-actions">
-                <button class="btn" id="exportRenderBtn" disabled>Render PNG</button>
-              </div>
-              <div class="status" id="exportStatus">
-                <span class="status-dot" id="exportStatusDot"></span>
-                <span id="exportStatusText">Idle</span>
-              </div>
-              <p class="info-text">
-                Renders the area at the chosen zoom, north up and flat, whatever the
-                screen size. Radar and flow particles aren't included.
-              </p>
-            </div>
-          </div>
-
           <!-- Map layer styles (src/map/mapstyles.js, src/ui/stylepanel.js). -->
           <div class="panel collapsed" id="stylePanel" data-url-key="styles">
             <h3 class="panel-title">
@@ -960,515 +664,11 @@
             </h3>
 
             <div class="panel-body">
-              <div id="styleGpkgSection" style="display: none">
-                <div class="style-section-title">GeoPackages</div>
-                <div id="styleGpkg"></div>
-              </div>
               <div class="style-section-title">Map layers</div>
               <div id="styleTargets"></div>
               <p class="info-text">
                 Map layer styles are saved in this browser. GeoPackage styles last
                 while the package is loaded.
-              </p>
-            </div>
-          </div>
-
-          <!-- Hydrologic unit boundaries (src/map/huc.js, src/ui/hucpanel.js). -->
-          <div class="panel collapsed" id="hucPanel" data-url-key="huc">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-                <path d="M4 7l6-3 9 2 2 8-5 6-8-1-5-5z" />
-                <path d="M10 4l1 8-8 1M11 12l6 2 4 0M11 12l-1 7" />
-              </svg>
-              HUC Boundaries
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <!-- One row per level, built by hucpanel.js. -->
-              <div class="usgs-types" id="hucLevels"></div>
-              <p class="info-text">
-                Hydrologic unit boundaries. A level appears once the map is zoomed in
-                to the zoom beside it. While this panel is open, hover the map for the
-                code and name of each shown level's unit.
-              </p>
-            </div>
-          </div>
-
-          <!-- Winds aloft (src/winds/, src/ui/windspanel.js): Open-Meteo hourly
-               pressure-level winds for one point, as a time–height arrow grid. -->
-          <div class="panel collapsed" id="windsPanel" data-url-key="winds">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 8h11a3 3 0 1 0-3-3" />
-                <path d="M3 12h16a3 3 0 1 1-3 3" />
-                <path d="M3 16h7" />
-              </svg>
-              Winds Aloft
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <div class="nexrad-row">
-                <input type="date" id="windsDate" class="select" title="Date (UTC)" />
-                <button class="btn secondary" id="windsCentreBtn" title="Winds over the map centre">Map centre</button>
-              </div>
-              <div class="status" id="windsStatus">
-                <span class="status-dot" id="windsStatusDot"></span>
-                <span id="windsStatusText">Pick a point: map centre, or right-click the map</span>
-              </div>
-              <div id="windsResult" style="display: none">
-                <div class="winds-meta">Point <span id="windsPoint">-</span></div>
-                <svg id="windsChart" role="img" aria-label="Wind by hour and pressure level"></svg>
-                <div class="winds-meta" id="windsReadout">Hover for values · click for an hour's table</div>
-                <div class="legend">
-                  <div class="legend-title">Wind speed (m/s)</div>
-                  <div class="legend-gradient" id="windsLegendGradient"></div>
-                  <div class="legend-labels"><span>0</span><span>40+</span></div>
-                </div>
-                <div class="winds-meta" id="windsHour">-</div>
-                <table id="windsTable" class="winds-table"></table>
-              </div>
-              <p class="info-text">
-                Hourly winds on pressure levels from Open-Meteo (forecast models;
-                archived back to 2021-03-23). Arrows point where the air is going.
-                Bird mode in the NEXRAD panel uses these for airspeed.
-              </p>
-            </div>
-          </div>
-
-          <!-- Flood mapping (src/ui/floodpanel.js): a water level raised and
-               lowered over the 3D terrain, as a color-relief layer on the DEM. -->
-          <div class="panel collapsed" id="floodPanel" data-url-key="flood">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M2 7c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" />
-                <path d="M2 12c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" />
-                <path d="M2 17c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0" />
-              </svg>
-              Flood mapping
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <div class="nexrad-row flood-row">
-                <span class="flood-unit">Water from</span>
-                <select id="floodMode" class="select" title="Where the water level comes from">
-                  <option value="flat">a flat level</option>
-                  <option value="nwm">the loaded run</option>
-                </select>
-              </div>
-
-              <div id="floodNwm" style="display: none">
-                <div class="nexrad-row flood-row" id="floodDepthFromRow" style="display: none">
-                  <span class="flood-unit">Depth from</span>
-                  <select id="floodDepthFrom" class="select"
-                          title="An ngen run's channel depth: t-route's own depth, or flow ÷ velocity through the reach's NWM RouteLink channel (as for an NWM run)">
-                    <option value="troute">t-route depth</option>
-                    <option value="channel">flow ÷ velocity + channel</option>
-                  </select>
-                </div>
-                <div class="nexrad-row flood-row">
-                  <span class="flood-unit">Stage above</span>
-                  <select id="floodStageFrom" class="select"
-                          title="What the DEM's river cells are taken to be: the top of the bank (in-bank flow floods nothing) or the channel bed">
-                    <option value="bankfull">bankfull</option>
-                    <option value="bed">channel bed</option>
-                  </select>
-                </div>
-                <div class="status" id="fimStatus">
-                  <span class="status-dot" id="fimStatusDot"></span>
-                  <span id="fimStatusText">Off</span>
-                </div>
-                <p class="info-text">
-                  Height above nearest drainage (HAND) is computed from the DEM in view, with the NWM
-                  flowlines burned in, so each cell knows which reach it drains to. Each timestep
-                  gives each reach a depth: for an NWM run, flow ÷ velocity is a wetted area that the
-                  reach's RouteLink channel (trapezoid + floodplain) turns into a depth; an ngen run
-                  uses t-route's depth on the flowpath at the reach's outlet (via the NextGen ↔ NWM
-                  crosswalk, 2.4 MB once), or that flowpath's flow ÷ velocity through the same NWM
-                  channel if you pick it. Cells whose HAND is below the stage are flooded. Follows
-                  the timeline.
-                </p>
-              </div>
-
-              <div id="floodFlat">
-              <div class="speed-control">
-                <label for="floodLevel">Level</label>
-                <input type="range" id="floodLevel" min="0" max="100" step="0.1" value="0" />
-                <span class="speed-value" id="floodLevelValue">-</span>
-              </div>
-              <div class="nexrad-row flood-row">
-                <input type="number" id="floodLevelInput" class="select" step="0.1"
-                       title="Water level (m)" />
-                <span class="flood-unit">m above</span>
-                <select id="floodBase" class="select" title="What the level is measured from">
-                  <option value="sea">sea level</option>
-                  <option value="ref">reference</option>
-                </select>
-              </div>
-              <div class="nexrad-row">
-                <button class="btn secondary" id="floodPickBtn"
-                        title="Click the map to use the ground there as the reference">Pick reference</button>
-                <button class="btn secondary" id="floodClearRefBtn">Clear</button>
-              </div>
-              <div class="winds-meta" id="floodRefInfo">No reference point</div>
-              <div class="winds-meta" id="floodSurface"></div>
-              <p class="info-text">
-                A flat water surface over the terrain: everything below the level is
-                flooded, whether or not it's connected to a river. The slider spans the
-                elevations in view. Pick a reference point (say, a river bank) to set the
-                level as a height above it. Hover the map for elevation and depth.
-              </p>
-              </div>
-              <div class="legend">
-                <div class="legend-title">Water depth</div>
-                <div class="legend-gradient" id="floodLegendGradient"></div>
-                <div class="legend-labels"><span>0 m</span><span id="floodLegendMax">-</span></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Flow particles (src/flow/, src/ui/flowpanel.js): runoff traced
-               down the DEM as wind-map-style deck.gl particles. -->
-          <div class="panel collapsed" id="flowPanel" data-url-key="flow">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 4c4 0 5 4 9 4s5-4 9-4" />
-                <path d="M3 11c4 0 5 4 9 4s5-4 9-4" />
-                <path d="M12 15v6" />
-                <polyline points="9 18 12 21 15 18" />
-              </svg>
-              Flow Particles (DEM runoff)
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <div class="status" id="flowStatus">
-                <span class="status-dot" id="flowStatusDot"></span>
-                <span id="flowStatusText">Open to start</span>
-              </div>
-              <div class="speed-control" title="How many particles are on screen at once">
-                <label for="flowCount">Particles</label>
-                <input type="range" id="flowCount" min="1000" max="60000" step="1000" value="15000" />
-                <span class="speed-value" id="flowCountValue">15k</span>
-              </div>
-              <div class="speed-control" title="Screen speed of a typical particle">
-                <label for="flowSpeed">Speed</label>
-                <input type="range" id="flowSpeed" min="0.1" max="5" step="0.1" value="1.5" />
-                <span class="speed-value" id="flowSpeedValue">1.5</span>
-              </div>
-              <div class="speed-control" title="How much of its heading a particle keeps from one frame to the next: higher carries it wider round bends">
-                <label for="flowMomentum">Momentum</label>
-                <input type="range" id="flowMomentum" min="0" max="0.95" step="0.05" value="0" />
-                <span class="speed-value" id="flowMomentumValue">0.00</span>
-              </div>
-              <div class="speed-control" title="Positions kept per particle">
-                <label for="flowTrail">Trail</label>
-                <input type="range" id="flowTrail" min="2" max="100" step="2" value="50" />
-                <span class="speed-value" id="flowTrailValue">50</span>
-              </div>
-              <div class="speed-control">
-                <label for="flowWidth">Width</label>
-                <input type="range" id="flowWidth" min="0.5" max="5" step="0.25" value="2.25" />
-                <span class="speed-value" id="flowWidthValue">2.25px</span>
-              </div>
-              <div class="speed-control">
-                <label for="flowOpacity">Opacity</label>
-                <input type="range" id="flowOpacity" min="0.05" max="1" step="0.05" value="0.35" />
-                <span class="speed-value" id="flowOpacityValue">0.35</span>
-              </div>
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="flowSpeedModel">Speed</label>
-                <select id="flowSpeedModel" class="select scale-select">
-                  <option value="manning">Slope + river size</option>
-                  <option value="slope">Slope only (√S)</option>
-                </select>
-              </div>
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="flowColorBy">Colour by</label>
-                <select id="flowColorBy" class="select scale-select">
-                  <option value="acc">Upstream area</option>
-                  <option value="speed">Speed</option>
-                </select>
-              </div>
-              <div class="scale-select-wrap">
-                <label class="scale-label" for="flowColormap">Colours</label>
-                <select id="flowColormap" class="select scale-select"></select>
-              </div>
-              <div class="scale-select-wrap" title="DEM resolution the flow is routed at, relative to the map zoom">
-                <label class="scale-label" for="flowDetail">Detail</label>
-                <select id="flowDetail" class="select scale-select">
-                  <option value="-2">Coarse (4 px per cell)</option>
-                  <option value="-1">Normal (2 px per cell)</option>
-                  <option value="0">Fine (1 px per cell)</option>
-                </select>
-              </div>
-              <div
-                class="scale-select-wrap"
-                title="DEM tiles: the raw elevation tiles the flow is routed from. Flow direction: the routed field, one pixel per cell; hue is the downhill direction (red east, lime north, cyan west, violet south), brightness the upstream area"
-              >
-                <label class="scale-label" for="flowDebug">Debug</label>
-                <select id="flowDebug" class="select scale-select">
-                  <option value="off">Off</option>
-                  <option value="rgb">DEM tiles (RGB)</option>
-                  <option value="dir">Flow direction</option>
-                </select>
-              </div>
-              <div
-                class="scale-select-wrap"
-                title="Where the particles are stepped: a WebGPU compute shader (when the browser has WebGPU) or JavaScript on the CPU"
-              >
-                <label class="scale-label" for="flowCompute">Compute</label>
-                <select id="flowCompute" class="select scale-select">
-                  <option value="gpu">GPU (WebGPU)</option>
-                  <option value="cpu">CPU</option>
-                </select>
-              </div>
-              <div class="legend">
-                <div class="legend-gradient" id="flowLegendGradient"></div>
-                <div class="legend-labels"><span id="flowLegendMin">-</span><span id="flowLegendMax">-</span></div>
-              </div>
-              <p class="info-text">
-                Rain falls evenly over the view and runs downhill over the map's own
-                elevation tiles. Pits and flats are filled so water always finds a way
-                out, and the particles collect into the drainage network, so the rivers
-                draw themselves. Particles move faster on steeper ground (√slope); in
-                Manning mode bigger rivers move faster too. The field is rebuilt for the
-                view after each move, and areas where the elevation data is coarser use
-                its nearest coarser tiles.
-              </p>
-            </div>
-          </div>
-
-          <!-- Particle erosion (src/flow/terrain.js, src/flow/brush.js,
-               src/ui/erosionpanel.js): the flow particles share speed, erode
-               and deposit, editing the map's DEM tiles. -->
-          <div class="panel collapsed" id="erosionPanel" data-url-key="erosion">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M2 20l6-10 4 6 3-4 7 8z" />
-                <path d="M14 5c1.5 0 2 1.5 3.5 1.5S19 5 21 5" />
-              </svg>
-              Particle Erosion
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <div class="status" id="erosionStatus">
-                <span class="status-dot" id="erosionStatusDot"></span>
-                <span id="erosionStatusText">Terrain unedited</span>
-              </div>
-              <div class="speed-control" title="Screen speed of a typical particle (the same as the Flow Particles panel's)">
-                <label for="eroSpeed">Speed</label>
-                <input type="range" id="eroSpeed" min="0.1" max="5" step="0.1" value="1.5" />
-                <span class="speed-value" id="eroSpeedValue">1.5</span>
-              </div>
-              <div class="speed-control" title="How much of its speed and heading a particle keeps from one frame to the next (the same as the Flow Particles panel's)">
-                <label for="eroMomentum">Momentum</label>
-                <input type="range" id="eroMomentum" min="0" max="0.95" step="0.05" value="0" />
-                <span class="speed-value" id="eroMomentumValue">0.00</span>
-              </div>
-              <p class="info-text">Interaction</p>
-              <div class="speed-control" title="Particles about this close together (screen px) share their speed">
-                <label for="eroRange">Reach</label>
-                <input type="range" id="eroRange" min="2" max="40" step="1" value="8" />
-                <span class="speed-value" id="eroRangeValue">8px</span>
-              </div>
-              <div class="speed-control" title="How much of the gap to its neighbours' mean speed a particle closes each frame: fast river water carries slow water along">
-                <label for="eroTransfer">Share</label>
-                <input type="range" id="eroTransfer" min="0" max="0.5" step="0.01" value="0.1" />
-                <span class="speed-value" id="eroTransferValue">0.10</span>
-              </div>
-              <p class="info-text">Erosion</p>
-              <div class="speed-control" title="Metres taken from the ground a particle runs into, per unit of speed it loses there (a typical particle stopping head-on loses 1)">
-                <label for="eroRate">Erode</label>
-                <input type="range" id="eroRate" min="0" max="0.5" step="0.005" value="0.05" />
-                <span class="speed-value" id="eroRateValue">0.050 m</span>
-              </div>
-              <div class="speed-control" title="How much steeper ground resists: mud and sand collect on the flats, rock stands on the slopes. Erodibility is 1 / (1 + hardness × slope / 5%)">
-                <label for="eroHardness">Hardness</label>
-                <input type="range" id="eroHardness" min="0" max="10" step="0.5" value="2" />
-                <span class="speed-value" id="eroHardnessValue">2.0</span>
-              </div>
-              <div class="speed-control" title="Metres of its carried sediment a particle drops each frame where it is; the rest settles where it ends">
-                <label for="eroDeposit">Deposit</label>
-                <input type="range" id="eroDeposit" min="0" max="0.02" step="0.0005" value="0.002" />
-                <span class="speed-value" id="eroDepositValue">0.0020 m</span>
-              </div>
-              <div class="speed-control" title="Seconds between applying the erosion to the terrain and rerouting the flow over it">
-                <label for="eroInterval">Apply every</label>
-                <input type="range" id="eroInterval" min="0.5" max="10" step="0.5" value="2" />
-                <span class="speed-value" id="eroIntervalValue">2.0 s</span>
-              </div>
-              <p class="info-text">Brush (drag on the map)</p>
-              <div class="variable-selector" id="eroTools">
-                <button class="var-btn active" data-tool="none">Off</button>
-                <button class="var-btn" data-tool="raise">Raise</button>
-                <button class="var-btn" data-tool="lower">Lower</button>
-                <button class="var-btn" data-tool="rain">Rain</button>
-              </div>
-              <div class="speed-control" title="Brush diameter, screen px">
-                <label for="eroSize">Size</label>
-                <input type="range" id="eroSize" min="10" max="300" step="5" value="80" />
-                <span class="speed-value" id="eroSizeValue">80px</span>
-              </div>
-              <div class="speed-control" title="Metres a second raised or lowered at the brush centre">
-                <label for="eroStrength">Strength</label>
-                <input type="range" id="eroStrength" min="1" max="200" step="1" value="20" />
-                <span class="speed-value" id="eroStrengthValue">20 m/s</span>
-              </div>
-              <button class="btn secondary" id="eroResetBtn" style="margin-top: 8px">Reset terrain</button>
-              <p class="info-text">
-                Works on the Flow Particles (opening this opens them). Particles that turn
-                or stop lose speed against the ground they run into, and erode it in
-                proportion; they carry what they take and drop it as they go, and at the
-                sea. The erosion is applied to the map's own elevation tiles (3D terrain
-                and hillshade) every few seconds, and the flow is rerouted over it.
-                Edits stay until Reset terrain.
-              </p>
-            </div>
-          </div>
-
-          <!-- NEXRAD Level II (src/nexrad/, src/ui/nexradpanel.js): volume scans
-               from the public Unidata bucket as deck.gl 3D point clouds, one per
-               chosen station. -->
-          <div class="panel collapsed" id="nexradPanel" data-url-key="nexrad">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="2" />
-                <path d="M16.24 7.76a6 6 0 0 1 0 8.49" />
-                <path d="M7.76 16.24a6 6 0 0 1 0-8.49" />
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                <path d="M4.93 19.07a10 10 0 0 1 0-14.14" />
-              </svg>
-              NEXRAD Radar (3D)
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <div class="nexrad-row">
-                <input type="date" id="nexradDate" class="select" title="Date (UTC)" />
-                <button
-                  class="play-btn nexrad-step"
-                  id="nexradLockBtn"
-                  aria-pressed="false"
-                  title="Unlocked: each station steps on its own"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="5" y="11" width="14" height="10" rx="2" />
-                    <path id="nexradLockShackle" d="M8 11V7a4 4 0 0 1 7.75-1.4" />
-                  </svg>
-                </button>
-              </div>
-              <!-- One row per station (station, ‹ scan ›, remove), built by nexradpanel.js. -->
-              <div id="nexradRadars"></div>
-              <div class="forcing-actions">
-                <button class="btn secondary" id="nexradAddBtn" title="Show another radar (or click a station dot)">Add station</button>
-                <button class="btn secondary" id="nexradLatestBtn" title="Today's most recent scans">Latest</button>
-                <button class="btn secondary" id="nexradClearBtn" disabled>Clear</button>
-              </div>
-
-              <div class="status" id="nexradStatus">
-                <span class="status-dot" id="nexradStatusDot"></span>
-                <span id="nexradStatusText">Pick a date and a station</span>
-              </div>
-
-              <div id="nexradControls" style="display: none">
-                <div class="scale-select-wrap">
-                  <label class="scale-label" for="nexradProduct">Product</label>
-                  <select id="nexradProduct" class="select scale-select">
-                    <option value="REF">Reflectivity</option>
-                    <option value="VEL">Radial velocity</option>
-                    <option value="ZDR">Differential reflectivity</option>
-                    <option value="RHO">Correlation coefficient</option>
-                    <option value="BIRD">Birds (density)</option>
-                  </select>
-                </div>
-                <div class="scale-select-wrap">
-                  <label class="scale-label" for="nexradTilt">Tilt</label>
-                  <select id="nexradTilt" class="select scale-select"></select>
-                </div>
-                <div class="speed-control">
-                  <label for="nexradThreshold">Min</label>
-                  <input type="range" id="nexradThreshold" />
-                  <span class="speed-value" id="nexradThresholdValue">-</span>
-                </div>
-                <div class="speed-control" id="nexradBirdRangeRow" title="Bird mode: hide points farther than this from the radar. The profile always uses 5–40 km.">
-                  <label for="nexradBirdRange">Range</label>
-                  <input type="range" id="nexradBirdRange" min="10" max="150" step="5" value="80" />
-                  <span class="speed-value" id="nexradBirdRangeValue">80 km</span>
-                </div>
-                <div class="speed-control">
-                  <label for="nexradExaggeration">Height</label>
-                  <input type="range" id="nexradExaggeration" min="1" max="20" value="4" />
-                  <span class="speed-value" id="nexradExaggerationValue">4×</span>
-                </div>
-                <div class="speed-control">
-                  <label for="nexradPointSize">Size</label>
-                  <input type="range" id="nexradPointSize" min="1" max="20" step="0.5" value="2" />
-                  <span class="speed-value" id="nexradPointSizeValue">2px</span>
-                </div>
-                <div class="speed-control">
-                  <label for="nexradOpacity">Opacity</label>
-                  <input type="range" id="nexradOpacity" min="0.02" max="1" step="0.02" value="0.8" />
-                  <span class="speed-value" id="nexradOpacityValue">0.80</span>
-                </div>
-                <div class="speed-control" title="Make low values more transparent, so stronger returns show through">
-                  <label for="nexradFade">Fade</label>
-                  <input type="range" id="nexradFade" min="0" max="4" step="0.25" value="0" />
-                  <span class="speed-value" id="nexradFadeValue">off</span>
-                </div>
-                <div class="legend">
-                  <div class="legend-title" id="nexradLegendTitle">-</div>
-                  <div class="legend-gradient" id="nexradLegendGradient"></div>
-                  <div class="legend-labels">
-                    <span id="nexradLegendMin">-</span>
-                    <span id="nexradLegendMax">-</span>
-                  </div>
-                </div>
-                <!-- Bird mode: per-radar vertical profiles (density + VAD), built by nexradpanel.js. -->
-                <div id="nexradBirdProfiles"></div>
-              </div>
-
-              <p class="info-text">
-                Volume scans from the public NOAA NEXRAD Level II archive
-                (unidata-nexrad-level2). Each gate is drawn at its beam height; tilt
-                the map (right-drag) to see the storm structure. Hover a point for
-                its value. Add stations to show several radars at once; with the
-                lock on, stepping one snaps the others to their nearest scan.
-                Birds mode keeps reflectivity where ρHV &lt; 0.95 (not rain), as
-                birds/km³ (11 cm² per bird), out to the chosen range, with a
-                per-height profile and VAD ground speed and heading from gates
-                5–40 km out. Far gates are drawn but undercount: the beam
-                overshoots and outgrows the migration layer. With forcings loaded,
-                the profile shows the rain and 10 m wind at the radar. Use night
-                scans, 2–4 h after sunset; without winds aloft, insects can't be
-                told apart.
               </p>
             </div>
           </div>
@@ -1590,6 +790,30 @@
       <!-- Main Content -->
       <main class="main-content">
         <div id="map"></div>
+        <!-- One style target's controls (src/ui/stylewindow.js), from a layers-menu gear. -->
+        <div class="style-window" id="styleWindow" role="dialog" aria-labelledby="styleWindowTitle" hidden>
+          <div class="style-window-header">
+            <span class="style-window-title" id="styleWindowTitle"></span>
+            <button class="style-reset" id="styleWindowReset" type="button">Reset</button>
+            <button class="style-window-close" id="styleWindowClose" type="button" aria-label="Close" title="Close (Esc)">&times;</button>
+          </div>
+          <p class="style-hint" id="styleWindowHint" hidden></p>
+          <div id="styleWindowBody"></div>
+        </div>
+        <!-- The layers menu (src/ui/layersmenu.js): an eye per layer entry. -->
+        <div class="layers-menu" id="layersMenu">
+          <div class="layers-menu-panel" id="layersMenuPanel" hidden>
+            <div class="layers-menu-header">Layers</div>
+            <div id="layersMenuList"></div>
+          </div>
+          <button id="layersMenuBtn" class="layers-menu-btn" type="button" title="Layers" aria-label="Layers" aria-expanded="false" aria-controls="layersMenuPanel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path d="M2 17l10 5 10-5" />
+              <path d="M2 12l10 5 10-5" />
+            </svg>
+          </button>
+        </div>
         <!-- Live-routing quick controls along the map's bottom, shown on mobile
              while the sim runs so they work with the sidebar hidden.
              Wired by src/sim/network.js (play/reset) and src/sim/brush.js. -->
@@ -1622,8 +846,6 @@
           <!-- One row per config.VARIABLES entry, built in map/interactions.js -->
           <div id="tooltipRows"></div>
         </div>
-        <!-- Elevation / water depth readout while the flood panel is open. -->
-        <div class="tooltip" id="floodTooltip"></div>
         <!-- Forcing / rainfall values while their panels are open (ui/overlaytooltip.js). -->
         <div class="tooltip" id="overlayTooltip"></div>
         <div class="tooltip" id="gageTooltip">
@@ -1684,8 +906,9 @@
           </div>
         </section>
 
-        <!-- Hydrograph dock: every loaded run (+ USGS obs) for the clicked
-             reach or gage. Filled in by src/ui/hydrograph.js. -->
+        <!-- Hydrograph dock: a stack of plots for the clicked reach, gage or
+             catchment, from the hydrograph providers. Filled in by
+             src/ui/hydrograph.js. -->
         <section class="hydro-dock" id="hydro-dock" aria-label="Hydrograph">
           <div class="hydro-resize" id="hydro-resize" title="Drag to resize"></div>
           <header class="hydro-header">
@@ -1747,49 +970,9 @@
               </div>
             </div>
             <aside class="hydro-side">
-              <!-- NWM reaches only (ui/hydrograph.js, data/retro.js). -->
-              <div class="hydro-section" id="hydro-retro-section" style="display: none">
-                <div class="hydro-section-title">NWM retrospective 3.0</div>
-                <div class="hydro-compare-row">
-                  <input type="date" class="hydro-select" id="hydro-retro-from"
-                         min="1979-02-01" max="2023-01-31" title="From (UTC)" />
-                  <span>–</span>
-                  <input type="date" class="hydro-select" id="hydro-retro-to"
-                         min="1979-02-01" max="2023-01-31" title="To (UTC)" />
-                </div>
-                <div class="hydro-compare-row">
-                  <button class="hydro-chip" id="hydro-retro-load">Load</button>
-                  <span class="hydro-compare-hint" id="hydro-retro-note"></span>
-                </div>
-              </div>
-              <!-- Any reach but a grid cell (ui/hydrograph.js, data/rain.js). -->
-              <div class="hydro-section" id="hydro-rain-section" style="display: none">
-                <div class="hydro-section-title">Rainfall here</div>
-                <div class="hydro-compare-row">
-                  <select class="hydro-select" id="hydro-rain-product" title="Rainfall product"></select>
-                </div>
-                <div class="hydro-compare-row">
-                  <input type="date" class="hydro-select" id="hydro-rain-from" title="From (UTC)" />
-                  <span>–</span>
-                  <input type="date" class="hydro-select" id="hydro-rain-to" title="To (UTC)" />
-                </div>
-                <div class="hydro-compare-row">
-                  <button class="hydro-chip" id="hydro-rain-load">Load</button>
-                  <span class="hydro-compare-hint" id="hydro-rain-note"></span>
-                </div>
-                <p class="hydro-compare-hint rain-credit" id="hydro-rain-credit"></p>
-              </div>
-              <!-- Hydrofabric reaches, once a forcing source is set (ui/hydrograph.js). -->
-              <div class="hydro-section" id="hydro-forcing-section" style="display: none">
-                <div class="hydro-section-title">Forcings here</div>
-                <div class="hydro-compare-row">
-                  <select class="hydro-select" id="hydro-forcing-var" title="Forcing variable"></select>
-                  <button class="hydro-chip" id="hydro-forcing-load">Show</button>
-                </div>
-                <div class="hydro-compare-row">
-                  <span class="hydro-compare-hint" id="hydro-forcing-note"></span>
-                </div>
-              </div>
+              <!-- Hydrograph providers' sections (load controls), in their
+                   order (ui/hydrograph.js syncSections). -->
+              <div id="hydro-sections"></div>
               <div class="hydro-window-note">
                 Scores over the visible window <span id="hydro-window"></span>
               </div>
@@ -1821,22 +1004,6 @@
             </aside>
           </div>
         </section>
-        <!-- Forcing plot dock: every forcing variable of the clicked
-             catchment. Filled in by src/ui/forcingplot.js. -->
-        <section class="hydro-dock forcing-dock" id="forcing-dock" aria-label="Forcings">
-          <header class="hydro-header">
-            <div class="hydro-titles">
-              <span class="hydro-title" id="forcing-title">--</span>
-              <span class="hydro-subtitle" id="forcing-subtitle"></span>
-            </div>
-            <span class="hydro-status" id="forcing-plot-status"></span>
-            <button class="close-btn" id="forcing-close" aria-label="Close forcings">×</button>
-          </header>
-          <div class="forcing-body">
-            <div class="forcing-grid" id="forcing-grid"></div>
-            <div class="hydro-empty" id="forcing-empty"></div>
-          </div>
-        </section>
       </main>
 
       <div id="info-panel" class="panel">
@@ -1848,7 +1015,6 @@
       </div>
     </div>
 
-  <div class="export-overlay" id="exportOverlay"><div>Rendering export…</div></div>
   <script type="module" src="./src/main.js"></script>
   </body>
 </html>

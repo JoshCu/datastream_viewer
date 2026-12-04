@@ -9,6 +9,18 @@
 # import.meta.url to the HTML document's own URL, so these sidecar paths are
 # resolved relative to wherever the html file is served from.
 #
+# DEM worker task modules are import()ed by the DEM worker from a URL. A core
+# one would be built from new URL(..., import.meta.url) as its own entrypoint,
+# named as its source file; there are none at the moment. A plugin's (flow's
+# worker/fieldtask.js, flood's worker/handtask.js) sits in its worker/ folder,
+# is named by ctx.url(), and is built with its worker tasks below.
+#
+# Plugins (src/plugins/<id>/) name their panel.html, panel.css and worker task
+# modules relative to their own folder; the host resolves them against its own
+# import.meta.url, which in this build is the page. So each plugin's files go
+# to dist/<id>/, and each worker task module under its worker/ folder is built
+# as its own entrypoint there.
+#
 # The live-routing wasm (src/vendor/mc_route) is the same story: the glue's
 # `new URL("mc_route_bg.wasm", import.meta.url)` is left as-is, so it resolves
 # next to the html file and the binary is copied there. That glue is built by
@@ -20,14 +32,24 @@ cd "$(dirname "$0")"
 # "No output files to bundle" and exit 0. The first run downloads it into bun's cache.
 BUN=(bunx bun@1.4.4)
 
-rm -rf dist/datastream_viewer.html dist/workers dist/flow.worker.js dist/sim.worker.js dist/terrain.worker.js dist/mc_route_bg.wasm
+rm -rf dist/datastream_viewer.html dist/workers dist/flow.worker.js dist/terrain.worker.js dist/dem.worker.js dist/fieldtask.js dist/handtask.js dist/sim.worker.js dist/mc_route_bg.wasm
 
 "${BUN[@]}" build ./index.html --compile --target=browser --outfile=dist/datastream_viewer.html
 "${BUN[@]}" build ./src/data/workers/parse.worker.js --target=browser --format=esm --outfile=dist/workers/parse.worker.js
-"${BUN[@]}" build ./src/flow/flow.worker.js --target=browser --format=esm --outfile=dist/flow.worker.js
-"${BUN[@]}" build ./src/flow/terrain.worker.js --target=browser --format=esm --outfile=dist/terrain.worker.js
+"${BUN[@]}" build ./src/dem/dem.worker.js --target=browser --format=esm --outfile=dist/dem.worker.js
 "${BUN[@]}" build ./src/sim/sim.worker.js --target=browser --format=esm --outfile=dist/sim.worker.js
 cp src/vendor/mc_route/mc_route_bg.wasm dist/mc_route_bg.wasm
+for dir in src/plugins/*/; do
+  id=$(basename "$dir")
+  rm -rf "dist/$id"
+  for f in panel.html panel.css; do
+    if [ -f "$dir$f" ]; then mkdir -p "dist/$id" && cp "$dir$f" "dist/$id/$f"; fi
+  done
+  for task in "$dir"worker/*.js; do
+    [ -f "$task" ] || continue
+    "${BUN[@]}" build "$task" --target=browser --format=esm --outfile="dist/$id/worker/$(basename "$task")"
+  done
+done
 
 test -s dist/datastream_viewer.html || { echo "bun produced no dist/datastream_viewer.html" >&2; exit 1; }
-echo "Built dist/datastream_viewer.html + dist/workers/parse.worker.js + dist/{flow,terrain,sim}.worker.js + dist/mc_route_bg.wasm"
+echo "Built dist/datastream_viewer.html + dist/workers/parse.worker.js + dist/{dem,sim}.worker.js + dist/mc_route_bg.wasm + dist/<plugin>/"

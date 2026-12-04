@@ -67,14 +67,17 @@ seconds and sets `timeAbsolute: false`.
 A run may leave variables out (NWM output has no depth): its `matrices` then
 lacks the key — parsers, merge and diff only build what's there — and anything
 listing variables for a run goes through `hasVariable` / `datasetVariables`
-(`data/access.js`). The variable picker disables the missing ones and switches
-off a missing current variable before the run is painted.
+(`data/access.js`). The Run panel's variable buttons disable the missing ones,
+and a run without the chosen variable is painted with the first it has (the
+choice is kept for the next run that has it).
 
 Bounds, distribution samples, class breaks and per-timestep totals are derived
 from these matrices and cached per (dataset, variable) through
 **`derived(dataset, variable)`** in `data/access.js` — not bolted onto
 `state.data` ad hoc. The `color/*` functions are pure and take
 `(dataset, variable, scale, palette)` parameters, so they work for any loaded run.
+`stepTotals(dataset, variable)` (per-step sum and count) feeds the run's
+timeline clip and the variable control's stats.
 Every colour map lives in `color/colormaps.js` (sequential, then diverging),
 shared by runs, diffs and forcings; `ui/colormap.js` builds the pickers, which
 list diverging maps first for a diff. A diff (`isDiff`, bounds symmetric about
@@ -155,46 +158,175 @@ Flow is always m³/s in memory, in paint expressions and in colour scales. The
 is `m³/s` (so qkrig's mm/h passes through). Subscribe with
 `onFlowUnitsChange` to re-render. The live sim still shows m³/s.
 
-### URL and layer toggles (`ui/url.js`, `map/layerprefs.js`)
+### Settings, links and sharing (`ui/settings.js`, `ui/sharepanel.js`)
 
-The query string carries the open panels, the S3 location, the camera
-(`map=zoom/lat/lng[/bearing[/pitch]]`, written on `moveend`) and the layer
-toggle buttons (`layers=` the keys that are on). A toggle's starting state is
-the URL's `layers=`, else the last-used set in localStorage, else
-`LAYER_DEFAULTS`. Every change goes to the URL through `noteLayer()`, but only
-a button click calls `saveLayer()`, so opening a link doesn't overwrite
-someone's saved settings. Code that toggles a layer itself (the context
-menu's catchments, the flood panel's terrain) must not save.
+Every link-able or remembered piece of state is a **component** of the
+settings store: `setting({ key, label, default, encode, decode, … })`. Its
+value starts from the URL if it has the parameter (and it decodes; a bad one
+is warned and ignored), else what's saved, else the default. `set(v)` is an
+app change (URL + saved if `remember`), `note(v)` a change made by code
+(URL only), so opening a link changes nothing saved until the user changes
+something, and then only that component. Everything saved is one
+localStorage entry, `settings`; a component's `legacy()` reads where it used
+to be saved, once. A component is mirrored to the address bar once it has
+changed or if it came in the URL, so a plain visit's URL stays plain.
+`merge: "keys"` components (`layers`, `open`) are a Set saved per key
+(`setKey`/`noteKey`). `mirror: false` (`styles`) stays out of the address bar
+unless a link brought it; `url: false` (`panels`) is never in a URL.
+
+Core components: `layers` (`map/layers.js`), `open`, `s3`
+(`bucket`+`path`) and `map` (`ui/url.js`), `units` (`units.js`), `run`
+(`ui/runpanel.js`: variable, scale, colour map, range), `styles`
+(`map/mapstyles.js`), `panels` (`ui/panelsettings.js`) and `nwm`
+(`ui/nwmpanel.js`). A title click remembers that one panel open or closed
+(`savePanelOpen`); only a link's `open=` gets the highlight. `map`, `s3` and
+`nwm` aren't remembered by design.
+
+The Share button in the sidebar header lists every component with a
+summary and builds a link from the ticked ones (`shareLink(keys)`). A
+component at its default starts unticked, ticks are remembered, and Map
+styles start unticked every time.
+
+### The layers menu (`map/layers.js`, `ui/layersmenu.js`)
+
+Everything drawn without a time axis is a **layer entry**:
+`layerEntry({ key, label, group, default, show, hide, available, hint })`,
+listed under its `layerGroup` in the menu at the map's bottom left, with an
+eye. Visibility is the `layers` component (each entry declares its own
+default per key): `e.set(on)` is a change made by code (URL only),
+`e.toggle()` / `e.setByUser(on)` the eye (saved, that key only). Code that
+shows a layer itself (the context menu's catchments, the flood panel's
+terrain) uses `set` — the `set…Visible` exports of `map/interactions.js` and
+`map/gages.js` — never `setByUser`. `show` / `hide` run once the map has
+loaded, then on every change. A group with `eye: true` gets a header eye
+that hides all its entries and restores the same set (or the group's
+`defaults`: HUC 2/4/8), or does what the group's own `visible`/`toggle` say
+(a GeoPackage's switch). A group with a `parent` is listed inside it (each
+package under "GeoPackages"). `persist: false` entries (GeoPackage tables, the
+winds point) stay out of `layers=` and aren't saved. Something an entry's
+`available()` reads changed: `refreshLayerEntries()` redraws the menu.
+An entry's `style` (a `STYLE_TARGETS` key in `map/mapstyles.js`, a
+`session: true` one being unsaved, as GeoPackage tables are, or an inline
+`{ label, props, values, set }` target) gives its row a gear that opens that target alone in the **style window**
+(`ui/stylewindow.js`): centred, not modal, closed by × or Esc. The Map
+Styles panel is the other view of the same values and is rebuilt when the
+window closes (`refreshStylePanel`).
+
+**Panels are settings only.** Opening or collapsing one starts, stops or
+hides nothing (an annotation tool is the exception: collapsing gives the map
+its clicks back). What's drawn is shown from the menu, or from a timeline
+track's eye. Entries per mode: base map, networks, the run's gages (+ labels), USGS
+sites (+ labels, density),
+the sim's colouring (start/stop stay in its panel), HUC levels, flood (water
+level, which turns terrain on and tilts the camera, and the run's flood map;
+showing one hides the other), flow particles (erosion has its own checkbox,
+which shows them), NEXRAD stations, annotations, the winds point and the
+GeoPackages. Forcings, rain, NEXRAD scans and the run are tracks. Forcings and
+rain hide by **opacity**, not `visibility`: `FORCING_LAYER` must stay
+rendered for catchment clicks and viewport queries. The run's eye hides its
+colouring (`setRunColouring` in `map/paint.js`; the network's entry hides the
+lines). Track visibility isn't saved yet.
+
+### The plugin host (`plugins/host.js`)
+
+The migration in `docs/plugins.md` moves each mode into `src/plugins/<id>/`.
+`plugins/index.js` lists the known plugins (`{ id, load, enabled, after? }`;
+`after` is the panel id it follows); `bootPlugins()` runs last in `init()`.
+A manifest's `panel`, `css` and `workerTasks` are paths relative to its
+folder (`"panel.html"`), resolved by the host (`pluginUrl`), so the
+single-file build only has to copy them to `dist/<id>/` (`build.sh` does;
+worker tasks under `<id>/worker/` are built there). The `plugins` setting
+(`merge: "keys"`) says which are on: `plugins=a,b` is exactly those,
+`plugins=+a,-b` edits the receiver's set (settings' `decode(s, base)`), and a
+link's `layers=<id>.x` / `open=<id>` turns a plugin on for that visit
+without saving it. The host imports every manifest, drops plugins whose
+`requires` are off, sorts by `requires`/`optional`, builds each panel shell
+(`<id>Panel`, `data-url-key=<id>`, `panel.html` fetched into `.panel-body`,
+`panel.css` linked; `makeCollapsible` + the panel menu's `addPanel`), then
+calls `setup(ctx)`. The panel menu lists every plugin with an enabled switch:
+on loads it now (with what it requires); off hides its panel, entries,
+tracks, layers, style targets, legends, drop acceptors, deck layers and
+credit (with what requires it), and it's gone at the next reload.
+
+What `ctx` maps to: entries are `layerEntry` keyed `<id>.<key>` in a group
+per plugin (the manifest's `layerGroup` `{ label, order, eye, defaults }`
+shapes it; `defaults` name entry ids), with `whileShown.onMap/on` (attached
+on show, detached on hide) and a `legacyKey` that renames what was saved or
+linked under an older key (`layers=huc8` before the plugin);
+`ctx.layers.add(spec, slot)` puts a layer just under a **slot layer**
+(`SLOTS` in `map/basemap-style.js`: empty `background` layers marking dem,
+under-rivers, over-catchments, boundaries, points, point-labels, top), and
+every plugin layer and source is re-added from its spec on `style.load`;
+tracks are keyed `<id>.<key>` and their eye is saved in `layers=`;
+`ctx.style.target` is `registerStyleTarget` (`map/mapstyles.js`, keyed
+`<id>.<key>`; saved values of targets not registered are kept, and a
+target's `legacy` key moves values saved under an older key to it);
+`ctx.files.accept` is `acceptFiles` (`ui/files.js`, the window's capture-phase
+drop host); `ctx.legends.add` is `addLegend`
+(`ui/legends.js`; the run registers one, and Export draws every visible one);
+`ctx.worker.run(task, msg)` sends `{ type: "plugin", module, task }` to the
+parse pool, which `import()`s the manifest's `workerTasks[task]` once and calls
+it as `fn(msg, { lib })` (`lib("hyparquet")` etc. are the lazy CDN loaders);
+`ctx.onMap("settled", fn)` is `onSettled` (`map/settled.js`);
+`ctx.contextMenu.add({ order, items })` is `addContextMenuItems`
+(`ui/contextmenu.js`: providers get `{ point, lngLat, catchment, reach }`;
+the core's items are 10–30); `ctx.clicks.capture({ down, move, up, click,
+cursor, touch })` is `capturePointer` (`map/capture.js`: the map's left button
+for one owner until released, taken in the capture phase like the
+annotation tools); `ctx.hover.section({ order, enabled, rows })` is
+`addHoverSection` (`ui/overlaytooltip.js`: `rows(point)` gives `{ title,
+rows }` or nothing); `ctx.search.add({ order, prefix, open, suggest, clear })`
+is `addSearchProvider` (`map/search.js`: rows `{ text, sub, title, color,
+className, dotClass, run(search) }`, sorted among the core's by `order`; a
+provider whose `prefix(text)` claims the query gets it alone; `search` has
+`setText`, `setStatus`, `begin`, `frame(bounds)`, `points(lonLats)` and
+`gage(id)`); `ctx.on(target, type, fn)` is a DOM listener dropped when
+the plugin is turned off. `ctx.url(ref)` resolves a path in the plugin's folder
+(a DEM task module) and `ctx.onOff(fn)` runs cleanup when it's turned off. Services:
+`setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
+`peekPlugin(id)` (always with a fallback; `onPluginsChange(fn)` fires when
+plugins turn on or off, to resubscribe). A panel's old `open=` key maps to
+its plugin's id in `ui/url.js` (`gages` → `usgs`).
+
+### The variable control (`ui/variablecontrol.js`, `ui/runpanel.js`)
+
+A component, not a plugin: one instance per owner, bound to that owner's
+data. `variableControl({ mount, dataset, colorDataset, variables, show,
+value, legend, setting, onChange })` renders the variable buttons, scale,
+range, colour map, flow units, legend and stats, and reports changes; the
+owner sets state and paints (expression = per-variable stays the owner's).
+Legend and stats come from `derived()` and `color/*`, so any
+dataset-shaped store works; a `legend: () => ({ title, min, max, colors })`
+owner gets only the legend. A variable's `units` in m³/s go through
+`units.js`; others may carry `scale` / `offset`. A diff gets diverging
+maps first and its own colour map, which isn't saved. `setting` makes the
+value a settings component, written as the user's choice (a run lacking
+the chosen variable doesn't overwrite it). The **Run** panel (merged Dataset
+Info + Display Variable, `runPanel`; saved layouts' `dataPanel`/`varPanel`
+map onto it) is the core's instance, with `setting: "run"`; its legend is
+the map key's `run` entry. Plugins get it as `ctx.ui.variableControl`,
+destroyed when turned off. The forcing panel still has its own controls
+until it migrates.
 
 ### Panel settings (`ui/panelsettings.js`)
 
-The sidebar header's menu shows/hides and reorders the panels, saved in the
-`panelLayout` cookie (ids in order, hidden ones prefixed `-`). It moves the real
+The sidebar header's menu shows/hides and reorders the panels, saved as the
+`panels` setting (ids in order, hidden ones prefixed `-`; migrated once from
+the old `panelLayout` cookie). It moves the real
 DOM nodes, so panels stay direct children of `.sidebar-content` and each needs an
 `id` and a `.panel-title`. A new panel needs nothing else: one missing from the
-cookie takes its `index.html` place. `.panel-hidden` only applies to a collapsed
-panel, so code that opens a panel (`open=`, `showWindsAt`) still reveals it.
+saved layout takes its `index.html` place. `.panel-hidden` only applies to a collapsed
+panel, so code that opens a panel (`open=`, `ctx.open()`) still reveals it.
 
-### Panel icons as layer switches (`ui/panellayers.js`)
-
-A panel with something on the map calls `registerPanelLayer(panelId, { name,
-isShowing, canToggle, toggle, stop })`. Its title icon then glows while the
-layer shows, and a click toggles the layer without moving the panel; with
-nothing to toggle the click falls through and opens the panel. Code that changes
-a layer calls `syncPanelLayers()` (changes through `map/layerprefs.js` are
-picked up). So flow particles, erosion and the flood map can now run with the
-panel collapsed, though the title still starts and stops them. Forcings and rain
-hide by **opacity**, not `visibility`: `FORCING_LAYER` must stay rendered for
-catchment clicks and viewport queries. The live sim's icon only stops it, since
-starting clears the loaded run.
-
-`ui/overlaytooltip.js` is the forcing/rain/HUC hover tooltip, up while the panel is
-open and its layer showing. The catchment outline is a line layer on `divides`
+`ui/overlaytooltip.js` is the forcing/rain hover tooltip, plus the sections
+plugins add (HUC's): a section shows while its data does, whatever the panel
+is doing. The catchment outline is a line layer on `divides`
 driven by feature-state, because a `setFilter` per hover would reload its tiles.
 
 ### Module dependency notes
 
-Keep `state.js` / `config.js` as leaves to avoid cycles. `ui/dom.js` is also a
+Keep `state.js` / `config.js` as leaves to avoid cycles. `ui/settings.js`
+imports nothing either, so any module can register a component. `ui/dom.js` is also a
 leaf (shared `labeledRow`/`iconButton`/`escapeHtml` builders) — build panel rows
 through it rather than concatenating HTML, so escaping stays structural.
 
@@ -267,12 +399,14 @@ An NWM run is an ordinary dataset with `reaches: "nwm"` and no `depth`,
 assembled on the main thread from one worker task per valid hour
 (`nwmHour`). Every `channel_rt` file covers all 2,776,734 CONUS reaches,
 each variable a 1-D int32 array (×0.01, fill −999900) in three
-deflate + shuffle chunks; `hdf5layout.js` reads the chunked layout (layout
+deflate + shuffle chunks; `hdf5.js` reads the chunked layout (layout
 v3, v1 B-tree) and `decodeChunk()` undoes the filters. Variable attributes
 are in dense storage the reader doesn't walk, so scale/fill are constants
 in `config.js` (`NWM_SCALE`, `NWM_FILL`). `feature_id` is the same sorted
 COMID list in every file: it's read once and cached in IndexedDB, and its
-compressed size is a fingerprint each hour re-checks. The main thread maps
+compressed size is a fingerprint each hour re-checks. That table, the file
+names (`nwmFileUrl`) and the NextGen crosswalk are core network facts in
+`data/networks.js`, since the retrospective and the flood map need them too. The main thread maps
 COMIDs to file rows and sends a sorted row list; the worker fetches only
 the chunks those rows fall in. "Load viewport" takes the COMIDs in
 the NWM flowline tiles loaded for the view (`querySourceFeatures`, turning
@@ -282,6 +416,24 @@ stride / window / order options: each configuration's `stride` and `hours`
 in `NWM_CONFIGS` apply. File names are built
 from `NWM_CONFIGS`, not listed; the newest cycle is found by HEADing each
 candidate's last file.
+
+### The hydrograph (`ui/hydrograph.js`)
+
+One dock, one place (a target `{ reachId, reaches, catId, site, lonLat, from }`),
+a stack of plots on one time axis. `"main"` is the run variable's (metrics, A/B
+compare, the diff strip, the measure tool); other plots
+(`defineHydrographPlot({ id, label, units, kind, height })`) stack above it,
+nearest first in definition order, and a series in a second unit gets a right
+axis. Everything charted comes from **providers**
+(`addHydrographProvider({ id, order, applies, series, section, emptyHint })`):
+`series(target, { variable, window, status, current })` returns series or a
+promise of them; a `section` builds load controls in the side panel
+(`ui/hydrosection.js` has the builders), rebuilt per target and variable.
+Series with `reference: true` (USGS) are what the runs are scored against.
+Providers: `ui/hydrocore.js` (runs, USGS), `ui/retrohydro.js`,
+`forcing/hydro.js`, `rain/hydro.js`; plugins add theirs through
+`ctx.hydrograph`. `refreshHydrograph()` re-asks them; `onHydrographTarget(fn)`
+follows the open target. A plot click seeks the timeline.
 
 ### NWM retrospective (`data/retro.js`, `data/workers/retro.js`)
 
@@ -319,9 +471,10 @@ store.
   `divides` source, with the feature-state key `rain` so forcings can be painted on
   the same features. A divide comes in one piece per tile, so its cell list is
   gathered across pieces, and the table is rebuilt as divide tiles land.
-- The **hydrograph** shows one cell's series (the middle of the reach's geometry in the
-  loaded tiles, else its gage) as a strip above the plot. It's kept out of
-  `view.series`: other units, no place in the skill scores.
+- The **hydrograph** provider (`rain/hydro.js`) shows one cell's series (the
+  target's point: the middle of the reach's geometry in the loaded tiles, else
+  its gage) on the `"rain"` plot above main: other units, no place in the
+  skill scores.
 - **Credits:** `credit.long` is shown in the panel and hydrograph section
   (`rain/credit.js`), `credit.short` on the map while the layer is on.
   `map/credits.js`'s `setMapCredit(owner, credit)` swaps MapLibre's
@@ -341,14 +494,15 @@ once — their feature-state lives on different sources.
 
 - **Nothing is downloaded whole.** Each forcing variable is a contiguous
   (catchment × time) float64 matrix, so rows are fetched with HTTP Range
-  requests. `data/workers/hdf5layout.js` is a small async HDF5 reader (only the
+  requests. `data/workers/hdf5.js` is a small async HDF5 reader (only the
   subset these files use; anything else throws "unsupported") that finds each
   variable's byte offset and the ordered `cat-N` ids in ~10 requests;
   `forcing/layout.js` caches that per file URL in IndexedDB. Offsets differ
   per file, even between cycles, so the URL is the only safe key.
 - **Row order is not spatial**, so a viewport's rows are scattered through the
-  file. `planRuns()` in `data/workers/forcing.js` picks the merge gap per
-  request by a cost model (requests × `FORCING_REQUEST_COST_BYTES` + bytes);
+  file. `planRuns()` in `data/workers/ranges.js` picks the merge gap per
+  request by a cost model (requests × `RANGE_REQUEST_COST_BYTES` + bytes;
+  `data/workers/ranges.js`, shared with the NWM reads);
   the main thread runs the same function to estimate a load before it starts,
   and the panel confirms big ones. Don't swap in a fixed gap.
 - **The store is sparse** (`forcing/store.js`): catchments get a slot as they
@@ -366,32 +520,35 @@ once — their feature-state lives on different sources.
   announced through `onForcingChange` (`forcing/store.js`) — panel, plot and
   paint subscribe; the loader doesn't drive the DOM.
 
-**Clicks:** left-click on a catchment opens the forcing plot
-(`ui/forcingplot.js`) unless a reach (with a run loaded) or a gage is under the
-cursor. The right-click menu (`ui/contextmenu.js`) offers forcings, the
-hydrograph, the upstream highlight and winds aloft; it only opens for a right click that
-didn't drag, since right-drag rotates the map. The forcing plot and the
-hydrograph share the dock's spot and close each other via a `dockopen`
-document event.
+**Clicks:** left-click on a catchment opens the hydrograph on it
+(`openCatchmentHydrograph`: the same target as its wb-N, with `from:
+"catchment"`) unless a reach (with a run loaded) or a gage is under the
+cursor. Its forcings are the `forcing/hydro.js` provider: precipitation on the
+`"rain"` plot, each other picked variable on a plot of its own, the pick sticky
+(precipitation + temperature by default on a catchment click). The right-click
+menu (`ui/contextmenu.js`) offers forcings, the hydrograph, the upstream
+highlight and winds aloft; it only opens for a right click that didn't drag,
+since right-drag rotates the map.
 
-### USGS site catalog (`data/usgscatalog.js`, `map/usgssites.js`)
+### USGS site catalog (`plugins/usgs/`)
 
-Every USGS site with a continuous time series (~27k sites, ~70k series) is
-on the map regardless of any run. It comes from the Water Data API's
+A plugin. Every USGS site with a continuous time series (~27k sites, ~70k
+series) is on the map regardless of any run (its entries: Sites, Site
+labels, Density). It comes from the Water Data API's
 `combined-metadata` collection — the only one that joins series (parameter,
 begin/end) to location (name, point, site type) — filtered to
 `data_type = 'Continuous values'`. Its pages are cursor-chained, so
-`data/workers/usgscatalog.js` splits it into six `monitoring_location_id`
+its worker task (`worker/usgscatalog.js`, `catalog`) splits it into six `monitoring_location_id`
 ranges fetched in parallel (~6 MB gzipped, ~5 s; one chain is ~12 s). Only GET
 with `filter-lang=cql-text` works; POST/CQL-JSON is blocked. The worker
 merges series per (site, parameter) and assigns each parameter an
-observation type by name (`USGS_OBS_TYPES` in `config.js`: ordered regexes,
-also the colour priority).
+observation type by name (`OBS_TYPES` in the plugin's `constants.js`, which
+both threads import: ordered regexes, also the colour priority).
 
 The main thread caches the worker's output in IndexedDB (its own DB, not
 the forcing-layout one) and serves it from there, refreshing in the
-background after `USGS_CATALOG_TTL_MS`. `install()` derives per-site type
-bitmasks (all-time and active within `USGS_ACTIVE_WINDOW_MS`), normalized
+background after `CATALOG_TTL_MS`. `install()` derives per-site type
+bitmasks (all-time and active within `ACTIVE_WINDOW_MS`), normalized
 names, and **river groups**: sites whose name before the first locator word
 ("AT", "NR", "BLW", …) names the same waterbody, split by single-linkage
 distance that grows with drainage area (so the lower Mississippi stays one
@@ -399,11 +556,11 @@ group and the many "Mill Creek"s don't merge). The GeoJSON layer carries only
 `{ id, no, f }`, where `f` is the type bitmask of the site's series that pass
 the panel's period (recent / any / date range) and min-record-length settings,
 zeroed for sites outside its drainage-area range or failing its dams setting (`filteredMasks()` in
-`map/usgssites.js`, cached per catalog + settings; the panel's counts and its
+`sites.js`, cached per catalog + settings; the panel's counts and its
 copy/save-as-CSV list, via `shownSites()`, read it too).
 
 The dams setting ("just below a dam" within N mi / not / "no dams upstream")
-is the one catalog fact not fetched in the browser: `data/usgsdams.json` is
+is the one catalog fact not fetched in the browser: `usgsdams.json` is
 built offline by `scripts/usgs-dams.js`. "Below a dam" is regex-scanned from
 each site's station description (`waterdata.usgs.gov/manuscripts/<id>`, the
 LOCATION / REMARKS text): one request per site and no CORS header, so the
@@ -411,19 +568,28 @@ browser can't. "No dams upstream" is GAGES-II `NDAMS_2009 = 0` (NID dams in
 the watershed), else the description saying "no regulation". Retune the
 regexes against a `--cache` dir rather than refetching. The network setting
 (on a NextGen flowpath / NWM reach) is built offline too, by
-`scripts/network-gages.js` into `data/networkgages.json`: the browser only sees
+`scripts/network-gages.js` into `networkgages.json`: the browser only sees
 network gages tile by tile, and a CONUS density needs them all. A site on a
 network but with no continuous record isn't in the catalog, so it can't show.
 Changing those resets the source data; type
 toggles rebuild just the filter and colour expressions (bit tests via
 `%`/`floor`, since expressions have no bitwise ops). Both persist in
 localStorage. The run's own gages
-(`map/gages.js`, hydrofabric tiles) stay a separate layer drawn on top and
+(`map/gages.js`, hydrofabric tiles) stay a core layer drawn on top and
 own the hover/click where they overlap, since only they know the reach for
-the hydrograph. Gage tooltips use `catalogMeta()` when the site is in the
-catalog and fall back to `fetchGageMeta()`.
+the hydrograph; the site dots reuse the core's gage tooltip
+(`hoverGage` / `leaveGageHover` in `map/interactions.js`) and open their
+station panel through `openInfoPanel` (`ui/gagepanel.js`).
 
-The density heatmap (`map/usgsdensity.js`, `layers=density`) draws the same
+The core uses the catalog only through the plugin's service
+(`peekPlugin("usgs")`), and works without it: `meta(id)` for the gage
+tooltip (else `fetchGageMeta()`), `siteGroups()` to filter and colour the
+run's gages like the dots (else all white), `site(id)` / `showSite(id)` for
+a searched gage (else the gage tiles and USGS metadata), and `onChange(fn)`.
+`map/gages.js` resubscribes on the host's `onPluginsChange`.
+
+The density heatmap (`density.js`, `layers=usgs.density`; a bare `density`
+is renamed) draws the same
 filtered sites as a MapLibre heatmap in real units: `heatmap-density` 1 means
 the panel's full scale in sites per 1000 km². The kernel's radius is fixed on
 the ground, the intensity follows from MapLibre's shader (peak =
@@ -442,16 +608,20 @@ of 15-min data each), fetched three at a time with a timeout and retries for
 timeouts / 429 / 5xx, each memoised and Cache-API cached on its own; a window
 that still fails is counted in `failed` instead of sinking the rest.
 
-### HUC boundaries (`map/huc.js`, `ui/hucpanel.js`)
+### HUC boundaries (`plugins/huc/`)
 
-`huc.pmtiles` has one source-layer per level, each with `huc` (string, keeps
-leading zeros) and `name`. A level starts at its own zoom (`HUC_LEVELS` in
-`config.js`) and runs to the tiles' z12. Each level is a line layer plus an
-invisible fill, the fill being what the tooltip queries, and is its own key in
-`layers=`. The source fetches no tiles while every level is off. The title icon
-hides all levels and restores the same set.
+A plugin. `huc.pmtiles` has one source-layer per level, each with `huc`
+(string, keeps leading zeros) and `name`. A level starts at its own zoom
+(`HUC_LEVELS` in `huc.js`) and runs to the tiles' z12. Each level is a line
+layer plus an invisible fill at the `under-rivers` slot, the fill being what
+its hover section queries, and is its own entry (`huc.huc8` in `layers=`; the
+bare `huc8` of older links and saves is renamed through `legacyKey`, and its
+style through the target's `legacy`). The source fetches no tiles while every
+level is off. The group's eye hides all levels and restores the same set
+(HUC 2/4/8 if none was on).
 
-Search (`data/hucindex.js`, `data/workers/hucindex.js`) can't use the tiles,
+Search is a provider (`hucindex.js`, worker tasks `names` / `bounds` in
+`worker/hucindex.js`). It can't use the tiles,
 which can only be read by place, and USGS's WBD service is too unreliable to
 query live. So `scripts/huc-index.js` builds `hucindex.parquet` offline from the
 z8 tiles (~56 MB of range reads; z8 is the first zoom holding every level), to be
@@ -459,18 +629,22 @@ uploaded by hand to `map/index/hucindex.parquet`. Rebuild it if `huc.pmtiles`
 changes. Name search needs every name in the browser, so opening search reads the
 `huc` and `name` columns (~1 MB) through the parse pool; a unit's bounds are one row
 group (~50 kB), read when it's picked. A found unit is outlined by its level's
-`hucSearchLayer`, kept separate from the toggles.
+`huc*-search` layer (the `boundaries` slot), kept separate from the toggles.
 
 ### Search (`map/search.js`)
 
 The magnifier button at the top right pops out a box with a suggestion
-dropdown: the best-matching river group with its gages listed under it,
-hydrologic units, other groups, then sites (fuzzy on normalized names —
+dropdown: the catchment for `cat-N` / `wb-N` / a short bare number, then
+the providers' rows by `order` — the USGS plugin's best-matching river group
+with its gages listed under it (10), hydrologic units (20), other groups,
+then sites (30; fuzzy on normalized names, `data/namematch.js` —
 abbreviations expanded, spaces ignored, trigram fallback for typos — or by
-site-number prefix), and the catchment for `cat-N` / `wb-N` / a short bare number.
-`huc 1027` / `huc8 kansas` lists only hydrologic units. Enter takes the
+site-number prefix) — and a direct lookup (40) for a full site number the
+catalog doesn't have.
+`huc 1027` / `huc8 kansas` lists only hydrologic units (the HUC provider's
+`prefix` claims it). Enter takes the
 highlighted row, else the first; a group frames and rings all its gages.
-A gage is placed from the catalog, else loaded gage tiles, else the USGS
+A gage is placed from the catalog (the service's `site(id)`), else loaded gage tiles, else the USGS
 station metadata (`fetchGageMeta(site).lonLat`), and ringed by
 `SEARCH_POINT_LAYER` (a GeoJSON source of any number of points). Catalog
 coordinates win over the hydrofabric's gage point, which can sit ~1 km off.
@@ -481,56 +655,65 @@ bucket through hyparquet (CDN, lazy in the parse worker; parquet-wasm can't do
 Range reads). That file isn't sorted by id, so the first search scans its
 whole `id` column (~10 MB) into a sorted `cat-N → row` table cached in
 `search.js` for the session; each search then reads one row's lon/lat (~2 MB,
-one row group). Found catchments are outlined by `SEARCH_LAYER`, and their
-forcing plot opens if a forcing source is set.
+one row group). Found catchments are outlined by `SEARCH_LAYER`, and the
+hydrograph opens on them if a forcing source is set.
 
-### NEXRAD radar (`src/nexrad/`)
+### NEXRAD radar (`plugins/nexrad/`)
 
-A third independent mode: Level II volume scans from the public
-`unidata-nexrad-level2` bucket, one per chosen station (`nexradState.radars`),
-each drawn as a deck.gl `PointCloudLayer` in NEXRAD's
-`MapboxOverlay` from `map/deck.js` (deck.gl is imported as ES modules from esm.sh on first use —
+A plugin: Level II volume scans from the public
+`unidata-nexrad-level2` bucket, one per chosen station (`nexradState.radars`,
+the plugin's `state.js`), each drawn as a deck.gl `PointCloudLayer` in
+NEXRAD's `MapboxOverlay` through `ctx.deck` (`map/deck.js`; deck.gl is imported as ES modules from esm.sh on first use —
 it's not in `index.html` — and runs on WebGPU when `requestAdapter()` succeeds,
 WebGL2 otherwise; the UMD bundle can't be used because its `window.luma` lacks
 the classes `@luma.gl/webgpu` extends). `source.js` downloads the file and splits it into LDM records
 on the main thread (`splitRecords`), then fans byte-balanced batches across the
-shared parse pool (`runTask({ type: "nexrad" })`); `data/workers/nexrad.js` +
+shared parse pool (`ctx.worker.run("decode")`); `worker/nexrad.js` +
 `bzip2.js` decode them into per-cut x/y (metres from the radar) / z (metres
 MSL) / value columns, and `mergeCuts` joins cuts split across batches and drops
 repeated tilts (split cuts, SAILS). The display arrays are rebuilt only for
 product/threshold/tilt changes; vertical exaggeration is a model-matrix scale,
-so it only re-renders. State is `nexradState` (`state.js`).
+so it only re-renders. The station dots are layers at the `points` /
+`point-labels` slots whose clicks it owns (`ctx.clicks.own`, so no reach
+or catchment panel opens under one); each radar is a `pick` track, all of
+them saving one eye (`saveAs: "radars"`).
 `stations.json` is a static GeoJSON of the sites, imported with
 `with { type: "json" }` so the single-file build inlines it. Its coordinates
 come from each radar's own Level II header rather than HOMR, because the point
 cloud is placed by that header and HOMR is kilometres off for most TDWRs.
 
-Bird mode (`BIRD`, a pseudo-moment) decodes REF gated by RHO in the worker,
-plus additive per-height sums (`PF` in `data/workers/nexrad.js`) that
-`nexrad/birds.js` solves into a density + VAD profile. Points decode to 150 km
-and `buildPoints` trims them by `nexradState.birdRange` (so the slider never
-re-decodes); the profile only uses 5–40 km.
+### The DEM service (`src/dem/`)
 
-### Flow particles (`src/flow/`, `ui/flowpanel.js`)
+Core code the flow particles, the erosion brushes and the flood map share:
+DEM tiles → mosaics → routing, and terrain edits. Each user starts **its own
+instance** of `dem/dem.worker.js` (`newDemWorker()` in `dem/worker.js`), so
+flood's multi-second HAND never holds up the particle field or the map's
+edited tiles. What to compute over a mosaic lives with its owner as a **task
+module**: flow's `field` (`plugins/flow/worker/fieldtask.js`) and flood's `hand`
+(`plugins/flood/worker/handtask.js`, passed by `ctx.url(...)`). A request is `{ type: "task", module, task, epoch, id,
+z, x0, y0, w, h, url, encoding, tileSize, deltas, … }`; the worker
+`import()`s the module by URL once and calls `fn(req, dem)`, where `dem`
+gives `mosaic()`, `rowMetres()`, `stale()` and `reply()` (for a preview).
+Every top-level typed array of a result is transferred (a plugin task's
+are found a few levels into plain objects and arrays). The protocol is at the
+top of `dem.worker.js`. Task modules follow the worker-side rules (pure, no
+DOM/map/`state.js`), and `src/dem/` worker-side modules (`dem.worker.js`,
+`mosaic.js`, `tileio.js`, `route.js`, `deltas.js`) import only each other.
+A core task module needs a `build.sh` line, named as its source file, and a
+`new URL("./<name>.js", import.meta.url)` from a module in its own folder; a
+plugin's goes in its `worker/` folder (built with its worker tasks) and is
+named by `ctx.url("worker/<name>.js")`.
 
-A fourth independent mode: wind-map-style particles running down the DEM.
-Opening the panel starts it, collapsing stops it, its icon does either without
-moving the panel; settings are `flowState`
-(`state.js`). Three layers:
-
-- **`flow/field.js`** decides what to route: one mosaic over the view plus a
-  margin, in global pixels of the DEM source's tiles at a zoom tied to the
-  map's (`flowState.detail` below it), stepped down until it fits
-  `FLOW_MAX_CELLS`. Pitched far ground is clipped a few screen-widths out. A
-  view the current field doesn't mostly cover gets a coarse field (two zooms
-  down) first, then the fine one. Requests carry an epoch, and the higher id wins.
-- **`flow/flow.worker.js`** fetches the same tile URLs as `FLOW_DEM_SOURCE`
-  (the hillshade's raster-dem source: its `tiles`/`encoding`/`tileSize` are
-  read off `map.getSource()`), so they're HTTP-cache hits. It does **not**
-  read MapLibre's own loaded tiles: those are private, live in MapLibre's
-  workers, and come at whatever mixed zooms the terrain/hillshade picked.
-  It decodes them via `createImageBitmap` with no colour conversion or
-  premultiplication, and keeps an LRU. Browsers with fingerprinting
+- **`dem/source.js`**: `demSource()` (`DEM_SOURCE`, the hillshade's
+  raster-dem source: its `tiles`/`encoding`/`tileSize` are read off
+  `map.getSource()`), `visibleBox()` and `boxAt()` for planning a box over
+  the view.
+- **`dem/mosaic.js`** (worker-side) fetches the same tile URLs, so they're
+  HTTP-cache hits. It does **not** read MapLibre's own loaded tiles: those
+  are private, live in MapLibre's workers, and come at whatever mixed zooms
+  the terrain/hillshade picked. `dem/tileio.js` decodes them via
+  `createImageBitmap` with no colour conversion or premultiplication, and the
+  mosaic keeps an LRU keyed by URL. Browsers with fingerprinting
   protection perturb canvas readback (a flipped red byte is a 256 m spike),
   so when a probe detects that, pixels are read through `VideoFrame`
   instead, as MapLibre does. Tiles that 404 (past the data's
@@ -539,21 +722,53 @@ moving the panel; settings are `flowState`
   DEM resolution is seamless. Fetch failures are counted separately so the
   field gets retried.
   It's its own worker, not the parse pool, because the tile cache lives there.
-- **`data/workers/flowroute.js`** (pure) routes the mosaic. It runs
-  Priority-Flood + ε from the edges and the cells at or below 0 m / no data,
-  which are outlets, so closed basins below sea level end there. Receivers
-  are then re-picked as steepest descent on the filled surface; the flood's
-  own receiver is the *lowest* neighbour, which biases flow about 40° toward
-  the diagonals. Accumulation is a Kahn pass. Direction is the filled-surface
-  Horn gradient on hillslopes, blended as accumulation grows into the
-  direction toward the cell `LOOKAHEAD` steps down the receiver chain. Aiming
-  at the next cell instead makes the bilinearly sampled field stall where D8
-  receivers converge, so keep the look-ahead.
+- **`dem/route.js`** (pure) routes a mosaic. `routeFlow()` (the particles)
+  runs Priority-Flood + ε from the edges and the cells at or below 0 m / no
+  data, which are outlets, so closed basins below sea level end there.
+  Receivers are then re-picked as steepest descent on the filled surface; the
+  flood's own receiver is the *lowest* neighbour, which biases flow about 40°
+  toward the diagonals. Accumulation is a Kahn pass. Direction is the
+  filled-surface Horn gradient on hillslopes, blended as accumulation grows
+  into the direction toward the cell `LOOKAHEAD` steps down the receiver
+  chain. Aiming at the next cell instead makes the bilinearly sampled field
+  stall where D8 receivers converge, so keep the look-ahead.
+  `drainageTree()` (flood's HAND) is the flood and tree on their own.
+- **Terrain edits** (`dem/terrain.js`) are per-DEM-tile metre deltas at the
+  zoom they were made at (`dem/deltas.js` resamples and sums across zooms).
+  At the first edit it **switches `DEM_EDIT_SOURCES` to the `flowdem://`
+  protocol** via `setTiles`; untouched tiles are the original bytes, edited
+  ones come from a DEM worker's `tile` message (decode, add, re-encode as a
+  hand-written PNG, since canvas exports are perturbed by fingerprinting
+  protection). So `map.getSource(...).tiles` is no longer the real URL: go
+  through `demSource()` / `demTemplate()`. `map.refreshTiles` only reloads
+  tiles in view, so served tiles are versioned and stale ones are refreshed
+  on `moveend`. Every task request carries `deltasFor()` its box. Erosion and
+  the brushes write edits (`addTerrainDelta()`); flood reads them.
 
-`flow/particles.js` simulates on the CPU (positions in Mercator [0, 1], so
+### Flow particles (`plugins/flow/`)
+
+A plugin: wind-map-style particles running down the DEM. Its "Particles"
+entry (`flow.particles`) starts and stops it; settings are `flowState` in
+the plugin's `state.js`, next to the erosion plugin's `erosionState` (the
+particles read both every frame), and its constants are its
+`constants.js`. Its service (`particles`, `state`, `erosionState`,
+`fieldZoom`, `rebuildField`, `commitErosion`) is what erosion drives. On
+the DEM service:
+
+- **`field.js`** decides what to route: one mosaic over the view plus a
+  margin, in global pixels of the DEM source's tiles at a zoom tied to the
+  map's (`flowState.detail` below it), stepped down until it fits
+  `FLOW_MAX_CELLS`. Pitched far ground is clipped a few screen-widths out. A
+  view the current field doesn't mostly cover gets a coarse field (two zooms
+  down) first, then the fine one. Requests carry an epoch, and the higher id wins.
+- **`worker/fieldtask.js`** is the DEM worker task that builds the field
+  (named by `ctx.url`, handed to `field.js` in setup): `routeFlow()` over
+  the mosaic, then `cells.js` packs it for the particles.
+
+`particles.js` simulates on the CPU (positions in Mercator [0, 1], so
 they survive a field swap). Its `step()` is the hot loop, with sampling
 inlined over one interleaved `[dirX, dirY, ±speed, elev]` record per cell
-(`data/workers/flowcells.js`, packed in the flow worker for the settings
+(`cells.js`, packed in the DEM worker for the settings
 the field was requested with; outlets carry negated speed). Keep it free of
 per-sample property lookups and module-global writes: those, not memory
 traffic, were most of its cost. Trails are a **ring of `LineLayer`s**, one per
@@ -567,7 +782,7 @@ field cell, so on-screen speed doesn't depend on zoom. Positions switch to
 `LNGLAT_OFFSETS` around the field centre when it's small, for float32
 precision. z is the DEM × the terrain exaggeration (0 with terrain off).
 
-When the flow overlay's device is WebGPU, **`flow/gpusim.js`** runs the
+When the flow overlay's device is WebGPU, **`gpusim.js`** runs the
 same step as a compute shader on deck's own device (`deckDevice()`), and
 particles.js keeps the CPU step as the fallback (WebGL2, or a pipeline that
 fails to build). Keep the two steps in sync. On the GPU:
@@ -597,10 +812,21 @@ pinned one and deck refuses to run.
 It also gives the map a small `map.transform` with just `elevation`, which
 `@deck.gl/mapbox` reads while terrain is on and MapLibre 6 removed.
 
-### Particle erosion and terrain edits (`flow/terrain.js`, `flow/brush.js`, `ui/erosionpanel.js`)
+### Particle erosion (`plugins/erosion/`)
 
-Settings are `erosionState` (`state.js`) and apply only while the erosion
-panel is open (opening it opens the flow panel). Both particle steps carry a
+A plugin that `requires: ["flow"]`: a panel driving flow's service, which
+holds its settings (`erosionState`). The speed and momentum sliders are
+bound to flow's `state` too, through `ctx.slider`, which keeps both panels'
+sliders in step. The terrain brushes (`brush.js`) hold the map's left
+button through `ctx.clicks.capture({ touch: true })` while a tool is on,
+so a stroke neither pans nor clicks through, one finger included (a
+second finger ends the stroke and is MapLibre's pinch); the footprint is
+a plugin layer at the `top` slot. Turned off, erosion commits what it has and the brush gives
+the map its drags back. Terrain edits stay: they're the core's
+(`setupTerrainEdits()` runs in `init()`).
+
+Its settings apply while the panel's "Erode the terrain" box is ticked and the particles show (ticking it shows
+them). Both particle steps carry a
 per-particle speed and sediment (the GPU's in a `motion` vec4) as well as
 the heading:
 - **Interaction**: the field is binned ~`range` css px; each particle's
@@ -619,61 +845,60 @@ The WGSL is at WebGPU's default **8 storage buffers per stage**: read-only
 per-cell data shares one `aux` buffer and the bins + erosion grid share one
 atomic `acc` buffer. Don't add a binding; pack into those.
 
-`flow/terrain.js` keeps edits as per-DEM-tile metre deltas at the zoom they
-were made at (`data/workers/flowterrain.js` resamples and sums across zooms).
-At the first edit it **switches `FLOW_EDIT_SOURCES` to the `flowdem://`
-protocol** via `setTiles`; untouched tiles are the original bytes, edited ones
-come from `terrain.worker.js` (decode, add, re-encode as a hand-written PNG,
-since canvas exports are perturbed by fingerprinting protection). So
-`map.getSource(...).tiles` is no longer the real URL: go through
-`demSource()` / `demTemplate()`. `map.refreshTiles` only reloads tiles in
-view, so served tiles are versioned and stale ones are refreshed on
-`moveend`. Field builds carry `deltasFor()` their box.
+Terrain edits themselves are the DEM service's (above).
 
-### Flood mapping from a run (`src/fim/`, `ui/floodpanel.js`)
+### Flood mapping (`plugins/flood/`)
 
-The flood panel's "the loaded run" mode (its other mode is the flat
-`FLOOD_LAYER` level). `fim/fim.js` plans a box over the view at a DEM zoom
+A plugin, with two entries, `flood.level` and `flood.run`; showing one
+hides the other. The flat water level is a color-relief layer on the
+hillshade's DEM (`FLOOD_LAYER`, at the `dem` slot) whose ramp is rewritten
+as the level moves. Its reference pick holds the map's clicks through
+`ctx.clicks.capture`, and its hover readout is an element the plugin puts
+next to the map's tooltips. Its constants are the plugin's `constants.js`.
+
+The loaded run's flood map: `fim.js` plans a box over the view at a DEM zoom
 tied to the map's (`FIM_MIN_ZOOM`..`FIM_MAX_ZOOM`, stepped down to
 `FIM_MAX_CELLS` and `FIM_MAX_SIDE`), collects every NWM flowline in the loaded
 tiles (`querySourceFeatures`; an invisible `FIM_NWM_LOADER` layer keeps them
-loading whatever the NWM toggle says) and sends a `hand` request to **its own
-instance of `flow/flow.worker.js`** — not the particle field's, which lives
-and dies with the flow panel — sharing the mosaic code (`buildMosaic`), the
+loading whatever the NWM toggle says) and sends a `hand` task
+(`worker/handtask.js`) to **its own DEM worker** — not the particle field's,
+which lives and dies with the flow panel — so it shares the mosaic, the
 ancestor fallback and the terrain deltas. Above `HAND_PREVIEW_CELLS` the
-worker first replies with a half-resolution field (`preview: true`, z − 1,
+task first replies with a half-resolution field (`preview: true`, z − 1,
 from the same mosaic, so no extra tiles); the request stays pending for the
-full one. `data/workers/hand.js` burns the lines in (lowered `BURN_M`; higher
-order wins a shared cell), routes with `drainageTree()` from `flowroute.js`
+full one. `hand.js` burns the lines in (lowered `BURN_M`; higher
+order wins a shared cell), routes with `drainageTree()` from `dem/route.js`
 and walks its topological `order` backwards: a burned cell is its own
 drainage, others copy their receiver's. It returns HAND + a per-cell reach
 number, once per view. `drainageTree`'s flood uses an inlined bucket queue
 (1/256 m bins) instead of a heap; it's memory-bound from there (cells are
 visited in elevation order, all over the grid), so the GPU wouldn't help it.
 
-Per timestep (`onTimeChange` in `ui/time.js`, the subscription
-`setTimeIndex` fires) each reach gets a stage (`fim/stage.js`) against its
+Per timestep (`ctx.onTimeChange`, the subscription `setTimeIndex` fires)
+each reach gets a stage (`stage.js`) against its
 RouteLink compound channel (z = 1 / `ChSlp`), less the bankfull depth by
 default: an NWM run's from flow ÷ velocity; an **ngen run's** from t-route's
 `depth` (else flow ÷ velocity) on the reach's **outlet wb-N**, looked up in the
-NextGen ↔ NWM crosswalk (`ngenCrosswalk()` in `data/nwm.js`, parse-worker
+NextGen ↔ NWM crosswalk (`ngenCrosswalk()` in `data/networks.js`, parse-worker
 task `crosswalk`, one 2.4 MB GET then IndexedDB; exactly one flowpath per
-COMID is its outlet). The image is drawn by `fim/gpupaint.js` (WebGL2: HAND
+COMID is its outlet). The image is drawn by `gpupaint.js` (WebGL2: HAND
 and reach numbers uploaded as textures once per field, the stages as a small
 texture per step, depth + colour in a fragment shader) or, without WebGL2,
 one CPU pass into a 2D canvas. Either canvas backs a runtime canvas source
-(`FIM_SOURCE`, re-added after a style switch; a non-animated canvas uploads
-via `play(); pause()`). The flooded-area readout is counted on the CPU only
+(`FIM_SOURCE`, which `fim.js` adds itself and re-adds after a style switch,
+and removes in `ctx.onOff`; a non-animated canvas uploads via `play();
+pause()`). The flooded-area readout is counted on the CPU only
 once the clock stops (`AREA_DELAY_MS`). The HAND field doesn't depend on the
 run.
 
-### Winds aloft (`src/winds/`, `ui/windspanel.js`)
+### Winds aloft (`plugins/winds/`)
 
-Open-Meteo hourly pressure-level winds for one point, fetched straight from
-the browser (forecast API for recent days, historical-forecast API back to
-2021) and cached per point and days. `windAt()` interpolates in time and
-height; bird mode subtracts it from the VAD for airspeed. The panel is opened
-at a point by `showWindsAt()` (right-click menu, bird profiles).
+The first plugin. Open-Meteo hourly pressure-level winds for one point,
+fetched straight from the browser (forecast API for recent days,
+historical-forecast API back to 2021) and cached per point and days.
+`windAt()` interpolates in time and height. Its right-click item ("Winds
+aloft here") and the panel's map-centre button call its `showAt()`, which is
+also its service (`peekPlugin("winds")`), with `fetch` and `windAt`.
 
 ### Annotations (`src/annotate/`, `ui/annotatepanel.js`)
 
@@ -692,23 +917,38 @@ left mousedown / click / dblclick on the canvas in the **capture phase on the
 map container**, before MapLibre's handlers, so no other click handler fires
 (drag tools also stop the pan). Collapsing the panel turns the tool off.
 
-### Export image (`map/export.js`, `map/exportgrid.js`, `ui/exportpanel.js`)
+### Export image (`plugins/export/`)
 
-The live map is resized to the output's pixel size and read back (see the
+A plugin. The area box is drawn through `ctx.clicks.capture` (so the drag
+neither pans nor clicks what's under it), on layers at the `top` slot. The
+legends are every visible one in `ui/legends.js`. The live map is resized to the output's pixel size and read back (see the
 file header). The frame and grid are lines of constant x / y in a chosen
 frame (`exportgrid.js`: lon/lat, DMS, Web Mercator, UTM in the area's
 centre zone), drawn as sampled polylines so UTM's slant is true, labelled
 where each crosses an edge. The north arrow, scale bar and legend are
 `{ w, h, draw }` items stacked in their chosen corners.
 
+### GeoPackages (`plugins/gpkg/`)
+
+A plugin. A `.gpkg` dropped anywhere (`ctx.files.accept`, ahead of the run
+upload zone) or browsed is read in the parse pool by its worker task
+(`worker/gpkg.js`: sql.js + proj4 through `lib("gpkg")`), reprojected from
+the file's own SRS. Each feature table is a GeoJSON source with fill / line
+/ circle layers at the `under-rivers` slot. In the menu, each package is a
+sub-group (`gpkg.<n>`, its eye the package's switch) with an entry per
+table (`gpkg.<n>:<k>`, `persist: false`) and a `session` style target, so
+nothing of a local file is saved or linked. Registering a target applies it,
+which emits a change, so `syncEntries` folds nested calls into one.
+
 ### The timeline (`ui/timeline.js`, `ui/timelinedock.js`, `ui/playback.js`)
 
 The one transport, docked along the map's bottom and hidden until a layer with a
 clock is loaded. No panel has its own playback. A mode registers a function
-returning its tracks (`registerTimelineTracks`, like `registerPanelLayer`; the
-descriptor is documented at the top of `ui/timeline.js`), calls `syncTimeline()`
+returning its tracks (`registerTimelineTracks`; the descriptor is documented
+at the top of `ui/timeline.js`, including `visible()` / `setVisible()` for the
+row's eye, and `trackVisibilityChanged()` for a change made elsewhere), calls `syncTimeline()`
 when they change, and `trackMoved(key, i)` when its own clock moves, so a seek
-from the hydrograph or forcing plot brings the rest along. A new mode with a
+from the hydrograph brings the rest along. A new mode with a
 clock needs nothing else.
 
 - **One playhead, epoch ms; each layer keeps its own clock.** A following track
@@ -718,7 +958,7 @@ clock needs nothing else.
   layer. So the finest layer sets the pace, a gap between layers takes no time,
   and `state.playSpeed` is steps per second.
 - **A layer the playhead has left holds its nearest step**, its row marked
-  "held". It isn't hidden, so its eye / panel icon has one meaning.
+  "held". It isn't hidden, so its eye has one meaning.
 - **Loading a layer outside the playhead pulls the playhead to its start.**
 - **NEXRAD doesn't follow** (`pick` instead of `seek`): each scan is a download.
   Its row shows ticks for the listed scans; a click loads one.

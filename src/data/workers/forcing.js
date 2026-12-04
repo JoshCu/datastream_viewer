@@ -2,51 +2,75 @@
 // Forcing file access over byte ranges (worker-side, pure).
 //
 // A forcing file's variables are contiguous (catchment × time) matrices, so
-// once the layout is known (hdf5layout.js) any set of catchment rows is a
-// handful of HTTP Range requests: sort the rows, merge near neighbours into
-// one request, fetch every (variable, run) concurrently and decode straight
-// out of the response bytes.
+// once the layout is known (readForcingLayout, on hdf5.js) any set of
+// catchment rows is a handful of HTTP Range requests: sort the rows, merge
+// near neighbours into one request (ranges.js), fetch every (variable, run)
+// concurrently and decode straight out of the response bytes.
 //
 // A source is { url } (fetched with Range requests; anything but a 206 is an
 // error) or { file } (a dropped File, read with Blob.slice), so a local file
 // goes through exactly the same path as one on S3.
 // ====================================================================
-import {
-  FILL_VALUE,
-  FORCING_REQUEST_COST_BYTES,
-  FORCING_FETCH_CONCURRENCY,
-  FORCING_TIME_VAR,
-} from "../../config.js";
-import { createBlockReader, readForcingLayout } from "./hdf5layout.js";
+import { FILL_VALUE, FORCING_FETCH_CONCURRENCY, FORCING_TIME_VAR } from "../../config.js";
+import { UNDEFINED, createBlockReader, readRootDatasets, readVlenStrings, unsupported } from "./hdf5.js";
+import { planRuns, rangeFetcher } from "./ranges.js";
 
-// Big runs are split so one variable block doesn't arrive as a single huge
-// response: more parallelism over HTTP/2, and less held in flight.
-const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
-const RETRIES = 3;
+// ---- Layout -----------------------------------------------------------
 
-export function rangeFetcher(source) {
-  if (source.file) {
-    return (start, end) => source.file.slice(start, end + 1).arrayBuffer();
+const ID_VAR = "ids";
+
+// Layout of a forcing file: the ordered catchment ids and, for every 2-D
+// variable with one row per catchment that is stored contiguously and
+// unfiltered, its byte offset, shape and dtype (the same shape as
+// fetch_forcings.py's scan_metadata()). Variables that fail those checks are
+// listed in `skipped` rather than silently trusted.
+//
+// `prime(offset, length)` (optional, see createBlockReader) lets the reader
+// fetch the id strings' region in one request once it knows where it ends.
+export async function readForcingLayout(read, { prime } = {}) {
+  const root = await readRootDatasets(read);
+  const { ctx } = root;
+  const datasets = Object.entries(root.datasets).map(([name, ds]) => ({ name, ds }));
+  const idEntry = datasets.find((d) => d.name === ID_VAR);
+  if (!idEntry?.ds) throw new Error(`Forcing file has no "${ID_VAR}" variable`);
+  const idDs = idEntry.ds;
+  if (idDs.dtype !== "vlen-str" || !idDs.layout || idDs.layout.addr === UNDEFINED) {
+    throw unsupported(`"${ID_VAR}" is not a contiguous string array`);
   }
-  return async (start, end) => {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const res = await fetch(source.url, { headers: { Range: `bytes=${start}-${end}` } });
-        if (res.status !== 206) {
-          throw new Error(`expected HTTP 206 for a range request, got ${res.status}`);
-        }
-        return await res.arrayBuffer();
-      } catch (err) {
-        // A non-206 won't get better with retrying; a dropped connection might.
-        if (attempt >= RETRIES - 1 || /expected HTTP 206/.test(err.message)) throw err;
-        await new Promise((r) => setTimeout(r, 250 * 2 ** attempt));
-      }
+  const ncat = idDs.shape[0];
+  // The id pointers and the global heap holding the strings sit between the
+  // ids variable and the first data block: fetch that span in one go rather
+  // than collection by collection.
+  const dataStarts = datasets
+    .filter((d) => d.ds?.layout && d.ds.layout.addr !== UNDEFINED && d.ds.layout.addr > idDs.layout.addr)
+    .map((d) => d.ds.layout.addr);
+  if (prime && dataStarts.length) {
+    await prime(idDs.layout.addr, Math.min(...dataStarts) - idDs.layout.addr);
+  }
+  const ids = await readVlenStrings(read, ctx, idDs.layout.addr, ncat);
+
+  const variables = {};
+  const skipped = [];
+  for (const { name, ds } of datasets) {
+    if (!ds || name === ID_VAR) continue;
+    const usable =
+      ds.layout &&
+      ds.layout.addr !== UNDEFINED &&
+      !ds.filtered &&
+      /^[<>][fiu]\d$/.test(ds.dtype ?? "") &&
+      ds.shape.length === 2 &&
+      ds.shape[0] === ncat;
+    if (usable) {
+      variables[name] = { offset: ds.layout.addr, shape: ds.shape, dtype: ds.dtype };
+    } else if (ds.shape.length === 2) {
+      skipped.push(name);
     }
-  };
+  }
+  return { ids, variables, skipped };
 }
 
 // Layout of a forcing file: ordered ids plus each variable's offset, shape
-// and dtype. See hdf5layout.js.
+// and dtype. See readForcingLayout.
 // The forcing writer puts the superblock, group structure, id pointers and
 // id strings ahead of the first variable (about 60 bytes per catchment), so
 // one opening read covers most of the scan for a typical VPU.
@@ -57,45 +81,6 @@ export async function scanForcingLayout(source) {
   await reader.prime(0, PRIME_BYTES);
   const layout = await readForcingLayout(reader.read, { prime: reader.prime });
   return { ...layout, stats: reader.stats() };
-}
-
-// Group sorted rows into runs [first, last]; rows separated by less than
-// maxGapBytes are merged so a few unneeded bytes replace a round trip.
-export function groupRows(rows, rowBytes, maxGapBytes) {
-  const runs = [];
-  let start = rows[0];
-  let prev = rows[0];
-  const maxRun = Math.max(1, Math.floor(MAX_REQUEST_BYTES / rowBytes));
-  for (let i = 1; i < rows.length; i++) {
-    const r = rows[i];
-    if ((r - prev - 1) * rowBytes <= maxGapBytes && r - start < maxRun) {
-      prev = r;
-    } else {
-      runs.push([start, prev]);
-      start = prev = r;
-    }
-  }
-  runs.push([start, prev]);
-  return runs;
-}
-
-// Row order in these files has little to do with geography, so the rows of
-// one viewport are scattered: a small merge gap means thousands of requests,
-// a large one hundreds of MB of unwanted rows, and the balance shifts with
-// the view and the forecast length. So the gap is chosen per request, as the
-// candidate minimising requests × FORCING_REQUEST_COST_BYTES + bytes.
-const GAP_CANDIDATES = [0, 4, 16, 64, 256, 1024].map((kb) => kb * 1024);
-
-export function planRuns(rows, rowBytes) {
-  let best = null;
-  for (const gap of GAP_CANDIDATES) {
-    const runs = groupRows(rows, rowBytes, gap);
-    let bytes = 0;
-    for (const [r0, r1] of runs) bytes += (r1 - r0 + 1) * rowBytes;
-    const cost = runs.length * FORCING_REQUEST_COST_BYTES + bytes;
-    if (!best || cost < best.cost) best = { runs, bytes, cost };
-  }
-  return best;
 }
 
 function itemReader(dtype) {

@@ -1,7 +1,7 @@
 // ====================================================================
-// Range inputs bound to a key of a settings object (flowState,
-// erosionState), each with a `${id}Value` label. Binding the same key from
-// two panels keeps their sliders in step.
+// Range inputs bound to a key of a settings object (the flow plugin's
+// flowState and erosionState; ctx.slider), each with a `${id}Value` label.
+// Binding the same key from two panels keeps their sliders in step.
 // ====================================================================
 
 const bound = new Map(); // settings -> Map(key -> [{ input, label, fmt }])

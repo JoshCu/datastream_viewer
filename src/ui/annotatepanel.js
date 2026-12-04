@@ -32,7 +32,9 @@ import {
 } from "../annotate/store.js";
 import { annotTool, cancelDrawing, onEditRequest, onPlaced, onToolChange, setAnnotTool, setupAnnotTools } from "../annotate/tools.js";
 import { setStatus } from "./panels.js";
-import { registerPanelLayer, syncPanelLayers } from "./panellayers.js";
+import { layerEntry, layerGroup } from "../map/layers.js";
+
+let annotEntry = null; // the annotations' layer entry (setupAnnotatePanel)
 
 const $ = (id) => document.getElementById(id);
 const status = (kind, text) => setStatus(kind, text, "annot");
@@ -256,7 +258,7 @@ async function importFile(file) {
   try {
     const n = importAnnots(JSON.parse(await file.text()));
     if (!n) throw new Error("No points, lines or polygons in it");
-    if (!annotVisible()) setAnnotVisible(true);
+    annotEntry.set(true);
     status("success", `Added ${n} from ${file.name}`);
     setTimeout(render, 2500);
   } catch (err) {
@@ -327,18 +329,18 @@ export function setupAnnotatePanel() {
   onAnnotChange((what) => {
     if (what === "draft") return;
     render();
-    syncPanelLayers();
   });
 
-  registerPanelLayer("annotPanel", {
-    name: "annotations",
-    isShowing: annotVisible,
-    canToggle: () => annotations().length > 0,
-    toggle: () => {
-      setAnnotVisible(!annotVisible());
-      render();
-    },
+  layerGroup({ id: "annotate", label: "Annotations", order: 50 });
+  annotEntry = layerEntry({
+    key: "annotations",
+    label: "Annotations",
+    group: "annotate",
+    default: true,
+    show: () => setAnnotVisible(true),
+    hide: () => setAnnotVisible(false),
   });
+  annotEntry.onChange(render);
 
   loadSavedAnnotations();
   render();

@@ -14,16 +14,10 @@
 //     -> result { ids, variables, skipped, stats }        (data/workers/forcing.js)
 //   in  { id, type: "forcingRows", source, variables, rows, withTime }
 //     -> result { rows, nTimes, blocks, time, stats }
-//   in  { id, type: "nexrad", buffer, ranges, moment }
-//     -> result { site, cuts, profile }                (data/workers/nexrad.js)
 //   in  { id, type: "hfIndex" }
 //     -> result { nums, rows }                          (data/workers/hfindex.js)
 //   in  { id, type: "hfIndexRow", row }
 //     -> result { lon, lat, vpuid }
-//   in  { id, type: "hucIndex" }
-//     -> result { huc, name }                           (data/workers/hucindex.js)
-//   in  { id, type: "hucIndexRow", row }
-//     -> result [west, south, east, north]
 //   in  { id, type: "nwmIds", url }
 //     -> result { ids: Float64Array, fingerprint, stats }   (data/workers/nwm.js)
 //   in  { id, type: "nwmSizes", url, variables }
@@ -42,10 +36,10 @@
 //     -> result { tStart, nt, r0, rows, c0, cols, values }
 //   in  { id, type: "crosswalk" }
 //     -> result { comids, wbs }   each COMID's outlet wb-N (data/workers/crosswalk.js)
-//   in  { id, type: "gpkg", buffer }
-//     -> result { layers: [{ name, count, kinds, bbox, srs, geojson }] }  (data/workers/gpkg.js)
-//   in  { id, type: "usgsCatalog" }
-//     -> result { fetchedAt, params, sites }           (data/workers/usgscatalog.js)
+//   in  { id, type: "plugin", module, task, … }
+//     -> whatever the plugin's task returns: `module` (a URL) is imported once
+//        and its export `task` called as fn(message, { lib }), where
+//        lib(name) is one of the lazy CDN loaders below (plugins/host.js)
 //   out { id, ok: true,  result }
 //   out { id, ok: false, error }
 // Matrix buffers are transferred, not copied.
@@ -55,15 +49,11 @@ import { parseNetCDF, parseNetCDFBuffer } from "./parsers/netcdf.js";
 import { parseParquet, parseParquetBuffer } from "./parsers/parquet.js";
 import { mergeDatasets, computeAllBounds } from "./merge.js";
 import { scanForcingLayout, fetchForcingRows } from "./forcing.js";
-import { decodeRecords } from "./nexrad.js";
 import { scanCatchmentIndex, readIndexRow } from "./hfindex.js";
-import { readHucNames, readHucBounds } from "./hucindex.js";
-import { fetchUsgsCatalog } from "./usgscatalog.js";
 import { readNwmFeatureIds, readNwmSizes, readNwmHour } from "./nwm.js";
 import { readRetroSeries } from "./retro.js";
 import { readCrosswalk } from "./crosswalk.js";
 import { readRainMeta, readRainSizes, readRainTile } from "./rain.js";
-import { readGpkg } from "./gpkg.js";
 
 let hdf5Promise = null;
 let parquetWasmPromise = null;
@@ -163,7 +153,8 @@ function loadIcechunk() {
 }
 
 // sql.js (SQLite in wasm) reads a GeoPackage; proj4 reprojects it from the
-// WKT in its own gpkg_spatial_ref_sys.
+// WKT in its own gpkg_spatial_ref_sys. For the gpkg plugin's task,
+// as lib("gpkg").
 const SQLJS = "https://cdn.jsdelivr.net/npm/sql.js@1.13.0";
 function loadGpkgLibs() {
   if (!gpkgPromise) {
@@ -180,6 +171,51 @@ function loadGpkgLibs() {
     });
   }
   return gpkgPromise;
+}
+
+// The lazy loaders, for plugin task modules: `lib("hyparquet")`.
+const LIBS = {
+  jsfive: loadHdf5,
+  parquetWasm: loadParquetWasm,
+  hyparquet: loadHyparquet,
+  zstd: loadZstd,
+  icechunk: loadIcechunk,
+  gpkg: loadGpkgLibs,
+};
+function lib(name) {
+  const load = LIBS[name];
+  if (!load) throw new Error(`No worker library "${name}"`);
+  return load();
+}
+
+const pluginModules = new Map(); // url -> import() promise
+
+// Every typed array (or ArrayBuffer) at the result's top level, or one level
+// into a plain object of them, is transferred rather than copied.
+function transferablesOf(result) {
+  const out = new Set();
+  // Through plain objects and arrays (NEXRAD's cuts: [{ x, y, z, v }]),
+  // a few levels down.
+  const walk = (v, depth) => {
+    if (v instanceof ArrayBuffer) out.add(v);
+    else if (ArrayBuffer.isView(v) && v.buffer instanceof ArrayBuffer) out.add(v.buffer);
+    else if (depth > 0 && v && typeof v === "object" && (Array.isArray(v) || v.constructor === Object))
+      for (const x of Array.isArray(v) ? v : Object.values(v)) walk(x, depth - 1);
+  };
+  walk(result, 4);
+  return [...out];
+}
+
+async function runPluginTask(data) {
+  if (!pluginModules.has(data.module)) {
+    const p = import(data.module);
+    pluginModules.set(data.module, p);
+    p.catch(() => pluginModules.delete(data.module));
+  }
+  const mod = await pluginModules.get(data.module);
+  const fn = mod[data.task];
+  if (typeof fn !== "function") throw new Error(`${data.module} has no task ${data.task}`);
+  return fn(data, { lib });
 }
 
 async function parse(url) {
@@ -211,6 +247,11 @@ self.onmessage = async (e) => {
     return;
   }
   try {
+    if (type === "plugin") {
+      const result = await runPluginTask(e.data);
+      self.postMessage({ id, ok: true, result }, transferablesOf(result));
+      return;
+    }
     if (type === "forcingLayout") {
       self.postMessage({ id, ok: true, result: await scanForcingLayout(e.data.source) });
       return;
@@ -218,13 +259,6 @@ self.onmessage = async (e) => {
     if (type === "forcingRows") {
       const result = await fetchForcingRows(e.data);
       const transfer = Object.values(result.blocks).map((b) => b.buffer);
-      self.postMessage({ id, ok: true, result }, transfer);
-      return;
-    }
-    if (type === "nexrad") {
-      const result = decodeRecords(e.data.buffer, e.data.ranges, e.data.moment);
-      const transfer = result.cuts.flatMap((c) => [c.x.buffer, c.y.buffer, c.z.buffer, c.v.buffer]);
-      if (result.profile) transfer.push(result.profile.buffer);
       self.postMessage({ id, ok: true, result }, transfer);
       return;
     }
@@ -260,15 +294,6 @@ self.onmessage = async (e) => {
       self.postMessage({ id, ok: true, result }, [result.values.buffer]);
       return;
     }
-    if (type === "gpkg") {
-      const { SQL, proj4 } = await loadGpkgLibs();
-      self.postMessage({ id, ok: true, result: readGpkg(e.data.buffer, SQL, proj4) });
-      return;
-    }
-    if (type === "usgsCatalog") {
-      self.postMessage({ id, ok: true, result: await fetchUsgsCatalog() });
-      return;
-    }
     if (type === "crosswalk") {
       const [hyparquet, zstd] = await Promise.all([loadHyparquet(), loadZstd()]);
       const result = await readCrosswalk(hyparquet, zstd);
@@ -282,16 +307,6 @@ self.onmessage = async (e) => {
     }
     if (type === "hfIndexRow") {
       self.postMessage({ id, ok: true, result: await readIndexRow(await loadHyparquet(), e.data.row) });
-      return;
-    }
-    if (type === "hucIndex") {
-      const [hyparquet, zstd] = await Promise.all([loadHyparquet(), loadZstd()]);
-      self.postMessage({ id, ok: true, result: await readHucNames(hyparquet, zstd) });
-      return;
-    }
-    if (type === "hucIndexRow") {
-      const [hyparquet, zstd] = await Promise.all([loadHyparquet(), loadZstd()]);
-      self.postMessage({ id, ok: true, result: await readHucBounds(hyparquet, zstd, e.data.row) });
       return;
     }
     let dataset;

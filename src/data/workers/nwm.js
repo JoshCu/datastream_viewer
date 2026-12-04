@@ -8,14 +8,14 @@
 // for hours by file row (readNwmHour).
 // ====================================================================
 import { NWM_FILL, NWM_SCALE, FILL_VALUE } from "../../config.js";
-import { rangeFetcher } from "./forcing.js";
+import { rangeFetcher } from "./ranges.js";
 import {
   createBlockReader,
   readRootDatasets,
   chunkList,
   decodeChunk,
   typedElements,
-} from "./hdf5layout.js";
+} from "./hdf5.js";
 
 // Object headers, the time values and the feature_id B-tree all sit in the
 // first ~44 kB; the variables' B-tree nodes in one 32 kB block near 240 kB.

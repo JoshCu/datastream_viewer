@@ -1,0 +1,44 @@
+/* GeoPackages panel: a package's feature tables under its header row */
+.gpkg-layers {
+    display: flex;
+    flex-direction: column;
+    padding-left: 4px;
+}
+
+.gpkg-layer {
+    font-size: 12px;
+}
+
+.gpkg-layer.off {
+    opacity: 0.5;
+}
+
+.gpkg-layer .usgs-type-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gpkg-fit {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.gpkg-fit:hover {
+    color: var(--accent-primary);
+}
+
+.gpkg-fit svg {
+    width: 12px;
+    height: 12px;
+}

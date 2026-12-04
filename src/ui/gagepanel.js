@@ -5,8 +5,7 @@
 import { siteFromGageFeature, runReachOfGage } from "../map/gages.js";
 import { state } from "../state.js";
 import { fetchGageMeta } from "../data/usgs.js";
-import { getCatalog, siteTypes } from "../data/usgscatalog.js";
-import { USGS_OBS_TYPES, reachSetOf } from "../config.js";
+import { reachSetOf } from "../config.js";
 import { labeledRow, fmtDay } from "./dom.js";
 import { openHydrograph } from "./hydrograph.js";
 
@@ -52,41 +51,11 @@ export async function showGageInfo(feature) {
   }
 }
 
-// A catalog site (data/usgscatalog.js) with no run reach to chart against:
-// its station details and, per observation type, the span of its record.
-export function showSiteInfo(id) {
-  const site = getCatalog()?.byId.get(id);
-  if (!site) return;
+// The info panel with a title and rows, for a gage with no run reach to
+// chart against (the USGS plugin's station panel).
+export function openInfoPanel(title, rows) {
   ++requestSeq; // a gage lookup still in flight mustn't paint over this
-
-  document.getElementById("info-id").textContent = site.id;
-  const content = document.getElementById("info-content");
-  content.replaceChildren(labeledRow("Station", site.name));
-  if (site.siteType) content.append(labeledRow("Type", site.siteType));
-  if (!site.active) content.append(labeledRow("Status", "not reporting"));
-  if (site.area != null) {
-    content.append(labeledRow("Drainage", `${site.area.toLocaleString()} mi²`));
-  }
-  const { params } = getCatalog();
-  for (const t of siteTypes(site)) {
-    let begin = Infinity;
-    let end = -Infinity;
-    for (const [p, b, e] of site.series) {
-      if (params[p].type !== t) continue;
-      if (b != null && b < begin) begin = b;
-      if (e != null && e > end) end = e;
-    }
-    const span = Number.isFinite(begin) ? `${fmtDay(begin)} → ${fmtDay(end)}` : "-";
-    content.append(labeledRow(USGS_OBS_TYPES[t].label, span));
-  }
-  if (site.id.startsWith("USGS-")) {
-    const link = document.createElement("a");
-    link.className = "info-link";
-    link.href = `https://waterdata.usgs.gov/monitoring-location/${site.id}/`;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = "USGS station page ↗";
-    content.append(link);
-  }
+  document.getElementById("info-id").textContent = title;
+  document.getElementById("info-content").replaceChildren(...rows);
   document.getElementById("info-panel").classList.add("visible");
 }

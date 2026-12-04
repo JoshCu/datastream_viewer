@@ -94,3 +94,28 @@ export function derived(dataset, variable) {
   }
   return entry;
 }
+
+// Per timestep: the sum and the count of valid values of `variable` over
+// every feature (rows past a sparse store's `count` are unused). Cached in
+// derived(); the timeline's run clip and the variable control's stats read it.
+export function stepTotals(dataset, variable) {
+  const cache = derived(dataset, variable);
+  if (cache.totals) return cache.totals;
+  const m = dataset.matrices[variable];
+  const n = dataset.nTimes;
+  const rows = dataset.count ?? dataset.featureIds.length;
+  const sum = new Float64Array(n);
+  const count = new Uint32Array(n);
+  for (let f = 0; f < rows; f++) {
+    const base = f * n;
+    for (let t = 0; t < n; t++) {
+      const v = m[base + t];
+      if (isValid(v)) {
+        sum[t] += v;
+        count[t]++;
+      }
+    }
+  }
+  cache.totals = { sum, count };
+  return cache.totals;
+}
