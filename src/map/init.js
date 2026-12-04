@@ -39,9 +39,6 @@ import { refreshRunPanel, setupRunPanel, syncRunPanel } from "../ui/runpanel.js"
 import { setupRunTimeline, syncTimeToDataset } from "../ui/time.js";
 import { setupTimeline } from "../ui/timelinedock.js";
 import { setupHydrograph, closeHydrograph } from "../ui/hydrograph.js";
-import { setupSimPanel, scheduleSimRebuild, stopSimForDataset } from "../sim/network.js";
-import { setupBrush } from "../sim/brush.js";
-import { setupSimRain } from "../sim/rain.js";
 import { setupCoreHydroProviders } from "../ui/hydrocore.js";
 import { setupContextMenu } from "../ui/contextmenu.js";
 import { syncGridToDataset } from "./grid.js";
@@ -85,10 +82,9 @@ export function init() {
   setupRunPanel();
 
   // Each module owns its own reaction to the active run changing; the loader
-  // just announces it. Order matters only in that a live sim must hand the
-  // flowpaths paint back before syncPaintToDataset saves it as the original,
-  // and the timeline may seek the new run, so it goes after the paint.
-  onActiveDatasetChange(stopSimForDataset);
+  // just announces it. The timeline may seek the new run, so it goes after
+  // the paint. (A live sim has already handed the network back: promote()
+  // claims it first, map/claims.js.)
   onActiveDatasetChange(syncRunPanel);
   onActiveDatasetChange(syncGridToDataset); // before paint: it adds the layer painted
   onActiveDatasetChange(syncPaintToDataset);
@@ -190,13 +186,7 @@ export function init() {
       // An NWM run learns its gages from the flowline tiles (map/gages.js).
       if (e.sourceId === REACH_SETS.nwm.feature.source) scheduleNwmGageHarvest();
     }
-    // The live sim routes over every loaded hydrofabric tile, so new tiles
-    // mean a rebuild.
-    else if (state.simActive && e.sourceId === "flowpaths") scheduleSimRebuild();
   });
-  // Rebuild the live sim's network for the new view. Not on idle: a running
-  // sim writes feature-state every frame, so the map may never go idle.
-  map.on("moveend", scheduleSimRebuild);
   // Keep the camera in the URL. Not written until the first move, so a plain
   // visit's URL stays plain.
   map.on("moveend", () => syncMapView(map));
@@ -221,9 +211,6 @@ export function init() {
   setupTerrainEdits();
   setupAnnotatePanel();
   setupStylePanel();
-  setupSimPanel();
-  setupBrush();
-  setupSimRain();
   setupOverlayTooltip();
   setupFileDrops();
 

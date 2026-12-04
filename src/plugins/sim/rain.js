@@ -6,7 +6,7 @@
 // the NextGen hydrofabric), so a catchment's qlat is its precipitation rate
 // times its area times a runoff fraction — a crude stand-in for a runoff
 // model, but enough to see where the rain goes. The forcings come through
-// the forcing plugin's service (peekPlugin("forcing"): the latest short-range
+// the forcing plugin's service (an optional dependency: the latest short-range
 // cycle when no source is picked yet, rows for the catchments in view), and
 // new rows are fetched as the view moves. Without the plugin, rain mode says so.
 //
@@ -15,17 +15,17 @@
 // step, and loops the series once it runs out (a short-range cycle is only
 // 18 h). The catchment colours follow the interval being routed.
 //
-// Like sim/brush.js this imports network.js, never the reverse, and listens
+// Like brush.js this imports network.js, never the reverse, and listens
 // through onSimUpdate.
 // ====================================================================
-import { state, map } from "../state.js";
-import { DIVIDE_FEATURE, isValid } from "../config.js";
-import { setSimForcing, simForcingPosition, onSimUpdate } from "./network.js";
-import { MIN_CATCHMENT_ZOOM } from "../map/divides.js";
-import { onPluginsChange, peekPlugin } from "../plugins/host.js";
+import { map } from "../../state.js";
+import { DIVIDE_FEATURE, isValid } from "../../config.js";
+import { setSimForcing, simForcingPosition, onSimUpdate, simRunning } from "./network.js";
+import { MIN_CATCHMENT_ZOOM } from "../../map/divides.js";
 
+let ctx = null;
 // The forcing plugin's service, or null while it's off.
-const forcing = () => peekPlugin("forcing");
+const forcing = () => ctx.use("forcing");
 const forcingRun = () => forcing()?.state.run ?? null;
 
 // Precipitation variables, in order of preference; both are kg m⁻² s⁻¹,
@@ -221,7 +221,8 @@ function updateReadout() {
   }
 }
 
-export function setupSimRain() {
+export function setupSimRain(c) {
+  ctx = c;
   $("simRainBtn").addEventListener("click", () => (driving ? stopRain() : startRain()));
 
   const slider = $("simRunoff");
@@ -250,15 +251,15 @@ export function setupSimRain() {
     });
   };
   subscribe();
-  onPluginsChange(subscribe);
-  map.on("moveend", scheduleRefresh);
-  map.on("sourcedata", (e) => {
+  ctx.onPlugins(subscribe);
+  ctx.onMap("moveend", scheduleRefresh);
+  ctx.onMap("sourcedata", (e) => {
     if (e.sourceId === DIVIDE_FEATURE.source && e.tile) scheduleRefresh();
   });
 
   // Rain stops with the sim (the worker drops its table on stop).
   onSimUpdate(() => {
-    if (!state.simActive && driving) stopRain();
+    if (!simRunning() && driving) stopRain();
     else updateReadout();
   });
   syncControls();

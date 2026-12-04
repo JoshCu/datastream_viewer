@@ -39,6 +39,7 @@ import { addLegend } from "../ui/legends.js";
 import { variableControl } from "../ui/variablecontrol.js";
 import { addContextMenuItems } from "../ui/contextmenu.js";
 import { capturePointer } from "../map/capture.js";
+import { claim, claimant } from "../map/claims.js";
 import { setMapCredit } from "../map/credits.js";
 import { deckDevice, loadDeck, setDeckLayers, setDeckTooltip } from "../map/deck.js";
 import { addClickHandler, ownClicks } from "../map/interactions.js";
@@ -754,9 +755,31 @@ function makeCtx(r) {
       return c;
     },
 
+    // A reach network's paint and feature-state for this plugin alone
+    // (map/claims.js): the current holder is revoked first. Turning the
+    // plugin off revokes its own claim.
+    claim(resource, { onRevoke } = {}) {
+      const release = claim(resource, id, { onRevoke });
+      const off = () => {
+        if (claimant(resource) !== id) return;
+        release();
+        onRevoke?.();
+      };
+      own.offs.add(off);
+      return () => {
+        own.offs.delete(off);
+        release();
+      };
+    },
+
     use(other) {
       if (!deps(m).includes(other)) throw new Error(`Plugin ${id} uses ${other} without listing it in requires/optional`);
-      return services.get(other) ?? null;
+      return peekPlugin(other);
+    },
+    // Plugins turned on or off: an optional dependency's service comes and
+    // goes with it.
+    onPlugins(fn) {
+      own.offs.add(onPluginsChange(fn));
     },
   };
   return ctx;

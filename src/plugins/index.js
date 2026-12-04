@@ -21,4 +21,5 @@ export default [
   { id: "erosion", load: () => import("./erosion/index.js"), enabled: true, after: "flowPanel" },
   { id: "export", load: () => import("./export/index.js"), enabled: true, after: "annotPanel" },
   { id: "nexrad", load: () => import("./nexrad/index.js"), enabled: true, after: "erosionPanel" },
+  { id: "sim", load: () => import("./sim/index.js"), enabled: true, after: "nexradPanel" },
 ];

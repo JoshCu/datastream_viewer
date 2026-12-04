@@ -12,28 +12,27 @@
 // (here, a fixed log domain, since a live sim has no bounds to derive one
 // from), and each batch only writes feature-state, for just the reaches whose
 // flow changed (the wasm-side dirty list, which the worker sends back). The
-// live sim is its own mode: it clears any loaded run on start and stops when
-// one is loaded.
+// live sim claims the flowpaths (ctx.claim): starting it clears a run on
+// them, and loading one there stops it.
 // ====================================================================
-import { state, map } from "../state.js";
+import { map } from "../../state.js";
+import { FLOWPATH_FEATURE, RESULT_VALUE } from "../../config.js";
 import {
-  FLOWPATH_FEATURE,
-  RESULT_VALUE,
   SIM_DT,
   SIM_WET_Q,
   SIM_Q_DOMAIN,
   SIM_DRY_COLOR,
   SIM_S0,
   SIM_CHANNEL_BY_ORDER,
-} from "../config.js";
-import { resultColorStops } from "../color/expressions.js";
-import { DEFAULT_COLORMAP, colormapColors, colormapGradient } from "../color/colormaps.js";
-import { flowpathPaint, mapWidthStops, setFlowpathPaint } from "../map/flowpathstyle.js";
-import { clearData } from "../data/loader.js";
-import { layerEntry, layerGroup, refreshLayerEntries } from "../map/layers.js";
+} from "./constants.js";
+import { resultColorStops } from "../../color/expressions.js";
+import { DEFAULT_COLORMAP, colormapColors, colormapGradient } from "../../color/colormaps.js";
+import { flowpathPaint, mapWidthStops, setFlowpathPaint } from "../../map/flowpathstyle.js";
 
+let ctx = null;
 let simEntry = null; // the layer entry (setupSimPanel)
-import { setStatus } from "../ui/panels.js";
+let active = false; // running or paused: holds the flowpaths claim
+let releaseClaim = null;
 
 let worker = null;
 let workerPromise = null;
@@ -99,7 +98,7 @@ function post(msg, transfer = []) {
 }
 
 function onWorkerMessage({ data }) {
-  if (data.epoch !== epoch || !state.simActive) return;
+  if (data.epoch !== epoch || !active) return;
   if (data.type === "probe") {
     setHover(data.hover);
     notifyUpdate();
@@ -218,7 +217,7 @@ function collectReaches() {
 }
 
 function rebuild() {
-  if (!state.simActive) return;
+  if (!active) return;
   const reaches = collectReaches();
   const n = reaches.size;
   const ids = new Uint32Array(n);
@@ -254,7 +253,7 @@ function rebuild() {
 }
 
 export function scheduleSimRebuild() {
-  if (!state.simActive) return;
+  if (!active) return;
   clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(function settle() {
     // Rebuild once the flowpath tiles have landed, rather than from half a set.
@@ -325,7 +324,7 @@ function frame() {
 }
 
 function play() {
-  if (running || !state.simActive) return;
+  if (running || !active) return;
   running = true;
   rateSteps = 0;
   rateWindowStart = performance.now();
@@ -359,7 +358,7 @@ function notifyUpdate() {
 // Hold lateral inflow on the given reaches at (at least) `qlat` m³/s. Reaches
 // not in the network (tiles that arrived since the last rebuild) are skipped.
 export function depositQlat(reachIds, qlat) {
-  if (!state.simActive) return;
+  if (!active) return;
   const ids = Uint32Array.from(reachIds);
   post({ type: "deposit", ids, qlat }, [ids.buffer]);
 }
@@ -369,7 +368,7 @@ export function depositQlat(reachIds, qlat) {
 // seconds, looped — or null to stop. `restart` starts the series over from
 // its first interval; otherwise a refreshed table keeps its place.
 export function setSimForcing(table, restart = false) {
-  if (!state.simActive) return;
+  if (!active) return;
   if (!table) {
     post({ type: "forcing", ids: null });
     return;
@@ -379,7 +378,7 @@ export function setSimForcing(table, restart = false) {
 
 // { index, loop } of the forcing interval being routed, or null.
 export function simForcingPosition() {
-  return state.simActive ? forcingPos : null;
+  return active ? forcingPos : null;
 }
 
 // { q, velocity, depth, qlat } for one reach, or null if it isn't routed.
@@ -387,7 +386,7 @@ export function simForcingPosition() {
 // undefined while it's fetched; onSimUpdate fires once the answer is in.
 // While running, every step batch refreshes the hovered reach's state.
 export function reachState(id) {
-  if (!state.simActive) return null;
+  if (!active) return null;
   hoverId = id;
   if (hover?.id === id) return hover.state;
   if (probing !== id) {
@@ -400,28 +399,29 @@ export function reachState(id) {
 // ---- Mode switching -------------------------------------------------
 
 export async function startSim() {
-  if (state.simActive) return;
+  if (active) return;
   const btn = document.getElementById("simStartBtn");
   btn.disabled = true;
-  setStatus("loading", "Loading routing kernel…", "sim");
+  ctx.status("loading", "Loading routing kernel…");
   try {
     await loadWorker();
   } catch (err) {
     console.error("mc_route wasm failed to load:", err);
-    setStatus("error", "Routing kernel failed to load", "sim");
+    ctx.status("error", "Routing kernel failed to load");
     btn.disabled = false;
     return;
   }
   btn.disabled = false;
   if (!map.getLayer("flowpaths")) {
-    setStatus("error", "Map is still loading", "sim");
+    ctx.status("error", "Map is still loading");
     return;
   }
 
-  // The sim owns the flowpaths paint and feature-state while it runs.
-  clearData();
+  // The sim owns the flowpaths paint and feature-state while it runs: a run
+  // on them is cleared (its claim's revoke), and loading one stops the sim.
+  releaseClaim = ctx.claim("flowpaths", { onRevoke: stopSim });
   map.removeFeatureState(FLOWPATH_FEATURE);
-  state.simActive = true;
+  active = true;
   // Starting it is asking to see it.
   if (simEntry.visible) applySimPaint();
   else simEntry.set(true);
@@ -430,20 +430,22 @@ export async function startSim() {
   rebuild();
   // Tiles may still be streaming in; pick them up once they land.
   scheduleSimRebuild();
-  setStatus("success", "Running", "sim");
+  ctx.status("success", "Running");
   play();
 }
 
 export function stopSim() {
-  if (!state.simActive) return;
+  if (!active) return;
   pause();
   clearTimeout(rebuildTimer);
-  state.simActive = false;
+  active = false;
+  releaseClaim?.();
+  releaseClaim = null;
   post({ type: "free" });
   resetSession();
   map.removeFeatureState(FLOWPATH_FEATURE);
   restorePaint();
-  setStatus("idle", "Stopped", "sim");
+  ctx.status("idle", "Stopped");
   updateStats();
   syncControls();
 }
@@ -459,16 +461,8 @@ function resetSession() {
   hoverId = hover = probing = null;
 }
 
-// Reaction to the active run changing: loading a run ends the live sim, since
-// both paint the same feature-state. Registered in map/init.js *before*
-// syncPaintToDataset, so the sim restores the basemap paint first and the run's
-// paint (and its saved original) is applied on top of that.
-export function stopSimForDataset({ data }) {
-  if (data) stopSim();
-}
-
 function resetWater() {
-  if (!state.simActive) return;
+  if (!active) return;
   simSeconds = 0;
   post({ type: "reset", hover: hoverId }); // the reply repaints and updates stats
 }
@@ -476,8 +470,7 @@ function resetWater() {
 // ---- Panel ----------------------------------------------------------
 
 function syncControls() {
-  refreshLayerEntries(); // the entry is available only while it runs
-  const active = state.simActive;
+  ctx.layers.refresh(); // the entry is available only while it runs
   document.getElementById("simStartBtn").textContent = active
     ? "Stop simulation"
     : "Start simulation";
@@ -509,7 +502,7 @@ function updateStats() {
   lastStatsAt = performance.now();
   notifyUpdate();
   const set = (id, text) => (document.getElementById(id).textContent = text);
-  if (!latestStats || !state.simActive) {
+  if (!latestStats || !active) {
     for (const id of ["simReaches", "simWet", "simMaxQ", "simStepMs", "simStepsPerSec", "simTime"]) set(id, "-");
     return;
   }
@@ -522,25 +515,26 @@ function updateStats() {
   set("simMaxQ", outflowMax ? `${outflowMax.toFixed(2)} m³/s` : "-");
 }
 
-export function setupSimPanel() {
+export const simRunning = () => active;
+
+export function setupSimPanel(c) {
+  ctx = c;
   // The eye hides the sim's colouring (the lines keep their own paint);
   // starting and stopping stay the panel's and the map buttons', since
-  // starting clears the loaded run.
-  layerGroup({ id: "sim", label: "Live routing", order: 10 });
-  simEntry = layerEntry({
-    key: "sim.flow",
+  // starting clears a run on the flowpaths.
+  simEntry = ctx.layers.entry({
+    id: "flow",
     label: "Simulated flow",
-    group: "sim",
     default: true,
-    available: () => state.simActive,
+    available: () => active,
     hint: "Start the simulation in its panel",
     show: () => {
-      if (state.simActive && !originalPaint) applySimPaint();
+      if (active && !originalPaint) applySimPaint();
     },
     hide: restorePaint,
   });
   document.getElementById("simStartBtn").addEventListener("click", () => {
-    if (state.simActive) stopSim();
+    if (active) stopSim();
     else startSim();
   });
   for (const id of ["simPauseBtn", "simMapPlayBtn"]) {
@@ -565,5 +559,12 @@ export function setupSimPanel() {
   document.getElementById("simLegendMax").textContent = SIM_Q_DOMAIN.max;
   document.getElementById("simStepNote").textContent =
     `${SIM_DT / 60} min routing steps; each frame runs up to this many.`;
+  // Rebuild the network for the new view, and as flowpath tiles land. Not on
+  // idle: a running sim writes feature-state every frame, so the map may
+  // never go idle.
+  ctx.onMap("moveend", scheduleSimRebuild);
+  ctx.onMap("sourcedata", (e) => {
+    if (e.tile && e.sourceId === FLOWPATH_FEATURE.source) scheduleSimRebuild();
+  });
   syncControls();
 }

@@ -524,7 +524,6 @@ export function addClickHandler(h) {
 }
 
 export function onPluginClick(e) {
-  if (state.brushActive) return;
   const live = clickHandlers.filter((h) => h.enabled());
   const layers = [...new Set(live.flatMap((h) => h.layers))].filter((l) => map.getLayer(l));
   if (!layers.length || clickHitsGage(e) || (state.data && reachAt(e.point))) return;

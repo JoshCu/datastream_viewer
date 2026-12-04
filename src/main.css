@@ -2517,156 +2517,6 @@ body.hydro-open #info-panel {
 }
 
 /* ====================================================================
-   Live routing sim (src/sim/)
-   ==================================================================== */
-.sim-actions {
-    display: flex;
-    gap: var(--space-sm);
-    margin-top: 12px;
-    font-size: 12px;
-}
-
-.sim-stats {
-    margin-top: 12px;
-}
-
-.sim-stats .data-value {
-    font-size: 13px;
-}
-
-.sim-hover {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 11px;
-    min-height: 2.8em;
-}
-
-/* Beats the inline cursor the layer hover handlers set on the canvas. */
-#map.sim-brush-on canvas {
-    cursor: crosshair !important;
-}
-
-/* The brush owns one-finger drags, so the browser mustn't claim them for
-   scrolling (that cancels the pointer stream after the first touch). */
-#map.sim-brush-on .maplibregl-canvas-container,
-#map.sim-brush-on canvas {
-    touch-action: none;
-}
-
-/* Quick sim controls along the bottom of the map (see index.html). Mobile
-   only: that's where the full-width sidebar gets hidden to see the map. */
-.sim-map-controls {
-    position: absolute;
-    left: 50%;
-    bottom: calc(var(--space-md) + var(--tl-h));
-    transform: translateX(-50%);
-    display: none;
-    gap: var(--space-sm);
-    z-index: 95;
-}
-
-@media (max-width: 768px) {
-    .sim-map-controls.visible {
-        display: flex;
-    }
-}
-
-body.hydro-open .sim-map-controls {
-    bottom: calc(var(--hydro-h) + 2 * var(--space-md) + var(--tl-h));
-}
-
-.sim-map-btn {
-    width: 44px;
-    height: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: color-mix(in srgb, var(--bg-secondary) 90%, transparent);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-lg);
-    color: var(--text-primary);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(15px);
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.sim-map-btn svg {
-    width: 20px;
-    height: 20px;
-}
-
-@media (hover: hover) {
-    .sim-map-btn:hover {
-        border-color: var(--accent-primary);
-        color: var(--accent-primary);
-    }
-}
-
-.sim-map-btn.active {
-    background: var(--accent-primary);
-    border-color: var(--accent-primary);
-    color: var(--bg-primary);
-}
-
-#simMapPlayBtn .icon-play,
-#simMapPlayBtn.paused .icon-pause {
-    display: none;
-}
-
-#simMapPlayBtn.paused .icon-play {
-    display: block;
-}
-
-/* ====================================================================
-   Forcings panel (src/ui/forcingpanel.js)
-   ==================================================================== */
-#forcingBreadcrumb {
-    margin-top: var(--space-sm);
-}
-
-.forcing-drop {
-    padding: var(--space-md);
-    margin: var(--space-sm) 0 0;
-}
-
-.forcing-source {
-    margin: 10px 0 var(--space-sm);
-    font-size: 12px;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.forcing-actions {
-    display: flex;
-    gap: 6px;
-}
-
-.forcing-actions .btn {
-    flex: 1;
-    padding: 8px 6px;
-    font-size: 12px;
-}
-
-#forcingStatus {
-    margin-top: 10px;
-}
-
-#forcingControls {
-    margin-top: var(--space-md);
-}
-
-#forcingControls .play-controls {
-    margin-top: var(--space-sm);
-}
-
-.forcing-hover {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 11px;
-}
-
-/* ====================================================================
    Map right-click menu (src/ui/contextmenu.js)
    ==================================================================== */
 .map-context-menu {
@@ -2715,14 +2565,6 @@ body.hydro-open .sim-map-controls {
     color: var(--text-muted);
 }
 
-/* Forcings' variable checkboxes in the hydrograph section. */
-.hydro-forcing-vars {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px 8px;
-    margin-bottom: 4px;
-}
-
 /* A row of controls side by side (NEXRAD's station rows, the flood panel). */
 .nexrad-row {
     display: flex;
@@ -2742,16 +2584,7 @@ body.hydro-open .sim-map-controls {
     color: var(--text-secondary);
 }
 
-/* Rainfall: the provider's credit under the panel and hydrograph section */
-.rain-credit {
-    font-size: 11px;
-    color: var(--text-muted);
-}
-
-.rain-credit a {
-    color: inherit;
-}
-
+/* A filled hydrograph series (rain, precipitation). */
 .hydro-rain-area {
     stroke: none;
     opacity: 0.85;

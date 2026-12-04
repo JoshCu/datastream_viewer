@@ -9,6 +9,7 @@ export default {
   requires: [],
   optional: [],
   panel: "panel.html",
+  css: "panel.css",
   setup: () => import("./plugin.js"),
   workerTasks: { layout: "worker/forcing.js", rows: "worker/forcing.js" },
 };
