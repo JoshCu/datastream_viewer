@@ -24,6 +24,9 @@ the parse worker).
   turns that off.
 - **Syntax-check a module** (no tooling, so this is the fastest sanity check):
   `node --check --input-type=module - < src/<file>.js`
+- **Import rules:** `node scripts/check-imports.js` (leaves import nothing, the
+  core never imports a plugin, plugins never import each other, worker-side
+  modules stay pure).
 - **Live-routing wasm** (only when touching `wasm/mc_route`):
   `cargo test --manifest-path wasm/mc_route/Cargo.toml` (includes a parity test
   against rs_route's kernel), then `./build-wasm.sh`. Its output in
@@ -289,9 +292,11 @@ and a section's answer may carry an `outline` (`{ divide }` or `{ key, ring }`);
 (below the core's reach and gage clicks); `ctx.on(target, type, fn)` is a DOM listener dropped when
 the plugin is turned off. `ctx.url(ref)` resolves a path in the plugin's folder
 (a DEM task module) and `ctx.onOff(fn)` runs cleanup when it's turned off. Services:
-`setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
-`peekPlugin(id)` (always with a fallback; `onPluginsChange(fn)` fires when
-plugins turn on or off, to resubscribe). A panel's old `open=` key maps to
+`setup` returns `{ service }`, `ctx.use(id)` (listed deps only, null while
+that plugin is off) and the core's `peekPlugin(id)` (always with a fallback;
+`onPluginsChange(fn)`, a plugin's `ctx.onPlugins(fn)`, fires when plugins
+turn on or off, to resubscribe). `ctx.claim(resource, { onRevoke })` takes
+a reach network exclusively (below, under the live sim). A panel's old `open=` key maps to
 its plugin's id in `ui/url.js` (`gages` → `usgs`).
 
 ### The variable control (`ui/variablecontrol.js`, `ui/runpanel.js`)
@@ -341,29 +346,37 @@ There are a few benign runtime cycles around `ui/time.js` (with
 them only calls across the cycle **inside functions**, never at module-eval time
 — safe, but don't add eval-time uses of those imports.
 
-### The live routing sim (`src/sim/`)
+### The live routing sim (`plugins/sim/`)
 
-A separate mode, not a dataset: `sim/network.js` collects reaches from
-`querySourceFeatures` over the flowpath tiles and ships their columns to
-`sim/sim.worker.js`, which owns the wasm `Network`. Each animation frame posts
-one step batch (never more than one in flight); the reply carries only the
-reaches the wasm side reports dirty, as wb-id / q arrays, and the main thread
-writes their feature-state. Deposits and the hovered-reach readout go through
-messages too — `reachState()` returns `undefined` while a probe is out and
-fires `onSimUpdate` when it lands. Every message carries an `epoch`, bumped on
-start/stop, so late replies from a stopped sim are dropped. While
-`state.simActive` it owns the flowpaths paint and feature-state; starting it
-calls `clearData()`, and it subscribes to the active-dataset event (registered
-*before* `syncPaintToDataset`) to stop when a run loads. It rebuilds on
-`moveend`/`sourcedata`, never `idle` — a running sim keeps the map from idling.
-In the worker, the typed-array views onto wasm memory detach whenever memory
-grows, so go through `liveViews()` rather than caching them. `sim/brush.js` and
-`sim/rain.js` import `network.js`, never the reverse (they listen through
-`onSimUpdate`). Rain mode loads forcings through the forcing plugin's service
-(`peekPlugin("forcing")`; without it, it says so) and sends
-the worker a per-catchment (cat-N → wb-N) qlat table per forcing hour; the
-worker floors each reach's qlat at that value before every 5-min step on its
-own clock and loops the series when it runs out.
+A plugin (`optional: ["forcing"]`), not a dataset: `network.js` collects
+reaches from `querySourceFeatures` over the flowpath tiles and ships their
+columns to `sim.worker.js`, which owns the wasm `Network`. Each animation
+frame posts one step batch (never more than one in flight); the reply
+carries only the reaches the wasm side reports dirty, as wb-id / q arrays,
+and the main thread writes their feature-state. Deposits and the
+hovered-reach readout go through messages too — `reachState()` returns
+`undefined` while a probe is out and fires `onSimUpdate` when it lands.
+Every message carries an `epoch`, bumped on start/stop, so late replies from
+a stopped sim are dropped. It rebuilds on `moveend`/`sourcedata`, never
+`idle` — a running sim keeps the map from idling. In the worker, the
+typed-array views onto wasm memory detach whenever memory grows, so go
+through `liveViews()` rather than caching them. `brush.js` and `rain.js`
+import `network.js`, never the reverse (they listen through `onSimUpdate`).
+The brush holds the map's left button through `ctx.clicks.capture({ touch:
+true })` while it's on. Rain mode loads forcings through the forcing
+plugin's service (`ctx.use("forcing")`, null while it's off: it says so)
+and sends the worker a per-catchment (cat-N → wb-N) qlat table per forcing
+hour; the worker floors each reach's qlat at that value before every 5-min
+step on its own clock and loops the series when it runs out.
+
+**Exclusive networks** (`map/claims.js`, `ctx.claim`): one owner paints a
+reach network's feature-state at a time. `promote()` claims the run's
+network (`reachSetOf(data).feature.source`) as `"run"`, `clearData()`
+releases it; the sim claims `"flowpaths"` on start. Claiming revokes the
+current holder synchronously (the run's revoke is `clearData`, the sim's
+`stopSim`), so starting the sim clears a hydrofabric run, loading one stops
+the sim, and no subscriber order matters. An NWM run and the sim coexist.
+Ask `claimant("flowpaths")` who holds it.
 
 ### qkrig (`data/workers/parsers/grid.js`, `map/grid.js`)
 
@@ -983,7 +996,7 @@ clock needs nothing else.
 - A run with no reference time (`relative`) starts where the dated layers do, or
   the axis reads T+ hours if there are none.
 - The dock's height is `--tl-h` on the root, and everything anchored to the map's
-  bottom (hydrograph and forcing docks, info card, sim buttons, MapLibre's corner
+  bottom (hydrograph dock, info card, sim buttons, MapLibre's corner
   controls) stands on it. The run's clip draws its basin total per timestep.
 
 The live sim isn't on it: its clock has no dates. It does move the forcing clock

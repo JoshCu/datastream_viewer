@@ -138,14 +138,14 @@ The host is the run viewer:
 | `forcing` | `src/plugins/forcing/` (was `src/forcing/`, `ui/forcingpanel.js`, `workers/forcing.js`) | — | Track: forcings on the catchments (with a wave); hover section; hydrograph provider: forcing plots (precipitation shares `"rain"`). The biggest service provider. |
 | `usgs` | ✅ `plugins/usgs/` (was `data/usgscatalog.js`, `data/usgsdams*`, `data/networkgages*`, `map/usgssites.js`, `map/usgsdensity.js`, `ui/usgspanel.js`, `workers/usgscatalog.js`) | — | Layers: sites, site labels, density. Search provider. Provides catalog lookups to the core's gage tooltip. |
 | `huc` | ✅ `plugins/huc/` (was `map/huc.js`, `ui/hucpanel.js`, `data/hucindex.js`, `workers/hucindex.js`) | — | Layers: one per HUC level; hover section; search provider; style targets (one per level, moving out of `mapstyles.js`). |
-| `winds` | `src/winds/`, `ui/windspanel.js` | — | Layer: the point marker. `compass()` is `winds/compass.js` (moved from `nexrad/birds.js` in Migration 0). |
+| `winds` | ✅ `plugins/winds/` (was `src/winds/`, `ui/windspanel.js`) | — | Layer: the point marker. `compass()` is `winds/compass.js` (moved from `nexrad/birds.js` in Migration 0). |
 | `flood` | ✅ `plugins/flood/` (was `ui/floodpanel.js`, `src/fim/`, FLOOD_LAYER) | — | Layers: flat water level; flood map from the loaded run (uses the DEM service, the NWM network and the crosswalk, all core). |
 | `flow` | ✅ `plugins/flow/` (was `src/flow/` minus the DEM service, `ui/flowpanel.js`) | — | Layers: particles, debug overlay. Owns `flowState` **and** `erosionState` (particles.js reads both). |
 | `erosion` | ✅ `plugins/erosion/` (was `ui/erosionpanel.js`, `flow/brush.js`) | requires `flow` | Layer: brush footprint. A panel otherwise, driving `flow`'s service. |
 | `nexrad` | ✅ `plugins/nexrad/` (was `src/nexrad/`, `ui/nexradpanel.js`, `workers/nexrad.js`, `bzip2.js`) | — | Layer: station dots (an ordinary entry, off by default); one track per radar (`pick`, not `seek`). No cross-plugin deps (bird mode was removed in Migration 0). |
-| `sim` | `src/sim/`, `sim.worker.js`, `vendor/mc_route` | optional `forcing` | Layer: simulated flow (not a track: its clock has no dates). Rain mode turns off without `forcing`. Claims the flowpaths paint. |
+| `sim` | ✅ `plugins/sim/` (was `src/sim/`; `vendor/mc_route` stays) | optional `forcing` | Layer: simulated flow (not a track: its clock has no dates). Rain mode turns off without `forcing`. Claims the flowpaths paint. |
 | `gpkg` | ✅ `plugins/gpkg/` (was `map/gpkg.js`, `ui/gpkgpanel.js`, `workers/gpkg.js`) | — | Dynamic layers: one group per uploaded package, one entry per feature table; style targets per table (this session only); accepts `.gpkg` drops. |
-| `export` | `map/export.js`, `map/exportgrid.js`, `ui/exportpanel.js` | — | Layer: the export area box. Renders the map to PNG with the visible layers' legends. Draws its box through a click capture. |
+| `export` | ✅ `plugins/export/` (was `map/export.js`, `map/exportgrid.js`, `ui/exportpanel.js`) | — | Layer: the export area box. Renders the map to PNG with the visible layers' legends. Draws its box through a click capture. |
 | `annotate` | `src/annotate/`, `ui/annotatepanel.js` | — | Layer: the annotations (one entry). Its tools take the map's clicks and drags through a capture (they do it by hand today, in the capture phase on the map container). Images through the core's image resolver. Export includes it for free, being map layers. |
 
 qkrig isn't a plugin. It loads through the S3 browser and the core parsers
@@ -844,9 +844,10 @@ registry the core owns and plugins add to. The layers menu and the timeline
 
 ### Clicks (`ctx.clicks`)
 
-Today the priority is spread across handlers in `map/interactions.js`:
-- `onCatchmentClick` checks `state.brushActive`, gages and reaches, and
-  only then calls into forcing;
+Before the migration the priority was spread across handlers in
+`map/interactions.js`:
+- `onCatchmentClick` checked `state.brushActive`, gages and reaches, and
+  only then called into forcing;
 - `onUsgsSiteClick` defers to `runGageAt`;
 - flood swallows clicks in the capture phase while picking.
 
@@ -876,7 +877,7 @@ A handler whose layer entry or track is hidden doesn't take part.
 | 10 | catchment → hydrograph on that catchment (forcing plots) | forcing |
 
 Captures: flood's reference pick, the sim water brush, the erosion
-terrain brushes, the export area box and the annotation tools. `state.brushActive` goes away.
+terrain brushes, the export area box and the annotation tools. `state.brushActive` is gone (step 13).
 
 The brushes and the export box are drags, not clicks. So a capture can ask
 for pointer gestures (`ctx.clicks.capture({ down, move, up })`). The host
@@ -1030,8 +1031,8 @@ hydrograph, gages for its network, the flood map, diffs.
 ### Exclusive resources (`ctx.claim`)
 
 Sim and a loaded run both want the flowpaths paint and feature-state. That
-is resolved today by `stopSimForDataset` having to be registered before
-`syncPaintToDataset`. Instead:
+used to be resolved by `stopSimForDataset` having to be registered before
+`syncPaintToDataset`. Instead (`map/claims.js`):
 
 ```js
 const release = ctx.claim("flowpaths", { onRevoke() { stopSim(); } });
@@ -1335,7 +1336,7 @@ Plugins announce their own changes through their service (`onChange`), as
   can become style targets later.
 - **Sim flags.** `state.simActive` and `state.brushActive` go: the
   flowpaths claim and click capture replace them. Code that asks "is the
-  sim running" asks `host.claimant("flowpaths") === "sim"`.
+  sim running" asks `claimant("flowpaths") === "sim"` (`map/claims.js`).
 - **Constants.** `src/config.js` has grown to hold every mode's constants.
   Plugin ones move into the plugin's `config.js`: RAIN_*, NWM_* (except
   what the core network needs), NEXRAD_*, FLOOD_*/FIM_*/HAND_*, FLOW_*,
@@ -1645,6 +1646,19 @@ Each step leaves the app working. Commit per step.
       controls rather than `ctx.ui.variableControl`.
 13. **`sim`.** Its entry, `ctx.claim("flowpaths")`, optional `forcing`, and
     map controls. Delete `simActive`/`brushActive`.
+    - As built: `src/plugins/sim/` (`network.js`, `brush.js`, `rain.js`,
+      `sim.worker.js` were `src/sim/`; `constants.js` has the `SIM_*`;
+      `plugin.js` wires them and builds the map-bottom buttons, which left
+      `index.html`). `map/claims.js` is the claim registry (`claim`,
+      `claimant`, imports nothing); `promote()` claims the run's network as
+      `"run"` with `clearData` as its revoke, so starting the sim clears a
+      hydrofabric run without calling `clearData` itself. `ctx.claim`
+      revokes the plugin's own claim when it's turned off. The brush is a
+      `ctx.clicks.capture({ touch: true })`, so `onPluginClick` lost its
+      brush check. `ctx.use()` now answers null for a plugin that's off,
+      and `ctx.onPlugins(fn)` (the host's `onPluginsChange`, dropped when
+      the plugin is turned off) is how rain mode follows the forcing
+      plugin. An NWM run and the sim can be on screen together.
 14. **Cleanup.**
     - `index.html` holds only the core panels, `init.js` imports no
       plugin, and `config.js`/`state.js` hold only shared things.
@@ -1654,6 +1668,17 @@ Each step leaves the app working. Commit per step.
     - Once every style target is reachable from a gear, replace the Map
       Styles panel with the Legend panel (`ctx.legends` plus a pencil per
       styled entry).
+    - As built: `scripts/check-imports.js` (`node scripts/check-imports.js`)
+      checks the leaves, core ↛ plugin, plugin ↛ plugin and that worker-side
+      modules (transitively) stay in `config.js`, `data/workers/`, the DEM
+      worker's modules, `vendor/` and their own plugin. `build.sh` builds
+      every plugin's `worker/*.js` in its loop, plus `sim.worker.js` by
+      name (it's spawned with `new Worker`, not run as a task). The
+      forcing and rain CSS moved into their plugins' `panel.css`.
+      `config.js` keeps what the core or more than one plugin reads
+      (`FORCING_VARIABLES` / `forcingMeta` feed the core's variable
+      control). Not done: the Map Styles → Legend panel swap, and the
+      forcing panel's own variable controls (step 12).
 
 ## Decisions
 

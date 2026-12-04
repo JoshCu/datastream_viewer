@@ -1,0 +1,9 @@
+/* Rainfall: the provider's credit under the panel and hydrograph section */
+.rain-credit {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.rain-credit a {
+    color: inherit;
+}

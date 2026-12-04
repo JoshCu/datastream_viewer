@@ -9,6 +9,7 @@ export default {
   requires: [],
   optional: [],
   panel: "panel.html",
+  css: "panel.css",
   setup: () => import("./plugin.js"),
   workerTasks: { meta: "worker/rain.js", sizes: "worker/rain.js", tile: "worker/rain.js" },
 };

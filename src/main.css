@@ -2517,55 +2517,6 @@ body.hydro-open #info-panel {
 }
 
 /* ====================================================================
-   Forcings panel (src/ui/forcingpanel.js)
-   ==================================================================== */
-#forcingBreadcrumb {
-    margin-top: var(--space-sm);
-}
-
-.forcing-drop {
-    padding: var(--space-md);
-    margin: var(--space-sm) 0 0;
-}
-
-.forcing-source {
-    margin: 10px 0 var(--space-sm);
-    font-size: 12px;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.forcing-actions {
-    display: flex;
-    gap: 6px;
-}
-
-.forcing-actions .btn {
-    flex: 1;
-    padding: 8px 6px;
-    font-size: 12px;
-}
-
-#forcingStatus {
-    margin-top: 10px;
-}
-
-#forcingControls {
-    margin-top: var(--space-md);
-}
-
-#forcingControls .play-controls {
-    margin-top: var(--space-sm);
-}
-
-.forcing-hover {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 11px;
-}
-
-/* ====================================================================
    Map right-click menu (src/ui/contextmenu.js)
    ==================================================================== */
 .map-context-menu {
@@ -2614,14 +2565,6 @@ body.hydro-open #info-panel {
     color: var(--text-muted);
 }
 
-/* Forcings' variable checkboxes in the hydrograph section. */
-.hydro-forcing-vars {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px 8px;
-    margin-bottom: 4px;
-}
-
 /* A row of controls side by side (NEXRAD's station rows, the flood panel). */
 .nexrad-row {
     display: flex;
@@ -2641,16 +2584,7 @@ body.hydro-open #info-panel {
     color: var(--text-secondary);
 }
 
-/* Rainfall: the provider's credit under the panel and hydrograph section */
-.rain-credit {
-    font-size: 11px;
-    color: var(--text-muted);
-}
-
-.rain-credit a {
-    color: inherit;
-}
-
+/* A filled hydrograph series (rain, precipitation). */
 .hydro-rain-area {
     stroke: none;
     opacity: 0.85;

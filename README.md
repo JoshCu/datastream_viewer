@@ -196,6 +196,7 @@ scripts/
   huc-index.js                builds hucindex.parquet (every HUC's code, name, bounds) for S3
   network-gages.js            builds src/plugins/usgs/networkgages.json (gages on each routing network)
   export-gages.js             exports the USGS gage layer to a GeoPackage for desktop GIS
+  check-imports.js            checks the import rules (core ↛ plugins, plugin ↛ plugin, pure workers)
 src/
   main.js                     entry point — calls init() once the DOM is ready
   config.js                   shared constants (palette, variables, sentinels)
@@ -325,6 +326,11 @@ src/
     gpkg/                     GeoPackages: plugin.js (panel, drops, menu sub-group per package,
                               session style target per table), gpkg.js (packages on the map),
                               worker/gpkg.js (sql.js + proj4 reader, a parse-pool task)
+    sim/                      live routing: plugin.js (wiring, map-bottom buttons), network.js
+                              (reach collection, step loop, flowpaths claim, paint + panel),
+                              sim.worker.js (owns the wasm Network), brush.js (lateral-inflow
+                              brush, a pointer capture), rain.js (forcing precipitation → per-reach
+                              qlat, looped), constants.js
   annotate/
     store.js                  annotations as GeoJSON features, selection, undo/redo, saved in localStorage
     layers.js                 the annotation source + layers, arrowheads, picking
@@ -339,11 +345,6 @@ src/
     route.js                  DEM routing: Priority-Flood fill, accumulation, flow direction (pure)
     deltas.js                 terrain-edit deltas: resampling onto a grid, DEM + PNG encoding (pure)
     terrain.js                terrain-edit store, flowdem:// protocol, map tile refresh
-  sim/
-    network.js                live routing: reach collection, step loop, paint + panel
-    sim.worker.js             owns the wasm Network; steps it off the main thread
-    brush.js                  lateral-inflow brush cursor, sliders, deposits
-    rain.js                   forcing precipitation → per-reach qlat table, looped
   vendor/
     mc_route/                 wasm-pack output of wasm/mc_route (committed)
 wasm/
