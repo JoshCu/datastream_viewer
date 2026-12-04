@@ -2715,61 +2715,12 @@ body.hydro-open .sim-map-controls {
     color: var(--text-muted);
 }
 
-/* ====================================================================
-   Forcing plot dock (src/ui/forcingplot.js): small multiples in the
-   hydrograph dock's frame.
-   ==================================================================== */
-.forcing-body {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-}
-
-.forcing-grid {
-    position: absolute;
-    inset: 0;
+/* Forcings' variable checkboxes in the hydrograph section. */
+.hydro-forcing-vars {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    grid-auto-rows: 132px;
-    gap: 6px 14px;
-    padding: 8px 12px;
-    overflow-y: auto;
-}
-
-.forcing-cell {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.forcing-cell-head {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    font-size: 11px;
-    color: var(--text-secondary);
-}
-
-.forcing-cell-label {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.forcing-cell-value {
-    font-family: "IBM Plex Mono", monospace;
-    color: var(--text-primary);
-    white-space: nowrap;
-}
-
-.forcing-cell-chart {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-}
-
-.forcing-cell-chart svg {
-    cursor: crosshair;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 8px;
+    margin-bottom: 4px;
 }
 
 /* A row of controls side by side (NEXRAD's station rows, the flood panel). */

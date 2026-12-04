@@ -21,9 +21,8 @@ import { peekPlugin } from "../plugins/host.js";
 import { siteFromGageFeature, runReachOfGage } from "./gages.js";
 import { labeledRow, fmtDay } from "../ui/dom.js";
 import { showFeatureInfo } from "../ui/infopanel.js";
-import { openHydrograph } from "../ui/hydrograph.js";
+import { openHydrograph, openCatchmentHydrograph } from "../ui/hydrograph.js";
 import { showGageInfo } from "../ui/gagepanel.js";
-import { openForcingPlot } from "../ui/forcingplot.js";
 import { hasForcingSource } from "../forcing/loader.js";
 import { invalidateResultsView } from "./paint.js";
 import { layerEntry, layerGroup } from "./layers.js";
@@ -508,16 +507,16 @@ export function onGageClick(e) {
   showGageInfo(e.features[0]);
 }
 
-// ---- Catchment click -> forcing plot ---------------------------------
+// ---- Catchment click -> hydrograph -------------------------------------
 
-// Left click on a catchment opens its forcings. A reach under the cursor
+// Left click on a catchment opens the hydrograph on it (its forcings). A reach under the cursor
 // (with a run loaded, so the reach click does something) or a gage keeps the
 // click; the context menu offers the catchment's forcings there instead.
 export function onCatchmentClick(e) {
   if (state.brushActive || !e.features?.length || clickHitsGage(e)) return;
   if (state.data && reachAt(e.point)) return;
   if (!hasForcingSource()) return;
-  openForcingPlot(e.features[0].id, e.point);
+  openCatchmentHydrograph(e.features[0].id, [e.lngLat.lng, e.lngLat.lat]);
 }
 
 // A network's reach at a point (its hover layer, when shown), or null.

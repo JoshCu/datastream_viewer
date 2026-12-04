@@ -417,6 +417,24 @@ in `NWM_CONFIGS` apply. File names are built
 from `NWM_CONFIGS`, not listed; the newest cycle is found by HEADing each
 candidate's last file.
 
+### The hydrograph (`ui/hydrograph.js`)
+
+One dock, one place (a target `{ reachId, reaches, catId, site, lonLat, from }`),
+a stack of plots on one time axis. `"main"` is the run variable's (metrics, A/B
+compare, the diff strip, the measure tool); other plots
+(`defineHydrographPlot({ id, label, units, kind, height })`) stack above it,
+nearest first in definition order, and a series in a second unit gets a right
+axis. Everything charted comes from **providers**
+(`addHydrographProvider({ id, order, applies, series, section, emptyHint })`):
+`series(target, { variable, window, status, current })` returns series or a
+promise of them; a `section` builds load controls in the side panel
+(`ui/hydrosection.js` has the builders), rebuilt per target and variable.
+Series with `reference: true` (USGS) are what the runs are scored against.
+Providers: `ui/hydrocore.js` (runs, USGS), `ui/retrohydro.js`,
+`forcing/hydro.js`, `rain/hydro.js`; plugins add theirs through
+`ctx.hydrograph`. `refreshHydrograph()` re-asks them; `onHydrographTarget(fn)`
+follows the open target. A plot click seeks the timeline.
+
 ### NWM retrospective (`data/retro.js`, `data/workers/retro.js`)
 
 Single-reach series from the retrospective 3.0 `chrtout.zarr` for the
@@ -453,9 +471,10 @@ store.
   `divides` source, with the feature-state key `rain` so forcings can be painted on
   the same features. A divide comes in one piece per tile, so its cell list is
   gathered across pieces, and the table is rebuilt as divide tiles land.
-- The **hydrograph** shows one cell's series (the middle of the reach's geometry in the
-  loaded tiles, else its gage) as a strip above the plot. It's kept out of
-  `view.series`: other units, no place in the skill scores.
+- The **hydrograph** provider (`rain/hydro.js`) shows one cell's series (the
+  target's point: the middle of the reach's geometry in the loaded tiles, else
+  its gage) on the `"rain"` plot above main: other units, no place in the
+  skill scores.
 - **Credits:** `credit.long` is shown in the panel and hydrograph section
   (`rain/credit.js`), `credit.short` on the map while the layer is on.
   `map/credits.js`'s `setMapCredit(owner, credit)` swaps MapLibre's
@@ -501,13 +520,15 @@ once — their feature-state lives on different sources.
   announced through `onForcingChange` (`forcing/store.js`) — panel, plot and
   paint subscribe; the loader doesn't drive the DOM.
 
-**Clicks:** left-click on a catchment opens the forcing plot
-(`ui/forcingplot.js`) unless a reach (with a run loaded) or a gage is under the
-cursor. The right-click menu (`ui/contextmenu.js`) offers forcings, the
-hydrograph, the upstream highlight and winds aloft; it only opens for a right click that
-didn't drag, since right-drag rotates the map. The forcing plot and the
-hydrograph share the dock's spot and close each other via a `dockopen`
-document event.
+**Clicks:** left-click on a catchment opens the hydrograph on it
+(`openCatchmentHydrograph`: the same target as its wb-N, with `from:
+"catchment"`) unless a reach (with a run loaded) or a gage is under the
+cursor. Its forcings are the `forcing/hydro.js` provider: precipitation on the
+`"rain"` plot, each other picked variable on a plot of its own, the pick sticky
+(precipitation + temperature by default on a catchment click). The right-click
+menu (`ui/contextmenu.js`) offers forcings, the hydrograph, the upstream
+highlight and winds aloft; it only opens for a right click that didn't drag,
+since right-drag rotates the map.
 
 ### USGS site catalog (`plugins/usgs/`)
 
@@ -634,8 +655,8 @@ bucket through hyparquet (CDN, lazy in the parse worker; parquet-wasm can't do
 Range reads). That file isn't sorted by id, so the first search scans its
 whole `id` column (~10 MB) into a sorted `cat-N → row` table cached in
 `search.js` for the session; each search then reads one row's lon/lat (~2 MB,
-one row group). Found catchments are outlined by `SEARCH_LAYER`, and their
-forcing plot opens if a forcing source is set.
+one row group). Found catchments are outlined by `SEARCH_LAYER`, and the
+hydrograph opens on them if a forcing source is set.
 
 ### NEXRAD radar (`plugins/nexrad/`)
 
@@ -927,7 +948,7 @@ returning its tracks (`registerTimelineTracks`; the descriptor is documented
 at the top of `ui/timeline.js`, including `visible()` / `setVisible()` for the
 row's eye, and `trackVisibilityChanged()` for a change made elsewhere), calls `syncTimeline()`
 when they change, and `trackMoved(key, i)` when its own clock moves, so a seek
-from the hydrograph or forcing plot brings the rest along. A new mode with a
+from the hydrograph brings the rest along. A new mode with a
 clock needs nothing else.
 
 - **One playhead, epoch ms; each layer keeps its own clock.** A following track

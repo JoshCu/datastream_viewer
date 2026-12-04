@@ -271,10 +271,12 @@ src/
     time.js                   setTimeIndex() + current-timestep readout
     infopanel.js              reach click info panel
     gagepanel.js              gage click info panel (USGS station details)
-    hydrograph.js             D3 hydrograph dock: runs vs obs, zoom, metrics
+    hydrograph.js             D3 hydrograph dock: a plot stack fed by providers, zoom, metrics
+    hydrocore.js              the core's hydrograph providers: loaded runs, USGS observations
+    hydrosection.js           builders for providers' side-panel sections
+    retrohydro.js             NWM retrospective hydrograph provider
     nwmpanel.js               NWM Forecast panel: run, cycle, member; load viewport or CONUS
     forcingpanel.js           forcings sidebar panel: source, load buttons, controls
-    forcingplot.js            per-catchment forcing small multiples (dock)
     contextmenu.js            map right-click menu
     rainpanel.js              rainfall panel: product, dates, load, credit
     sliders.js                range inputs bound to settings keys, kept in step across panels
@@ -326,12 +328,14 @@ src/
   rain/
     rain.js                   rainfall on the map: canvas cells or catchment means, its clock
     credit.js                 a product's credit as DOM (panel, hydrograph)
+    hydro.js                  rain at a point as a hydrograph provider
   forcing/
     store.js                  sparse, growable catchment store + change events
     layout.js                 per-file layout scan + IndexedDB cache
     loader.js                 load planning/orchestration (viewport, VPU, catchment)
     viewport.js               VPUs in view
     paint.js                  catchment fill expression + feature-state, forcing clock
+    hydro.js                  a catchment's forcings as a hydrograph provider (plots above main)
   dem/                        the DEM service, shared by flow particles, erosion and flood
     source.js                 the DEM source's tiles, the view as a box to build over
     worker.js                 newDemWorker(): one DEM worker per user

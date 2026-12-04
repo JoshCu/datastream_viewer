@@ -1,7 +1,15 @@
 // ====================================================================
-// Hydrograph dock: an interactive D3 time-series panel for one reach,
-// charting every loaded run (data/sources.js) plus USGS observations when
-// the reach carries a gage.
+// Hydrograph dock: an interactive D3 time-series panel for one place (a
+// reach, its catchment, a gage), as a stack of plots on one time axis.
+//
+// What's charted comes from **providers** (addHydrographProvider; plugins
+// through ctx.hydrograph): the loaded runs and USGS observations (the core's,
+// ui/hydrocore.js), the NWM retrospective, rain at the point and forcings.
+// A provider gives series for the target, each on a **plot**: "main" (the
+// run variable, with metrics and A/B compare, the A − B strip under it) or
+// one defined with defineHydrographPlot (its own y axis and units, above or
+// below main). A provider may also have a side-panel section (its load
+// controls), rebuilt for each target.
 //
 //   - legend click toggles a line; shift/ctrl-click isolates it
 //   - wheel zooms time around the cursor, drag selects a range to zoom to,
@@ -10,57 +18,32 @@
 //     a plain click seeks the map to that timestep
 //   - Measure: click two points; the tooltip reads Δ value and Δ time from
 //     the first, and the second leaves a labelled right triangle (Esc clears)
-//   - side panel: skill scores of every run against the observations, and
-//     an A-vs-B compare (either may be the observations) with an optional
-//     A − B diff strip under the main plot
+//   - side panel: skill scores of every run against the reference series
+//     (USGS observations), and an A-vs-B compare (either may be the
+//     observations) with an optional A − B diff strip under the main plot
 //
 // All metrics are computed over the visible time window, so zooming in on
 // an event scores just that event. The y axis also auto-fits the window.
 // d3 is a global provided by the CDN <script> in index.html.
 // ====================================================================
-import { forcingState, map, state } from "../state.js";
-import {
-  SERIES_COLORS,
-  SERIES_OVERFLOW_COLOR,
-  OBS_COLOR,
-  CURRENT_TIME_COLOR,
-  RETRO_COLOR,
-  RETRO_VARIABLES,
-  RAIN_COLOR,
-  RAIN_CONFIRM_BYTES,
-  RAIN_PRODUCTS,
-  REACH_SETS,
-  TIMELINE_COLORS,
-  forcingMeta,
-  reachSetOf,
-} from "../config.js";
-import { retroEstimate, retroSeries } from "../data/retro.js";
-import { loadRainSeries, planRainSeries } from "../data/rain.js";
-import { renderRainCredit } from "../rain/credit.js";
-import { ensureCatchment, hasForcingSource } from "../forcing/loader.js";
-import { onForcingChange } from "../forcing/store.js";
-import { seriesAt, variableInfo } from "../data/access.js";
+import { map, state } from "../state.js";
+import { CURRENT_TIME_COLOR, REACH_SETS, reachSetOf } from "../config.js";
+import { variableInfo } from "../data/access.js";
 import { displayUnits, onFlowUnitsChange, toDisplayValues } from "../units.js";
 import { colormapColors } from "../color/colormaps.js";
-import { listSources, onSourcesChange } from "../data/sources.js";
+import { listSources } from "../data/sources.js";
 import { setTimeIndex } from "./time.js";
-import { fetchGageFlow, fetchGageMeta } from "../data/usgs.js";
-import {
-  alignSeries,
-  differenceSeries,
-  computeMetrics,
-  medianStep,
-} from "../data/metrics.js";
+import { axisIsAbsolute, onTimelineChange, playheadTime, seekTimeline } from "./timeline.js";
+import { fetchGageMeta } from "../data/usgs.js";
+import { alignSeries, differenceSeries, computeMetrics, medianStep } from "../data/metrics.js";
 
-const OBS_KEY = "obs";
-const RETRO_KEY = "retro";
-const RAIN_KEY = "rain";
-const FORCING_KEY = "forcing";
-// Of the plot's height, per strip (rain, forcing) shown above the main plot.
-const STRIP_SHARE = [0, 0.24, 0.18];
 const DAY_MS = 24 * 3600 * 1000;
 const MARGIN = { top: 10, right: 16, bottom: 24, left: 60 };
-const DIFF_GAP = 16; // vertical space between the main plot and the diff strip
+const MARGIN_RIGHT_AXIS = 56; // the right margin when a plot has a second axis
+const PLOT_GAP = 16; // vertical space between stacked plots (and the diff strip)
+// Above/below main, the plots share at most this much of the height (all of
+// it when main has nothing to show); one alone takes its own `height`.
+const MAX_STACK_SHARE = 0.65;
 const MIN_SPAN_MS = 30 * 60 * 1000;
 const MIN_DOCK_PX = 220;
 const METRICS_DEBOUNCE_MS = 120;
@@ -69,23 +52,86 @@ const METRICS_DEBOUNCE_MS = 120;
 // DIFF_LINE_COLOR matches .hydro-key.diff / .hydro-diff-line in main.css.
 const DIFF_LINE_COLOR = "#c3cad3";
 
+// ---- Plots and providers ----------------------------------------------
+
+// id -> { id, label, units, kind, position: "above" | "below", height, order }.
+// "main" is the run variable's plot, whose units are the variable's.
+const plots = new Map([["main", { id: "main", label: "", units: null, kind: "line", position: "main", height: 0, order: 0 }]]);
+const providers = []; // sorted by `order`
+
+// A plot providers put series on (by id). Defining one that exists returns
+// it; different units are an error.
+export function defineHydrographPlot(spec) {
+  const have = plots.get(spec.id);
+  if (have) {
+    if (spec.units && have.units && spec.units !== have.units) {
+      throw new Error(`Hydrograph plot ${spec.id} is in ${have.units}, not ${spec.units}`);
+    }
+    return have;
+  }
+  if (!spec.units) throw new Error(`Hydrograph plot ${spec.id} needs units`);
+  const plot = { kind: "line", position: "above", height: 0.24, label: spec.id, ...spec, order: plots.size };
+  plots.set(plot.id, plot);
+  return plot;
+}
+
+// { id, order, applies(target), series(target, ctx) -> series[] | Promise,
+//   section?: { title, build(el, target, api) }, emptyHint? }. Returns a
+// remover. ctx: { variable, window(), status(text), current() }. A series:
+// { key, label, plot = "main", times, values, units?, kind?, color, dashed,
+//   reference }.
+export function addHydrographProvider(provider) {
+  const p = { order: 50, applies: () => true, ...provider };
+  providers.push(p);
+  providers.sort((a, b) => a.order - b.order);
+  refreshHydrograph();
+  return () => {
+    const i = providers.indexOf(p);
+    if (i < 0) return;
+    providers.splice(i, 1);
+    sections.get(p)?.el.remove();
+    sections.delete(p);
+    statuses.delete(p.id);
+    refreshHydrograph();
+  };
+}
+
+// Something a provider charts changed: ask every provider again (and show
+// or hide sections whose applies() changed). `fit` resets the zoom;
+// `sections` rebuilds every section (what they offer changed).
+export function refreshHydrograph({ fit = false, sections: all = false } = {}) {
+  if (!view.target) return;
+  if (fit) view.domain = null;
+  rebuild();
+  syncSections({ rebuild: all });
+}
+
+const targetListeners = new Set();
+// fn(target | null) when the dock opens on a place or closes.
+export function onHydrographTarget(fn) {
+  targetListeners.add(fn);
+  return () => targetListeners.delete(fn);
+}
+const emitTarget = () => targetListeners.forEach((fn) => fn(view.target));
+
+const applies = (p) => {
+  try {
+    return !!view.target && p.applies(view.target);
+  } catch (err) {
+    console.error(`Hydrograph provider ${p.id}:`, err);
+    return false;
+  }
+};
+
 const view = {
-  target: null, // { reachId, site, reaches } (reaches: a REACH_SETS key)
-  // The NWM retrospective series last loaded: { reachId, variable, label,
-  // times, values }, shown while it matches the target and variable.
-  retro: null,
-  // The rain last loaded for a point: { reachId, reaches, label, units, times,
-  // values, step }. Its own strip, not a series: it has other units and no
-  // place in the skill scores.
-  rain: null,
-  // The forcing for the target's catchment, the same shape as `rain` plus
-  // `variable` and `bars`. Read from the loaded forcing run, so a forcing
-  // strip is free once the row is in.
-  forcing: null,
-  forcingOn: false, // the user asked for forcings: keep them as reaches change
+  // { reachId, reaches, catId, site, lonLat }: reaches is a REACH_SETS key;
+  // catId the hydrofabric catchment (cat-N's N) when there is one.
+  target: null,
   variable: "flow",
-  series: [], // [{ key, label, kind: "model"|"obs", color, dashed, times, values, step }]
-  obsStatus: "",
+  // Main-plot series: [{ key, label, plot, kind, color, dashed, reference,
+  // times, values, raw, step }] (values in display units, raw as loaded).
+  series: [],
+  extra: [], // series on the other plots, the same shape (values as given)
   hidden: new Set(),
   full: null, // [t0, t1] extent of every series (ms)
   domain: null, // zoomed x-domain (ms)
@@ -99,13 +145,16 @@ const view = {
   measure: { on: false, a: null, b: null },
 };
 
+const statuses = new Map(); // provider id -> its status line text
+const sections = new Map(); // provider -> { el, body, target, variable }
+
 let els = null; // cached DOM refs
 let chart = null; // d3 selections for the SVG skeleton
 let geom = null; // scales + sizes from the last render, for pointer handlers
 let hoverPx = null; // pointer x within the plot, or null
 let hoverPy = null; // pointer y within the plot, for the measure tool
 let drag = null; // { mode: "brush"|"pan", x0, x1, domain0 }
-let requestSeq = 0; // guards async obs fetches against a newer target
+let requestSeq = 0; // guards async provider series against a newer rebuild
 let renderQueued = false;
 let metricsTimer = null;
 
@@ -155,6 +204,7 @@ export function setupHydrograph() {
     logBtn: $("hydro-log"),
     measureBtn: $("hydro-measure"),
     resetBtn: $("hydro-reset"),
+    sections: $("hydro-sections"),
     obsSection: $("hydro-obs-section"),
     obsTable: $("hydro-obs-table"),
     window: $("hydro-window"),
@@ -164,33 +214,11 @@ export function setupHydrograph() {
     selectB: $("hydro-compare-b"),
     diffToggle: $("hydro-diff-toggle"),
     compareTable: $("hydro-compare-table"),
-    retroSection: $("hydro-retro-section"),
-    retroFrom: $("hydro-retro-from"),
-    retroTo: $("hydro-retro-to"),
-    retroLoad: $("hydro-retro-load"),
-    retroNote: $("hydro-retro-note"),
-    rainSection: $("hydro-rain-section"),
-    rainProduct: $("hydro-rain-product"),
-    rainFrom: $("hydro-rain-from"),
-    rainTo: $("hydro-rain-to"),
-    rainLoad: $("hydro-rain-load"),
-    rainNote: $("hydro-rain-note"),
-    rainCredit: $("hydro-rain-credit"),
-    forcingSection: $("hydro-forcing-section"),
-    forcingVar: $("hydro-forcing-var"),
-    forcingLoad: $("hydro-forcing-load"),
-    forcingNote: $("hydro-forcing-note"),
   };
-  setupRetro();
-  setupRain();
-  setupForcing();
 
   buildSkeleton();
 
   $("hydro-close").addEventListener("click", closeHydrograph);
-  document.addEventListener("dockopen", (e) => {
-    if (e.detail !== "hydro" && view.target) closeHydrograph();
-  });
   $("hydro-fullscreen").addEventListener("click", () => setFullscreen(!isFullscreen()));
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
@@ -209,7 +237,7 @@ export function setupHydrograph() {
       if (btn.dataset.var === view.variable) return;
       view.variable = btn.dataset.var;
       rebuild();
-      if (view.target?.reaches === "nwm") scheduleRetroEstimate();
+      syncSections({ rebuild: true });
     }),
   );
 
@@ -238,13 +266,10 @@ export function setupHydrograph() {
     scheduleRender();
   });
 
+  // The forcing clock moves the playhead with no run loaded.
+  onTimelineChange(updateHydrographCursor);
   setupResizeHandle($("hydro-resize"));
   new ResizeObserver(scheduleRender).observe(els.chart);
-
-  // A run loaded or removed while the dock is open: re-chart the same reach.
-  onSourcesChange(() => {
-    if (view.target) rebuild();
-  });
 }
 
 function buildSkeleton() {
@@ -270,19 +295,8 @@ function buildSkeleton() {
   const diffLine = diffBody.append("path").attr("class", "hydro-diff-line");
   const diffNow = diff.append("line").attr("class", "hydro-now");
 
-  // Strips above the main plot (rain, forcing): each its own y axis.
-  const makeStrip = (key) => {
-    const g = root.append("g").attr("class", "hydro-plot");
-    const grid = g.append("g").attr("class", "hydro-axis hydro-axis-y");
-    const label = g.append("text").attr("class", "hydro-axis-title");
-    const clip = defs.append("clipPath").attr("id", `hydro-clip-${key}`).append("rect");
-    const body = g.append("g").attr("clip-path", `url(#hydro-clip-${key})`);
-    const area = body.append("path").attr("class", "hydro-rain-area");
-    const line = body.append("path").attr("class", "hydro-line");
-    const now = g.append("line").attr("class", "hydro-now");
-    return { g, grid, label, clip, area, line, now };
-  };
-  const strips = { [RAIN_KEY]: makeStrip(RAIN_KEY), [FORCING_KEY]: makeStrip(FORCING_KEY) };
+  // The other plots' groups are made as plots first show (plotEls).
+  const plotLayer = root.append("g");
 
   const xAxis = root.append("g").attr("class", "hydro-axis hydro-axis-x");
 
@@ -299,9 +313,9 @@ function buildSkeleton() {
   const hit = root.append("rect").attr("class", "hydro-hit");
 
   chart = {
-    svg, root, clipMain, clipDiff, main, mainGrid, mainLabel, mainLines, mainNow,
+    svg, defs, root, clipMain, clipDiff, main, mainGrid, mainLabel, mainLines, mainNow,
     diff, diffGrid, diffLabel, diffPos, diffNeg, diffZero, diffLine, diffNow,
-    strips,
+    plotLayer, plotEls: new Map(),
     xAxis, hover, crosshair, dots, brush, hit,
     measure, measureLegs, measureHyp, measurePts, measureDt, measureDv,
   };
@@ -320,14 +334,42 @@ function buildSkeleton() {
   svg.node().addEventListener("wheel", onWheel, { passive: false });
 }
 
+// A plot's SVG group, made the first time it shows.
+function plotEl(plot) {
+  let el = chart.plotEls.get(plot.id);
+  if (el) return el;
+  const clipId = `hydro-clip-plot-${chart.plotEls.size}`;
+  const g = chart.plotLayer.append("g").attr("class", "hydro-plot");
+  el = {
+    g,
+    grid: g.append("g").attr("class", "hydro-axis hydro-axis-y"),
+    gridR: g.append("g").attr("class", "hydro-axis hydro-axis-y"),
+    label: g.append("text").attr("class", "hydro-axis-title"),
+    labelR: g.append("text").attr("class", "hydro-axis-title"),
+    clip: chart.defs.append("clipPath").attr("id", clipId).append("rect"),
+    body: g.append("g").attr("clip-path", `url(#${clipId})`),
+    now: g.append("line").attr("class", "hydro-now"),
+  };
+  chart.plotEls.set(plot.id, el);
+  return el;
+}
+
 // ---- Open / close ----------------------------------------------------
 
-// Chart `reachId` from every loaded run; `site` (USGS site number, or null)
-// adds the gage's observed discharge and the vs-observed skill table.
-export function openHydrograph({ reachId, site = null, reaches }) {
-  // The forcing plot shares the dock's spot; it closes itself on this.
-  document.dispatchEvent(new CustomEvent("dockopen", { detail: "hydro" }));
-  view.target = { reachId, site, reaches: reaches ?? reachSetOf(state.data).key };
+// Chart one place from every provider that applies: a reach (`reachId` on
+// network `reaches`), with `site` (a USGS site number) for a gage, `catId`
+// for a hydrofabric catchment (it defaults to the reach's: cat-N drains to
+// wb-N) and `lonLat` if known.
+export function openHydrograph({ reachId, site = null, reaches, catId, lonLat = null, title = null, from = null }) {
+  reaches ??= reachSetOf(state.data).key;
+  view.target = {
+    reachId,
+    reaches,
+    site,
+    catId: catId ?? (reaches === "hydrofabric" ? reachId : null),
+    lonLat,
+    from, // "catchment" when a catchment was clicked
+  };
   view.variable = site ? "flow" : state.variable;
   view.hidden.clear();
   view.domain = null;
@@ -340,8 +382,8 @@ export function openHydrograph({ reachId, site = null, reaches }) {
 
   // The reach's name on its network (wb-N or COMID N).
   const reachName = targetLabel();
-  els.title.textContent = site ? `USGS-${site}` : reachName;
-  els.subtitle.textContent = site ? reachName : "";
+  els.title.textContent = title ?? (site ? `USGS-${site}` : reachName);
+  els.subtitle.textContent = site || title ? reachName : "";
   if (site) {
     fetchGageMeta(site)
       .then((meta) => {
@@ -353,12 +395,20 @@ export function openHydrograph({ reachId, site = null, reaches }) {
 
   els.dock.classList.add("visible");
   document.body.classList.add("hydro-open");
-  syncRetroSection();
-  syncRainSection();
-  syncForcingSection();
+  // Series first: a section may default to what's charted.
   rebuild();
-  if (view.forcingOn) loadForcing();
+  syncSections({ rebuild: true });
+  emitTarget();
 }
+
+// A catchment (cat-N, numeric) and its flowpath: the same target as
+// clicking wb-N, opened from the catchment, so forcings show by default.
+export function openCatchmentHydrograph(catId, lonLat = null) {
+  openHydrograph({ reachId: catId, reaches: "hydrofabric", catId, lonLat, title: `cat-${catId}`, from: "catchment" });
+}
+
+// The target, for a provider outside a series() or section call.
+export const hydrographTarget = () => view.target;
 
 function targetLabel() {
   const set = REACH_SETS[view.target?.reaches] ?? reachSetOf(state.data);
@@ -377,8 +427,8 @@ function targetVariableInfo() {
   return variableInfo(view.variable, targetDataset());
 }
 
-// Series values are in display units (ft³/s when chosen); the loaded values
-// stay on `raw`, so a units switch rescales without refetching.
+// Main-plot values are in display units (ft³/s when chosen); the loaded
+// values stay on `raw`, so a units switch rescales without refetching.
 function displaySeries(s) {
   const raw = s.raw ?? s.values;
   return { ...s, raw, values: toDisplayValues(raw, targetVariableInfo().units) };
@@ -396,6 +446,7 @@ export function closeHydrograph() {
   setFullscreen(false);
   els.dock.classList.remove("visible");
   document.body.classList.remove("hydro-open");
+  emitTarget();
 }
 
 // Fullscreen fills the whole window (over the sidebar and map) so long
@@ -417,432 +468,170 @@ export function updateHydrographCursor() {
   if (view.target && geom) drawNowMarker();
 }
 
-// ---- NWM retrospective ------------------------------------------------
-//
-// For an NWM reach: a date range, its download size (HEAD per chunk), and a
-// Load that adds the retrospective as one more line. The range is kept
-// across reaches; it defaults to the record's last three months.
+// ---- Provider sections -------------------------------------------------
 
-let retroEstimateSeq = 0;
-let retroEstimateTimer = null;
-
-const dateMs = (input) => (input.value ? Date.parse(`${input.value}T00:00:00Z`) : NaN);
-
-function retroWindow() {
-  const from = dateMs(els.retroFrom);
-  const to = dateMs(els.retroTo);
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return null;
-  return [from, to + DAY_MS - 1];
-}
-
-function fmtMB(b) {
-  return b < 1024 * 1024 ? `${(b / 1024).toFixed(0)} kB` : `${(b / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function setupRetro() {
-  els.retroFrom.value = "2022-11-01";
-  els.retroTo.value = "2023-01-31";
-  for (const input of [els.retroFrom, els.retroTo]) {
-    input.addEventListener("change", scheduleRetroEstimate);
-  }
-  els.retroLoad.addEventListener("click", loadRetro);
-}
-
-function retroApplies() {
-  return view.target?.reaches === "nwm" && !!RETRO_VARIABLES[view.variable];
-}
-
-function syncRetroSection() {
-  const nwm = view.target?.reaches === "nwm";
-  els.retroSection.style.display = nwm ? "" : "none";
-  if (nwm) scheduleRetroEstimate();
-}
-
-function scheduleRetroEstimate() {
-  clearTimeout(retroEstimateTimer);
-  retroEstimateTimer = setTimeout(updateRetroEstimate, 250);
-}
-
-async function updateRetroEstimate() {
-  const seq = ++retroEstimateSeq;
-  const win = retroWindow();
-  if (!retroApplies()) {
-    els.retroLoad.disabled = true;
-    els.retroNote.textContent = view.target?.reaches === "nwm" ? "Flow and velocity only" : "";
-    return;
-  }
-  if (!win) {
-    els.retroLoad.disabled = true;
-    els.retroNote.textContent = "Pick a date range";
-    return;
-  }
-  els.retroLoad.disabled = false;
-  els.retroNote.textContent = "Measuring…";
-  try {
-    const { chunks, bytes } = await retroEstimate(view.target.reachId, view.variable, ...win);
-    if (seq !== retroEstimateSeq) return;
-    els.retroNote.textContent = chunks
-      ? `${chunks} chunk${chunks === 1 ? "" : "s"} · ${fmtMB(bytes)}`
-      : "Outside the record (1979-02 to 2023-01)";
-    els.retroLoad.disabled = !chunks;
-  } catch (err) {
-    if (seq !== retroEstimateSeq) return;
-    els.retroNote.textContent = err.message;
-  }
-}
-
-async function loadRetro() {
-  const win = retroWindow();
-  if (!win || !retroApplies()) return;
-  const { reachId } = view.target;
-  const variable = view.variable;
-  els.retroLoad.disabled = true;
-  els.retroNote.textContent = "Loading…";
-  try {
-    const r = await retroSeries(reachId, variable, ...win);
-    view.retro = { reachId, variable, label: "NWM retrospective 3.0", times: r.times, values: r.values };
-    if (view.target?.reachId !== reachId) return;
-    els.retroNote.textContent = `Loaded ${r.chunks} chunk${r.chunks === 1 ? "" : "s"} · ${fmtMB(r.bytes)}`;
-    view.domain = null;
-    rebuild();
-  } catch (err) {
-    console.error("Retrospective load error:", err);
-    els.retroNote.textContent = err.message;
-  } finally {
-    els.retroLoad.disabled = false;
-  }
-}
-
-// ---- Rainfall here -----------------------------------------------------
-//
-// One grid cell's series from a dynamical.org product, drawn as a strip over
-// the plot. Nothing is fetched until Load: opening a reach stays free.
-
-const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
-let rainDatesTouched = false; // the user's own dates survive a change of reach
-
-function setupRain() {
-  els.rainProduct.replaceChildren(
-    ...Object.entries(RAIN_PRODUCTS).map(([key, p]) => new Option(p.name, key)),
-  );
-  els.rainProduct.addEventListener("change", () => {
-    rainDatesTouched = false;
-    syncRainSection();
-  });
-  for (const input of [els.rainFrom, els.rainTo]) {
-    input.addEventListener("change", () => {
-      rainDatesTouched = true;
-    });
-  }
-  els.rainLoad.addEventListener("click", loadRain);
-}
-
-// Default the dates to what's charted, else the product's usual window.
-function syncRainSection() {
-  const applies = view.target?.reaches !== "grid";
-  els.rainSection.style.display = applies ? "" : "none";
-  if (!applies) return;
-  els.rainNote.textContent = "";
-  renderRainCredit(els.rainCredit, els.rainProduct.value);
-  if (rainDatesTouched) return;
-  const charted = extentOf(modelSeries(view.target.reachId, view.variable));
-  const days = RAIN_PRODUCTS[els.rainProduct.value].defaultDays;
-  const [from, to] = charted ?? [Date.now() - days * DAY_MS, Date.now()];
-  els.rainFrom.value = isoDay(from);
-  els.rainTo.value = isoDay(to);
-}
-
-// [lon, lat] for the reach: the middle of its geometry in the loaded tiles,
-// else its gage's location. Null if neither is to hand.
-async function targetPoint() {
-  const { reachId, site, reaches } = view.target;
-  const { source, sourceLayer } = REACH_SETS[reaches].feature;
-  const [f] = map.querySourceFeatures(source, { sourceLayer, filter: ["==", ["id"], reachId] });
-  if (f) {
-    const lines = f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.coordinates;
-    const line = lines[Math.floor(lines.length / 2)];
-    return line[Math.floor(line.length / 2)];
+// [lon, lat] for the target: as given, else the middle of the reach's
+// geometry in the loaded tiles, else its gage's location. Null if none.
+async function targetPoint(target) {
+  if (target.lonLat) return target.lonLat;
+  const { reachId, site, reaches } = target;
+  const set = REACH_SETS[reaches];
+  if (set?.feature) {
+    const { source, sourceLayer } = set.feature;
+    const [f] = map.querySourceFeatures(source, { sourceLayer, filter: ["==", ["id"], reachId] });
+    if (f) {
+      const lines = f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.coordinates;
+      const line = lines[Math.floor(lines.length / 2)];
+      return line[Math.floor(line.length / 2)];
+    }
   }
   return site ? ((await fetchGageMeta(site).catch(() => null))?.lonLat ?? null) : null;
 }
 
-async function loadRain() {
-  const from = dateMs(els.rainFrom);
-  const to = dateMs(els.rainTo);
-  if (!view.target) return;
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) {
-    els.rainNote.textContent = "Pick a date range";
-    return;
-  }
-  const { reachId, reaches } = view.target;
-  const product = els.rainProduct.value;
-  const [variable, info] = Object.entries(RAIN_PRODUCTS[product].variables)[0];
-  els.rainLoad.disabled = true;
-  try {
-    els.rainNote.textContent = "Measuring…";
-    const point = await targetPoint();
-    if (!point) throw new Error("This reach isn't in the loaded tiles; pan to it");
-    const plan = await planRainSeries({
-      product,
-      variable,
-      lon: point[0],
-      lat: point[1],
-      fromMs: from,
-      toMs: to + DAY_MS - 1,
-    });
-    if (
-      plan.bytes > RAIN_CONFIRM_BYTES &&
-      !confirm(`Rainfall here means ${fmtMB(plan.bytes)} to download. Continue?`)
-    ) {
-      els.rainNote.textContent = "Cancelled";
-      return;
+// What a provider's section gets to work with.
+function sectionApi(p) {
+  return {
+    update: (opts) => refreshHydrograph(opts),
+    status: (text) => setStatus(p.id, text),
+    // The chart's visible window, else everything charted ([t0, t1] ms).
+    window: () => view.domain ?? view.full,
+    variable: () => view.variable,
+    point: () => (view.target ? targetPoint(view.target) : Promise.resolve(null)),
+    current: (target) => view.target === target,
+  };
+}
+
+// Show the sections of the providers that apply, in their order. A section
+// is built afresh for a new target (or variable, with `rebuild`), and kept
+// as it is otherwise, so its inputs survive an update.
+function syncSections({ rebuild = false } = {}) {
+  const shown = [];
+  for (const p of providers) {
+    if (!p.section) continue;
+    let sec = sections.get(p);
+    if (!applies(p)) {
+      sec?.el.remove();
+      sections.delete(p);
+      continue;
     }
-    els.rainNote.textContent = `Loading ${fmtMB(plan.bytes)}…`;
-    const r = await loadRainSeries(plan);
-    view.rain = {
-      reachId,
-      reaches,
-      label: `${RAIN_PRODUCTS[product].name} ${info.label.toLowerCase()}`,
-      units: info.units,
-      times: r.times,
-      values: r.values,
-      step: medianStep(r.times),
-    };
-    if (view.target?.reachId !== reachId) return;
-    els.rainNote.textContent = `Loaded ${fmtMB(r.bytes)}, cell at ${point[1].toFixed(2)}, ${point[0].toFixed(2)}`;
-    view.domain = null;
-    rebuild();
-  } catch (err) {
-    console.error("Rainfall load error:", err);
-    els.rainNote.textContent = err.message;
-  } finally {
-    els.rainLoad.disabled = false;
-  }
-}
-
-// The rain for the current target, if loaded (hidden or not).
-function targetRain() {
-  const rain = view.rain;
-  return rain && view.target && rain.reachId === view.target.reachId && rain.reaches === view.target.reaches
-    ? rain
-    : null;
-}
-
-// ---- Forcings here -----------------------------------------------------
-//
-// The catchment's row from the forcing files loaded in the Forcings panel
-// (cat-N drains to wb-N, so the ids match). Only hydrofabric reaches.
-
-function setupForcing() {
-  els.forcingLoad.addEventListener("click", () => {
-    view.forcingOn = true;
-    loadForcing();
-  });
-  els.forcingVar.addEventListener("change", () => {
-    if (view.forcing) loadForcing();
-  });
-  onForcingChange(({ kind }) => {
-    if (!view.target || kind === "time") return;
-    syncForcingSection();
-    if (kind === "rows") {
-      // A viewport load may have brought this catchment's row in.
-      if (view.forcingOn && !targetForcing()) loadForcing({ fetch: false });
-      return;
-    }
-    // New files or a cleared run: what's on the strip is stale.
-    view.forcing = null;
-    rebuild();
-    if (view.forcingOn && kind === "sources") loadForcing();
-  });
-}
-
-function forcingApplies() {
-  return view.target?.reaches === "hydrofabric" && hasForcingSource();
-}
-
-function syncForcingSection() {
-  const applies = forcingApplies();
-  els.forcingSection.style.display = applies ? "" : "none";
-  if (!applies) return;
-  const vars = forcingState.run?.variables ?? [];
-  // The picker's own choice, else what's charted, else the map's variable.
-  const current = els.forcingVar.value || view.forcing?.variable || forcingState.variable;
-  els.forcingVar.replaceChildren(
-    ...vars.map((v) => new Option(forcingMeta(v).label, v)),
-  );
-  els.forcingVar.disabled = !vars.length;
-  els.forcingVar.value = vars.includes(current) ? current : (vars[0] ?? "");
-  els.forcingLoad.textContent = targetForcing() ? "Reload" : "Show";
-}
-
-// Put the target's forcing row on the strip, fetching it first if the run
-// doesn't have it (one row per variable). `fetch: false` only reads what's in.
-async function loadForcing({ fetch = true } = {}) {
-  if (!forcingApplies()) return;
-  const { reachId, reaches } = view.target;
-  els.forcingLoad.disabled = true;
-  try {
-    if (!forcingState.run?.index.has(reachId)) {
-      if (!fetch) return;
-      els.forcingNote.textContent = "Loading…";
-      const found = await ensureCatchment(reachId, null);
-      if (view.target?.reachId !== reachId) return;
-      if (!found) {
-        view.forcing = null;
-        els.forcingNote.textContent = `cat-${reachId} isn't in the forcing files`;
-        rebuild();
-        return;
+    if (!sec || rebuild || sec.target !== view.target) {
+      sec?.el.remove();
+      const el = document.createElement("div");
+      el.className = "hydro-section";
+      const title = document.createElement("div");
+      title.className = "hydro-section-title";
+      title.textContent = p.section.title;
+      const body = document.createElement("div");
+      el.append(title, body);
+      sec = { el, target: view.target };
+      sections.set(p, sec);
+      try {
+        p.section.build(body, view.target, sectionApi(p));
+      } catch (err) {
+        console.error(`Hydrograph section ${p.id}:`, err);
       }
     }
-    syncForcingSection();
-    const run = forcingState.run;
-    const variable = els.forcingVar.value || forcingState.variable;
-    const series = seriesAt(run, reachId, variable);
-    if (!series) return;
-    const meta = forcingMeta(variable);
-    const values = series.values.map((v) => v * meta.scale + meta.offset);
-    view.forcing = {
-      reachId,
-      reaches,
-      variable,
-      label: `Forcing ${meta.label.toLowerCase()}`,
-      units: meta.units,
-      bars: meta.bars,
-      times: series.times,
-      values,
-      step: medianStep(series.times),
-    };
-    els.forcingNote.textContent = run.label ?? forcingState.sourceLabel ?? "";
-    syncForcingSection();
-    rebuild();
-  } catch (err) {
-    console.error("Forcing load error:", err);
-    els.forcingNote.textContent = err.message;
-  } finally {
-    els.forcingLoad.disabled = false;
+    shown.push(sec.el);
   }
-}
-
-function targetForcing() {
-  const f = view.forcing;
-  return f && view.target && f.reachId === view.target.reachId && f.reaches === view.target.reaches
-    ? f
-    : null;
-}
-
-// Every strip loaded for the target, top to bottom, hidden or not.
-function targetStrips() {
-  const out = [];
-  const forcing = targetForcing();
-  if (forcing) out.push({ ...forcing, key: FORCING_KEY, color: TIMELINE_COLORS.forcing });
-  const rain = targetRain();
-  if (rain) out.push({ ...rain, key: RAIN_KEY, color: RAIN_COLOR, bars: true });
-  return out;
+  els.sections.replaceChildren(...shown);
 }
 
 // ---- Series assembly -------------------------------------------------
 
-// What the obs line should say before any fetch resolves. Four independent
-// cases, so they read as four returns rather than a nested ternary.
-function obsStatusFor(site) {
-  if (!site) return "";
-  if (view.variable !== "flow") return "USGS observations are discharge only";
-  return view.full ? "Fetching USGS observations…" : "";
+function setStatus(id, text) {
+  if (text) statuses.set(id, text);
+  else statuses.delete(id);
+  renderStatus();
 }
 
-async function rebuild() {
+// A provider's series as the chart holds them, or null if its plot is unknown.
+function normalize(s, p) {
+  const plot = plots.get(s.plot ?? "main");
+  if (!plot) {
+    console.warn(`Hydrograph provider ${p.id}: no plot "${s.plot}"`);
+    return null;
+  }
+  const out = {
+    key: s.key,
+    label: s.label,
+    plot: plot.id,
+    kind: s.kind ?? plot.kind,
+    units: plot.id === "main" ? undefined : (s.units ?? plot.units),
+    color: s.color,
+    dashed: !!s.dashed,
+    reference: !!s.reference,
+    times: s.times,
+    values: s.values,
+    step: medianStep(s.times),
+  };
+  return plot.id === "main" ? displaySeries(out) : out;
+}
+
+function addSeries(list, p) {
+  for (const s of list ?? []) {
+    const n = normalize(s, p);
+    if (!n) continue;
+    if (n.plot !== "main") view.extra.push(n);
+    // References (observations) lead the legend, as the thing to beat.
+    else if (n.reference) view.series.unshift(n);
+    else view.series.push(n);
+  }
+}
+
+// Ask every provider that applies for the target's series. Synchronous ones
+// land at once, in provider order, so a later provider's window() covers
+// them; promised ones as they resolve.
+function rebuild() {
+  if (!view.target) return;
   const seq = ++requestSeq;
-  const { reachId, site } = view.target;
+  const target = view.target;
   const labelsFrom = targetDataset();
   els.dock.querySelectorAll(".hydro-var-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.var === view.variable);
     b.textContent = variableInfo(b.dataset.var, labelsFrom).label;
   });
 
-  view.series = modelSeries(reachId, view.variable).map(displaySeries);
-  const retro = view.retro;
-  if (retro && retro.reachId === reachId && retro.variable === view.variable) {
-    view.series.push(displaySeries({
-      key: RETRO_KEY,
-      label: retro.label,
-      kind: "model",
-      color: RETRO_COLOR,
-      dashed: false,
-      times: retro.times,
-      values: retro.values,
-      step: medianStep(retro.times),
-    }));
-  }
-  view.full = extentOf([...view.series, ...targetStrips()]);
-  clampDomain();
-  view.obsStatus = obsStatusFor(site);
-  refreshAll();
-
-  if (!site || view.variable !== "flow" || !view.full) return;
-  let obs;
-  try {
-    obs = await fetchGageFlow(site, view.full[0], view.full[1], {
-      // A multi-year window is fetched a year at a time.
-      onProgress: (done, total) => {
-        if (seq !== requestSeq || total < 2 || done === total) return;
-        view.obsStatus = `Fetching USGS observations… ${done} / ${total} years`;
-        renderStatus();
+  view.series = [];
+  view.extra = [];
+  statuses.clear();
+  const current = () => seq === requestSeq;
+  for (const p of providers) {
+    if (!p.series || !applies(p)) continue;
+    const ctx = {
+      variable: view.variable,
+      window: () => extentOf([...view.series, ...view.extra]),
+      status: (text) => current() && setStatus(p.id, text),
+      current,
+    };
+    let result;
+    try {
+      result = p.series(target, ctx);
+    } catch (err) {
+      console.error(`Hydrograph provider ${p.id}:`, err);
+      continue;
+    }
+    if (typeof result?.then !== "function") {
+      addSeries(result, p);
+      continue;
+    }
+    result.then(
+      (list) => {
+        if (!current() || !list?.length) return;
+        addSeries(list, p);
+        view.full = extentOf([...view.series, ...view.extra]);
+        clampDomain();
+        refreshAll();
       },
-    });
-  } catch (err) {
-    if (seq !== requestSeq) return;
-    view.obsStatus = `USGS: ${err.message}`;
-    renderStatus();
-    return;
+      (err) => {
+        if (!current()) return;
+        console.error(`Hydrograph provider ${p.id}:`, err);
+        setStatus(p.id, `${p.id}: ${err.message}`);
+      },
+    );
   }
-  if (seq !== requestSeq) return;
-  if (obs.times.length) {
-    view.series.unshift(displaySeries({
-      key: OBS_KEY,
-      label: `USGS-${site} observed`,
-      kind: "obs",
-      color: OBS_COLOR,
-      dashed: false,
-      times: obs.times,
-      values: obs.values,
-      step: medianStep(obs.times),
-    }));
-    view.obsStatus =
-      `${obs.times.length.toLocaleString()} observations` +
-      (obs.fromCache ? " (cached)" : "") +
-      (obs.failed ? ` · ${obs.failed} of ${obs.windows} years failed to load` : "");
-  } else {
-    view.obsStatus = "No USGS observations in this window";
-  }
+  view.full = extentOf([...view.series, ...view.extra]);
+  clampDomain();
   refreshAll();
-}
-
-// One series per loaded run that contains the reach, in epoch ms, with the
-// fill value mapped to NaN. Runs whose clock can't be made absolute (a NetCDF
-// with an unparseable reference time) can't share an axis and are skipped.
-function modelSeries(reachId, variable) {
-  const out = [];
-  for (const src of listSources()) {
-    // Ids are only comparable within one network (a grid cell number can
-    // equal a wb-N or a COMID).
-    if (reachKey(src.dataset) !== view.target.reaches) continue;
-    // seriesAt returns null for a reach the run doesn't have, and for a run
-    // with no absolute clock — neither can share this axis.
-    const series = seriesAt(src.dataset, reachId, variable);
-    if (!series) continue;
-    const overflow = src.slot >= SERIES_COLORS.length;
-    out.push({
-      key: src.key,
-      label: src.label,
-      kind: "model",
-      color: overflow ? SERIES_OVERFLOW_COLOR : SERIES_COLORS[src.slot],
-      dashed: overflow,
-      times: series.times,
-      values: series.values,
-      step: medianStep(series.times),
-    });
-  }
-  return out;
 }
 
 function extentOf(series) {
@@ -870,17 +659,17 @@ function refreshAll() {
   scheduleMetrics();
 }
 
-// Default compare: the first run vs the observations when there are any,
+// Default compare: the first run vs the reference (observations) if any,
 // else the first two runs. Kept once the user picks their own pair.
 function pickCompareDefaults() {
   const keys = view.series.map((s) => s.key);
   if (!keys.includes(view.compareA)) view.compareA = null;
   if (!keys.includes(view.compareB)) view.compareB = null;
   if (view.compareTouched && view.compareA && view.compareB) return;
-  const models = view.series.filter((s) => s.kind === "model").map((s) => s.key);
-  const hasObs = keys.includes(OBS_KEY);
+  const models = view.series.filter((s) => !s.reference).map((s) => s.key);
+  const ref = view.series.find((s) => s.reference)?.key;
   view.compareA = models[0] ?? null;
-  view.compareB = hasObs ? OBS_KEY : (models[1] ?? null);
+  view.compareB = ref ?? (models[1] ?? null);
 }
 
 function updateDiff() {
@@ -906,31 +695,29 @@ function renderLegend() {
     btn.addEventListener("click", (e) => toggleSeries(s.key, e.shiftKey || e.ctrlKey || e.metaKey));
     return btn;
   });
-  const strips = targetStrips();
-  for (const strip of strips) {
+  for (const st of view.extra) {
     const btn = document.createElement("button");
-    btn.className = "hydro-legend-item" + (view.hidden.has(strip.key) ? " off" : "");
+    btn.className = "hydro-legend-item" + (view.hidden.has(st.key) ? " off" : "");
     btn.title = "Click to toggle";
     const key = document.createElement("span");
-    key.className = "hydro-key";
-    key.style.setProperty("--key-color", strip.color);
+    key.className = "hydro-key" + (st.dashed ? " dashed" : "");
+    key.style.setProperty("--key-color", st.color);
     const label = document.createElement("span");
     label.className = "hydro-legend-label";
-    label.textContent = strip.label;
+    label.textContent = st.label;
     btn.append(key, label);
-    btn.addEventListener("click", () => toggleSeries(strip.key, false));
+    btn.addEventListener("click", () => toggleSeries(st.key, false));
     items.push(btn);
   }
   els.legend.replaceChildren(...items);
 
-  const empty = view.series.length === 0 && !strips.length;
+  const empty = view.series.length === 0 && !view.extra.length;
   els.empty.style.display = empty ? "" : "none";
   if (empty) {
-    els.empty.textContent = !view.target
-      ? ""
-      : view.target.reaches === "nwm"
-        ? `No loaded run contains ${targetLabel()}; load the NWM retrospective (right)`
-        : `No loaded run contains ${targetLabel()}`;
+    const hint = providers.find((p) => p.emptyHint && applies(p))?.emptyHint;
+    els.empty.textContent = view.target
+      ? `No loaded run contains ${targetLabel()}${hint ? `; ${hint}` : ""}`
+      : "";
   }
 }
 
@@ -954,7 +741,7 @@ function toggleSeries(key, isolate) {
 }
 
 function renderStatus() {
-  els.status.textContent = view.obsStatus;
+  els.status.textContent = [...statuses.values()].join(" · ");
 }
 
 function renderCompareControls() {
@@ -1228,7 +1015,12 @@ function renderMeasureTooltip() {
 }
 
 // Move the map's timestep to the one nearest `ms`.
+// On a dated timeline the playhead goes there, and every layer with it.
 function seekMap(ms) {
+  if (axisIsAbsolute() && playheadTime() != null) {
+    seekTimeline(ms);
+    return;
+  }
   if (!state.data || !state.data.timeAbsolute) return;
   const { time, nTimes } = state.data;
   let best = -1;
@@ -1343,18 +1135,48 @@ function render() {
   }
   chart.svg.style("display", null).attr("width", width).attr("height", height);
 
-  const innerW = Math.max(10, width - MARGIN.left - MARGIN.right);
   const plotH = Math.max(40, height - MARGIN.top - MARGIN.bottom);
   const diff = view.diff;
-  // Top to bottom: the strips (forcing, rain), the main plot, the diff strip.
-  const shown = targetStrips().filter((st) => !view.hidden.has(st.key));
-  const stripH = Math.round(plotH * STRIP_SHARE[shown.length]);
-  const strips = shown.map((st, k) => ({ s: st, top: k * (stripH + DIFF_GAP), h: stripH, y: null }));
-  const mainTop = shown.length * (stripH + DIFF_GAP);
-  const belowRain = plotH - mainTop;
-  const diffH = diff ? Math.round((belowRain - DIFF_GAP) * 0.32) : 0;
-  const mainH = diff ? belowRain - DIFF_GAP - diffH : belowRain;
-  const diffTop = mainTop + mainH + DIFF_GAP;
+  // The other plots with something visible: above main (the first defined
+  // nearest it), then below.
+  const extra = view.extra.filter((s) => !view.hidden.has(s.key));
+  const stacked = [...plots.values()].filter((p) => p.id !== "main" && extra.some((s) => s.plot === p.id));
+  const above = stacked.filter((p) => p.position !== "below").sort((a, b) => b.order - a.order);
+  const below = stacked.filter((p) => p.position === "below").sort((a, b) => a.order - b.order);
+  // Main hides when only other plots have anything (a catchment's forcings).
+  const mainShown = view.series.length > 0 || !stacked.length;
+  const placed = [...above, ...below].map((p) => plotSeries(p, extra));
+  const innerW = Math.max(
+    10,
+    width - MARGIN.left - (placed.some((pl) => pl.unitsR) ? MARGIN_RIGHT_AXIS : MARGIN.right),
+  );
+
+  // Heights: one plot takes its own share, several at most MAX_STACK_SHARE,
+  // and with main hidden they fill the chart.
+  const sum = stacked.reduce((t, p) => t + p.height, 0);
+  const n = stacked.length;
+  const share = n === 1 ? stacked[0].height : Math.min(sum, MAX_STACK_SHARE, 0.18 * n);
+  for (const pl of placed) {
+    pl.h = mainShown
+      ? Math.round((plotH * share * pl.plot.height) / sum)
+      : Math.round(((plotH - (n - 1) * PLOT_GAP) * pl.plot.height) / sum);
+  }
+  let top = 0;
+  for (const pl of placed.slice(0, above.length)) {
+    pl.top = top;
+    top += pl.h + PLOT_GAP;
+  }
+  const mainTop = top;
+  const belowH = placed.slice(above.length).reduce((t, pl) => t + pl.h + PLOT_GAP, 0);
+  const mainRegion = mainShown ? plotH - mainTop - belowH : 0;
+  const diffH = diff && mainShown ? Math.round((mainRegion - PLOT_GAP) * 0.32) : 0;
+  const mainH = diffH ? mainRegion - PLOT_GAP - diffH : mainRegion;
+  const diffTop = mainTop + mainH + PLOT_GAP;
+  top = mainTop + (mainShown ? mainRegion + PLOT_GAP : 0);
+  for (const pl of placed.slice(above.length)) {
+    pl.top = top;
+    top += pl.h + PLOT_GAP;
+  }
   const { units, label } = targetVariableInfo();
 
   const x = d3.scaleUtc().domain(view.domain).range([0, innerW]);
@@ -1363,8 +1185,9 @@ function render() {
     .domain(yExtent(visible, view.domain, log))
     .range([mainTop + mainH, mainTop]);
   if (!log) y.nice();
-  geom = { x, y, yDiff: null, innerW, plotH, mainTop, mainH, diffTop, diffH, visible, strips };
+  geom = { x, y, yDiff: null, innerW, plotH, mainTop, mainH, diffTop, diffH, visible, placed };
 
+  chart.main.style("display", mainShown ? null : "none");
   chart.clipMain.attr("y", mainTop).attr("width", innerW).attr("height", mainH);
   chart.hit.attr("width", innerW).attr("height", plotH);
 
@@ -1381,7 +1204,7 @@ function render() {
   const [d0, d1] = view.domain;
   // Models first, observations on top so the reference is never buried.
   const drawOrder = [...visible].sort(
-    (a, b) => (a.kind === "obs") - (b.kind === "obs"),
+    (a, b) => a.reference - b.reference,
   );
   chart.mainLines
     .selectAll("path")
@@ -1399,14 +1222,9 @@ function render() {
         .y((i) => y(s.values[i]))(indexRange(i0, i1));
     });
 
-  // Strips, sharing the time axis. Rates (rain, precip forcing) are a step
-  // area, since a value covers its whole time step and a long record has too
-  // many steps for separate bars; anything else is a line.
-  for (const [key, el] of Object.entries(chart.strips)) {
-    const strip = strips.find((st) => st.s.key === key);
-    el.g.style("display", strip ? null : "none");
-    if (strip) drawStrip(el, strip, x, innerW);
-  }
+  // The other plots, sharing the time axis.
+  for (const [id, el] of chart.plotEls) el.g.style("display", placed.some((pl) => pl.plot.id === id) ? null : "none");
+  for (const pl of placed) drawPlot(plotEl(pl.plot), pl, x, innerW);
 
   // Diff strip (A − B), sharing the time axis.
   chart.diff.style("display", diff ? null : "none").attr("transform", `translate(0,${diffTop})`);
@@ -1460,51 +1278,113 @@ function render() {
   drawHover();
 }
 
-function drawStrip(el, strip, x, innerW) {
-  const { s, h, top } = strip;
+// A plot's visible series, split by axis: its own units on the left, one
+// other on the right. A third unit is left out, with a warning.
+const warnedUnits = new Set();
+function plotSeries(plot, extra) {
+  const series = extra.filter((s) => s.plot === plot.id);
+  const unitsR = series.find((s) => s.units !== plot.units)?.units ?? null;
+  const kept = series.filter((s) => {
+    if (s.units === plot.units || s.units === unitsR) return true;
+    if (!warnedUnits.has(s.key)) console.warn(`Hydrograph plot ${plot.id}: a third unit (${s.units}) for ${s.label}`);
+    warnedUnits.add(s.key);
+    return false;
+  });
+  return { plot, series: kept, unitsR, top: 0, h: 0, y: null, yR: null };
+}
+
+// An area or bar series fills down to its axis' floor, so the floor is 0.
+const filled = (s) => s.kind === "bar" || s.kind === "area";
+
+function plotScale(series, h) {
   const [d0, d1] = view.domain;
-  const [i0, i1] = windowRange(s.times, d0, d1);
-  const idx = indexRange(i0, i1);
-  const finite = (i) => (Number.isNaN(s.values[i]) ? undefined : s.values[i]);
-  let [lo, hi] = d3.extent(idx, finite);
-  if (s.bars || lo === undefined) lo = Math.min(0, lo ?? 0);
-  if (hi === undefined || hi === lo) hi = lo + 1;
-  if (!s.bars) [lo, hi] = [lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.08];
-  const ys = d3.scaleLinear().domain([lo, hi]).nice(3).range([h, 0]);
-  strip.y = ys;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const s of series) {
+    const [i0, i1] = windowRange(s.times, d0, d1);
+    for (let i = i0; i < i1; i++) {
+      const v = s.values[i];
+      if (Number.isNaN(v)) continue;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  }
+  const fill = series.some(filled);
+  if (fill || !Number.isFinite(lo)) lo = Math.min(0, Number.isFinite(lo) ? lo : 0);
+  if (!Number.isFinite(hi) || hi === lo) hi = lo + 1;
+  if (!fill) [lo, hi] = [lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.08];
+  return d3.scaleLinear().domain([lo, hi]).nice(3).range([h, 0]);
+}
+
+// Rates (rain, precipitation) are "bar": a step area, since a value covers its
+// whole time step and a long record has too many steps for separate bars.
+// "step" is a step line, "area" a filled line, "line" a line.
+function drawPlot(el, pl, x, innerW) {
+  const { plot, series, unitsR, h, top } = pl;
+  const [d0, d1] = view.domain;
+  pl.y = plotScale(series.filter((s) => s.units !== unitsR || !unitsR), h);
+  pl.yR = unitsR ? plotScale(series.filter((s) => s.units === unitsR), h) : null;
   el.g.attr("transform", `translate(0,${top})`);
   el.clip.attr("width", innerW).attr("height", h);
+  const ticks = Math.max(2, Math.floor(h / 28));
   el.grid
-    .call(d3.axisLeft(ys).ticks(Math.max(2, Math.floor(h / 28))).tickSize(-innerW).tickPadding(6).tickFormat(fmtTick))
+    .call(d3.axisLeft(pl.y).ticks(ticks).tickSize(-innerW).tickPadding(6).tickFormat(fmtTick))
     .call((g) => g.select(".domain").remove());
   el.label
     .attr("transform", `translate(${-MARGIN.left + 12},${h / 2}) rotate(-90)`)
-    .text(s.units);
-  const defined = (i) => !Number.isNaN(s.values[i]);
-  el.area
-    .style("display", s.bars ? null : "none")
-    .attr("fill", s.color)
-    .attr("d", s.bars
-      ? d3.area().curve(d3.curveStepAfter).defined(defined).x((i) => x(s.times[i])).y0(h).y1((i) => ys(s.values[i]))(idx)
-      : null);
-  el.line
-    .style("display", s.bars ? "none" : null)
-    .attr("stroke", s.color)
-    .attr("d", s.bars ? null : d3.line().defined(defined).x((i) => x(s.times[i])).y((i) => ys(s.values[i]))(idx));
+    .text(plot.units)
+    .append("title")
+    .text(plot.label);
+  el.gridR.style("display", unitsR ? null : "none");
+  el.labelR.style("display", unitsR ? null : "none");
+  if (unitsR) {
+    el.gridR
+      .attr("transform", `translate(${innerW},0)`)
+      .call(d3.axisRight(pl.yR).ticks(ticks).tickSize(0).tickPadding(6).tickFormat(fmtTick))
+      .call((g) => g.select(".domain").remove());
+    el.labelR
+      .attr("transform", `translate(${innerW + MARGIN_RIGHT_AXIS - 8},${h / 2}) rotate(90)`)
+      .text(unitsR);
+  }
+  el.body
+    .selectAll("path")
+    .data(series, (s) => s.key)
+    .join("path")
+    .attr("class", (s) => (filled(s) ? "hydro-rain-area" : "hydro-line"))
+    .attr("fill", (s) => (filled(s) ? s.color : "none"))
+    .attr("stroke", (s) => (filled(s) ? "none" : s.color))
+    .attr("stroke-dasharray", (s) => (s.dashed ? "5 3" : null))
+    .attr("d", (s) => {
+      const ys = unitsR && s.units === unitsR ? pl.yR : pl.y;
+      const idx = indexRange(...windowRange(s.times, d0, d1));
+      const defined = (i) => !Number.isNaN(s.values[i]);
+      const curve = s.kind === "bar" || s.kind === "step" ? d3.curveStepAfter : d3.curveLinear;
+      const gen = filled(s)
+        ? d3.area().y0(h).y1((i) => ys(s.values[i]))
+        : d3.line().y((i) => ys(s.values[i]));
+      return gen.curve(curve).defined(defined).x((i) => x(s.times[i]))(idx);
+    });
 }
 
+// The y scale a series on a plot is drawn against.
+const seriesScale = (pl, s) => (pl.unitsR && s.units === pl.unitsR ? pl.yR : pl.y);
+
+// The timeline's playhead when it's dated, else the run's timestep.
 function drawNowMarker() {
-  const t = state.data?.timeAbsolute
-    ? state.data.time[state.timeIndex]
-    : undefined;
+  const t =
+    axisIsAbsolute() && playheadTime() != null
+      ? playheadTime()
+      : state.data?.timeAbsolute
+        ? state.data.time[state.timeIndex]
+        : undefined;
   const px = t === undefined ? null : geom.x(t);
   const show = px !== null && px >= 0 && px <= geom.innerW;
   chart.mainNow
-    .style("display", show ? null : "none")
+    .style("display", show && geom.mainH ? null : "none")
     .attr("x1", px).attr("x2", px).attr("y1", geom.mainTop).attr("y2", geom.mainTop + geom.mainH)
     .attr("stroke", CURRENT_TIME_COLOR);
-  for (const { s, h } of geom.strips) {
-    chart.strips[s.key].now
+  for (const { plot, h } of geom.placed) {
+    plotEl(plot).now
       .style("display", show ? null : "none")
       .attr("x1", px).attr("x2", px).attr("y1", 0).attr("y2", h)
       .attr("stroke", CURRENT_TIME_COLOR);
@@ -1556,7 +1436,7 @@ function drawHover() {
   let snapDt = Infinity;
   const candidates = [...visible];
   if (view.diff) candidates.push(view.diff);
-  for (const { s } of geom.strips) candidates.push(s);
+  for (const pl of geom.placed) candidates.push(...pl.series);
   for (const s of candidates) {
     if (!s.times.length) continue;
     const i = nearestIndex(s.times, t);
@@ -1575,7 +1455,7 @@ function drawHover() {
   };
   const rows = visible.map((s) => ({ s, p: valueAtSnap(s, s.step) }));
   const diffPoint = view.diff ? valueAtSnap(view.diff, medianStep(view.diff.times)) : null;
-  const stripPoints = geom.strips.map((st) => ({ st, p: valueAtSnap(st.s, st.s.step) }));
+  const stripPoints = geom.placed.flatMap((pl) => pl.series.map((s) => ({ pl, s, p: valueAtSnap(s, s.step) })));
 
   const sx = x(snap);
   chart.hover.style("display", null);
@@ -1591,9 +1471,9 @@ function drawHover() {
       cy: geom.diffTop + geom.yDiff(diffPoint.v),
     });
   }
-  for (const { st, p } of stripPoints) {
-    if (p && Number.isFinite(p.v) && st.y) {
-      dots.push({ key: st.s.key, color: st.s.color, cx: x(p.t), cy: st.top + st.y(p.v) });
+  for (const { pl, s, p } of stripPoints) {
+    if (p && Number.isFinite(p.v) && pl.y) {
+      dots.push({ key: s.key, color: s.color, cx: x(p.t), cy: pl.top + seriesScale(pl, s)(p.v) });
     }
   }
   chart.dots
@@ -1616,8 +1496,8 @@ function renderTooltip(snap, rows, diffPoint, stripPoints, sx) {
   head.textContent = fmtTime(new Date(snap));
   const lines = rows.map(({ s, p }) => tooltipRow(s.color, p ? p.v : NaN, s.label, s.dashed));
   if (diffPoint) lines.push(tooltipRow(null, diffPoint.v, "A − B", false, true));
-  for (const { st, p } of stripPoints) {
-    lines.push(tooltipRow(st.s.color, p ? p.v : NaN, `${st.s.label} (${st.s.units})`, false));
+  for (const { s, p } of stripPoints) {
+    lines.push(tooltipRow(s.color, p ? p.v : NaN, `${s.label} (${s.units})`, s.dashed));
   }
   const unitsEl = document.createElement("div");
   unitsEl.className = "hydro-tt-units";
@@ -1686,11 +1566,11 @@ function renderMetrics() {
   const [d0, d1] = view.domain;
   els.window.textContent = `${fmtShortTime(new Date(d0))} → ${fmtShortTime(new Date(d1))} UTC`;
 
-  const obs = byKey(OBS_KEY);
+  const obs = view.series.find((s) => s.reference) ?? null;
   els.obsSection.style.display = obs ? "" : "none";
   if (obs) {
     const rows = view.series
-      .filter((s) => s.kind === "model")
+      .filter((s) => !s.reference)
       .map((s) => {
         const p = alignSeries(s, obs, d0, d1);
         return { s, m: computeMetrics(p.sim, p.ref) };

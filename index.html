@@ -906,8 +906,9 @@
           </div>
         </section>
 
-        <!-- Hydrograph dock: every loaded run (+ USGS obs) for the clicked
-             reach or gage. Filled in by src/ui/hydrograph.js. -->
+        <!-- Hydrograph dock: a stack of plots for the clicked reach, gage or
+             catchment, from the hydrograph providers. Filled in by
+             src/ui/hydrograph.js. -->
         <section class="hydro-dock" id="hydro-dock" aria-label="Hydrograph">
           <div class="hydro-resize" id="hydro-resize" title="Drag to resize"></div>
           <header class="hydro-header">
@@ -969,49 +970,9 @@
               </div>
             </div>
             <aside class="hydro-side">
-              <!-- NWM reaches only (ui/hydrograph.js, data/retro.js). -->
-              <div class="hydro-section" id="hydro-retro-section" style="display: none">
-                <div class="hydro-section-title">NWM retrospective 3.0</div>
-                <div class="hydro-compare-row">
-                  <input type="date" class="hydro-select" id="hydro-retro-from"
-                         min="1979-02-01" max="2023-01-31" title="From (UTC)" />
-                  <span>–</span>
-                  <input type="date" class="hydro-select" id="hydro-retro-to"
-                         min="1979-02-01" max="2023-01-31" title="To (UTC)" />
-                </div>
-                <div class="hydro-compare-row">
-                  <button class="hydro-chip" id="hydro-retro-load">Load</button>
-                  <span class="hydro-compare-hint" id="hydro-retro-note"></span>
-                </div>
-              </div>
-              <!-- Any reach but a grid cell (ui/hydrograph.js, data/rain.js). -->
-              <div class="hydro-section" id="hydro-rain-section" style="display: none">
-                <div class="hydro-section-title">Rainfall here</div>
-                <div class="hydro-compare-row">
-                  <select class="hydro-select" id="hydro-rain-product" title="Rainfall product"></select>
-                </div>
-                <div class="hydro-compare-row">
-                  <input type="date" class="hydro-select" id="hydro-rain-from" title="From (UTC)" />
-                  <span>–</span>
-                  <input type="date" class="hydro-select" id="hydro-rain-to" title="To (UTC)" />
-                </div>
-                <div class="hydro-compare-row">
-                  <button class="hydro-chip" id="hydro-rain-load">Load</button>
-                  <span class="hydro-compare-hint" id="hydro-rain-note"></span>
-                </div>
-                <p class="hydro-compare-hint rain-credit" id="hydro-rain-credit"></p>
-              </div>
-              <!-- Hydrofabric reaches, once a forcing source is set (ui/hydrograph.js). -->
-              <div class="hydro-section" id="hydro-forcing-section" style="display: none">
-                <div class="hydro-section-title">Forcings here</div>
-                <div class="hydro-compare-row">
-                  <select class="hydro-select" id="hydro-forcing-var" title="Forcing variable"></select>
-                  <button class="hydro-chip" id="hydro-forcing-load">Show</button>
-                </div>
-                <div class="hydro-compare-row">
-                  <span class="hydro-compare-hint" id="hydro-forcing-note"></span>
-                </div>
-              </div>
+              <!-- Hydrograph providers' sections (load controls), in their
+                   order (ui/hydrograph.js syncSections). -->
+              <div id="hydro-sections"></div>
               <div class="hydro-window-note">
                 Scores over the visible window <span id="hydro-window"></span>
               </div>
@@ -1041,22 +1002,6 @@
                 <table class="hydro-metrics hydro-kv" id="hydro-compare-table"></table>
               </div>
             </aside>
-          </div>
-        </section>
-        <!-- Forcing plot dock: every forcing variable of the clicked
-             catchment. Filled in by src/ui/forcingplot.js. -->
-        <section class="hydro-dock forcing-dock" id="forcing-dock" aria-label="Forcings">
-          <header class="hydro-header">
-            <div class="hydro-titles">
-              <span class="hydro-title" id="forcing-title">--</span>
-              <span class="hydro-subtitle" id="forcing-subtitle"></span>
-            </div>
-            <span class="hydro-status" id="forcing-plot-status"></span>
-            <button class="close-btn" id="forcing-close" aria-label="Close forcings">×</button>
-          </header>
-          <div class="forcing-body">
-            <div class="forcing-grid" id="forcing-grid"></div>
-            <div class="hydro-empty" id="forcing-empty"></div>
           </div>
         </section>
       </main>

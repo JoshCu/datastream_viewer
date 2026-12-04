@@ -43,6 +43,14 @@ import { setMapCredit } from "../map/credits.js";
 import { deckDevice, loadDeck, setDeckLayers, setDeckTooltip } from "../map/deck.js";
 import { ownClicks } from "../map/interactions.js";
 import { addHoverSection } from "../ui/overlaytooltip.js";
+import {
+  addHydrographProvider,
+  defineHydrographPlot,
+  hydrographTarget,
+  onHydrographTarget,
+  openHydrograph,
+  refreshHydrograph,
+} from "../ui/hydrograph.js";
 import { addSearchProvider } from "../map/search.js";
 import { runTask } from "../data/loader.js";
 import { onActiveDatasetChange } from "../data/sources.js";
@@ -635,6 +643,25 @@ function makeCtx(r) {
       // Right-click menu items: items({ point, lngLat, catchment, reach }).
       add({ order = 100, items }) {
         const off = addContextMenuItems({ order, items: (at) => (r.active ? items(at) : []) });
+        own.offs.add(off);
+        return off;
+      },
+    },
+
+    hydrograph: {
+      // A stacked plot (ui/hydrograph.js): { id, label, units, kind, position, height }.
+      definePlot: (spec) => defineHydrographPlot(spec),
+      // A provider: { id, order, applies(target), series(target, ctx), section, emptyHint }.
+      addProvider(provider) {
+        const off = addHydrographProvider({ ...provider, id: `${id}.${provider.id}`, applies: (t) => r.active && (provider.applies?.(t) ?? true) });
+        own.offs.add(off);
+        return off;
+      },
+      open: (target) => openHydrograph(target),
+      target: () => hydrographTarget(),
+      refresh: (opts) => refreshHydrograph(opts),
+      onTarget(fn) {
+        const off = onHydrographTarget(live(fn));
         own.offs.add(off);
         return off;
       },

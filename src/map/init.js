@@ -44,7 +44,10 @@ import { setupBrush } from "../sim/brush.js";
 import { setupSimRain } from "../sim/rain.js";
 import { forcingTileLoaded, invalidateForcingView } from "../forcing/paint.js";
 import { setupForcingPanel, onForcingHover, onForcingLeave } from "../ui/forcingpanel.js";
-import { setupForcingPlot } from "../ui/forcingplot.js";
+import { setupCoreHydroProviders } from "../ui/hydrocore.js";
+import { setupRetroHydro } from "../ui/retrohydro.js";
+import { setupRainHydro } from "../rain/hydro.js";
+import { setupForcingHydro } from "../forcing/hydro.js";
 import { setupNwmPanel } from "../ui/nwmpanel.js";
 import { setupContextMenu } from "../ui/contextmenu.js";
 import { syncGridToDataset } from "./grid.js";
@@ -232,7 +235,10 @@ export function init() {
   setupRainPanel();
   setupHydrograph();
   setupForcingPanel();
-  setupForcingPlot();
+  setupCoreHydroProviders();
+  setupRetroHydro();
+  setupRainHydro();
+  setupForcingHydro();
   setupContextMenu();
   // Terrain edits are the core's (the erosion plugin and its brushes make
   // them; flood and the particles read them).

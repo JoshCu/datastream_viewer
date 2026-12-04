@@ -133,9 +133,9 @@ The host is the run viewer:
 
 | Plugin | From | Needs | Draws |
 |---|---|---|---|
-| `nwm` | `ui/nwmpanel.js`, `data/nwm.js`, `data/retro.js`, `workers/nwm.js`, `workers/retro.js` | — | Loads runs (onto the core NWM network); hydrograph provider: retrospective series. |
-| `rain` | `src/rain/`, `data/rain.js`, `workers/rain.js`, `ui/rainpanel.js` | — | Track: rainfall (cells or catchment means); hydrograph provider: rain strip; hover section; map credit. |
-| `forcing` | `src/forcing/`, `ui/forcingpanel.js`, `ui/forcingplot.js` (replaced by plots in the hydrograph), `workers/forcing.js` | — | Track: forcings on the catchments (with a wave); hover section; hydrograph provider: forcing plots (precipitation shares `"rain"`). The biggest service provider. |
+| `nwm` | `ui/nwmpanel.js`, `ui/retrohydro.js`, `data/nwm.js`, `data/retro.js`, `workers/nwm.js`, `workers/retro.js` | — | Loads runs (onto the core NWM network); hydrograph provider: retrospective series. |
+| `rain` | `src/rain/` (with `hydro.js`), `data/rain.js`, `workers/rain.js`, `ui/rainpanel.js` | — | Track: rainfall (cells or catchment means); hydrograph provider: rain strip; hover section; map credit. |
+| `forcing` | `src/forcing/` (with `hydro.js`, its hydrograph provider), `ui/forcingpanel.js`, `workers/forcing.js` | — | Track: forcings on the catchments (with a wave); hover section; hydrograph provider: forcing plots (precipitation shares `"rain"`). The biggest service provider. |
 | `usgs` | ✅ `plugins/usgs/` (was `data/usgscatalog.js`, `data/usgsdams*`, `data/networkgages*`, `map/usgssites.js`, `map/usgsdensity.js`, `ui/usgspanel.js`, `workers/usgscatalog.js`) | — | Layers: sites, site labels, density. Search provider. Provides catalog lookups to the core's gage tooltip. |
 | `huc` | ✅ `plugins/huc/` (was `map/huc.js`, `ui/hucpanel.js`, `data/hucindex.js`, `workers/hucindex.js`) | — | Layers: one per HUC level; hover section; search provider; style targets (one per level, moving out of `mapstyles.js`). |
 | `winds` | `src/winds/`, `ui/windspanel.js` | — | Layer: the point marker. `compass()` is `winds/compass.js` (moved from `nexrad/birds.js` in Migration 0). |
@@ -937,9 +937,9 @@ ctx.search.add({ order, prefix: /^huc\d*\b/i, suggest: async (text) => [{ text, 
 
 ### The dock: one hydrograph
 
-Today the hydrograph and the forcing plot share the bottom dock (standing
-on the timeline) and close each other through a `dockopen` document event.
-They merge into **one dock**: the hydrograph, a stack of plots for one
+The hydrograph and the forcing plot shared the bottom dock and closed each
+other through a `dockopen` document event. Since step 10 there is **one
+dock**: the hydrograph, a stack of plots for one
 place (see *Hydrograph*). A reach shows its flow on main and, with
 forcings loaded, its catchment's forcings on plots above it; a clicked
 catchment opens the same dock on that catchment, with whatever applies
@@ -1124,9 +1124,16 @@ ctx.hydrograph.addProvider({
   The core's reach and gage clicks, forcing's catchment click, the
   right-click menu and search's `catchment-focus` all go through it.
 - **`api`** in `section.build` has:
-  - `update()`: series changed;
+  - `update({ fit })`: series changed;
   - `status(text)`;
-  - `window()`: the chart's visible window, for prefilling date ranges.
+  - `window()`: the span the runs' series cover, for prefilling date ranges;
+  - `variable()`, `point()` (the target's `lonLat`, else the middle of the
+    reach's geometry, else its gage) and `current(target)` (is it still
+    the open target, after an await).
+- **`series` ctx** is `{ variable, window(), status(text), current() }`.
+  `series` may return a promise: what's synchronous is drawn at once and
+  a promise's series are added when it lands, if the target is still open.
+  `window()` covers the series of providers ordered before it.
 - **Plots by name.** `"main"` always exists. A plot defined by any plugin
   can be used by any provider, so forcing's precipitation and rain's
   products can share `"rain"` if their units match. Defining a plot id
@@ -1569,6 +1576,25 @@ Each step leaves the app working. Commit per step.
     through the `strips` table they already share. Then fold the forcing
     plot into the hydrograph (one dock, `ctx.hydrograph.open`, multiple
     forcing plots) and delete `ui/forcingplot.js` and `dockopen`.
+    - As built: `ui/hydrograph.js` holds the plot stack and the provider
+      registry (`defineHydrographPlot`, `addHydrographProvider`,
+      `refreshHydrograph({ fit, sections })`, `onHydrographTarget`,
+      `openHydrograph(target)`, `openCatchmentHydrograph(catId, lonLat)`).
+      The core's providers are `ui/hydrocore.js` (`runs`, order 0;
+      `usgs`, order 100, the `reference`); the others are still core
+      modules until their plugin steps: `ui/retrohydro.js` (10),
+      `forcing/hydro.js` (20), `rain/hydro.js` (30, defines `"rain"`).
+      Section builders are `ui/hydrosection.js` (imports nothing).
+      Above-main plots stack outward in definition order. A target gained
+      `from: "catchment"`, set by a catchment click, the right-click item
+      and search: forcing then shows its defaults (precipitation and
+      temperature) if nothing is picked; the picked set is sticky. A plot
+      click seeks the timeline when the axis is absolute. Main is hidden
+      when only other plots have data. `ctx.hydrograph` is `definePlot`,
+      `addProvider` (id prefixed, gated on the plugin being on, removed
+      when it's turned off), `open`, `target`, `refresh` and `onTarget`.
+      The plot stack isn't split out into `ui/timeplot.js` yet; nothing
+      else needs it.
 11. **`rain`, `nwm`.**
     - Rain: a track, a hover section, a hydrograph provider, a credit, and
       `ctx.setting` for product and window (closing the `todo.md` gap).

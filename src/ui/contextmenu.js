@@ -21,7 +21,7 @@ import { catchmentAt } from "../map/divides.js";
 import { hasForcingSource } from "../forcing/loader.js";
 import { isUpstreamHighlighted, reachAt, toggleUpstreamHighlight } from "../map/interactions.js";
 import { showFeatureInfo } from "./infopanel.js";
-import { openForcingPlot } from "./forcingplot.js";
+import { openCatchmentHydrograph } from "./hydrograph.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 const CLICK_SLOP_PX = 4;
@@ -94,11 +94,11 @@ function close() {
 // The core's own items.
 addContextMenuItems({
   order: 10,
-  items: ({ point, catchment }) =>
+  items: ({ lngLat, catchment }) =>
     catchment
       ? [
           hasForcingSource()
-            ? { label: `Forcings for cat-${catchment.id}`, action: () => openForcingPlot(catchment.id, point) }
+            ? { label: `Forcings for cat-${catchment.id}`, action: () => openCatchmentHydrograph(catchment.id, [lngLat.lng, lngLat.lat]) }
             : { label: `Forcings for cat-${catchment.id}`, hint: "Pick a forcing cycle first", disabled: true },
         ]
       : [],
