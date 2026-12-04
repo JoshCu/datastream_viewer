@@ -41,8 +41,8 @@ import { addContextMenuItems } from "../ui/contextmenu.js";
 import { capturePointer } from "../map/capture.js";
 import { setMapCredit } from "../map/credits.js";
 import { deckDevice, loadDeck, setDeckLayers, setDeckTooltip } from "../map/deck.js";
-import { ownClicks } from "../map/interactions.js";
-import { addHoverSection } from "../ui/overlaytooltip.js";
+import { addClickHandler, ownClicks } from "../map/interactions.js";
+import { addHoverSection, refreshOverlayTooltip } from "../ui/overlaytooltip.js";
 import {
   addHydrographProvider,
   defineHydrographPlot,
@@ -52,7 +52,7 @@ import {
   refreshHydrograph,
 } from "../ui/hydrograph.js";
 import { addSearchProvider } from "../map/search.js";
-import { runTask } from "../data/loader.js";
+import { runTask, showAssembled } from "../data/loader.js";
 import { onActiveDatasetChange } from "../data/sources.js";
 import { makeCollapsible, setStatus } from "../ui/panels.js";
 import { bindSlider } from "../ui/sliders.js";
@@ -591,6 +591,8 @@ function makeCtx(r) {
       now: () => playheadTime(),
       onChange: (fn) => onTimelineChange(live(fn)),
       redraw: () => redrawTimeline(),
+      // A track's visibility was changed by the plugin itself.
+      visibilityChanged: () => trackVisibilityChanged(),
     },
 
     style: {
@@ -617,6 +619,16 @@ function makeCtx(r) {
         own.offs.add(off);
         return off;
       },
+      // A click on one of `layers` that the core's reach and gage clicks
+      // (priority 90+) didn't take: { layers, priority, enabled, onClick(feature, e) }.
+      add(handler) {
+        const off = addClickHandler({
+          ...handler,
+          enabled: () => r.active && (handler.enabled?.() ?? true),
+        });
+        own.offs.add(off);
+        return off;
+      },
     },
 
     hover: {
@@ -627,6 +639,9 @@ function makeCtx(r) {
         own.offs.add(off);
         return off;
       },
+      // Its data changed under a still cursor (the clock moved); `reset`
+      // when the outline's feature-state was wiped.
+      refresh: (opts) => refreshOverlayTooltip(opts),
     },
 
     search: {
@@ -645,6 +660,15 @@ function makeCtx(r) {
         const off = addContextMenuItems({ order, items: (at) => (r.active ? items(at) : []) });
         own.offs.add(off);
         return off;
+      },
+    },
+
+    runs: {
+      // A run assembled by the plugin, in the parsers' shape, onto the map
+      // as the active run and into the hydrograph's sources (under the
+      // plugin's id, or "<id>.<key>"). `bounds` per variable.
+      load(dataset, { label, key, bounds, fitView = false }) {
+        return showAssembled(key ? `${id}.${key}` : id, label, dataset, bounds, { fitView });
       },
     },
 

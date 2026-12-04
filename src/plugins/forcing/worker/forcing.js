@@ -11,9 +11,10 @@
 // error) or { file } (a dropped File, read with Blob.slice), so a local file
 // goes through exactly the same path as one on S3.
 // ====================================================================
-import { FILL_VALUE, FORCING_FETCH_CONCURRENCY, FORCING_TIME_VAR } from "../../config.js";
-import { UNDEFINED, createBlockReader, readRootDatasets, readVlenStrings, unsupported } from "./hdf5.js";
-import { planRuns, rangeFetcher } from "./ranges.js";
+import { FILL_VALUE } from "../../../config.js";
+import { UNDEFINED, createBlockReader, readRootDatasets, readVlenStrings, unsupported } from "../../../data/workers/hdf5.js";
+import { planRuns, rangeFetcher } from "../../../data/workers/ranges.js";
+import { FORCING_FETCH_CONCURRENCY, FORCING_TIME_VAR } from "../constants.js";
 
 // ---- Layout -----------------------------------------------------------
 
@@ -177,3 +178,8 @@ export async function fetchForcingRows({ source, variables, rows, withTime }) {
 
   return { rows, nTimes, blocks, time, stats: { requests, bytes } };
 }
+
+// ---- The plugin's worker tasks (ctx.worker.run) --------------------------
+
+export const layout = ({ source }) => scanForcingLayout(source);
+export const rows = (msg) => fetchForcingRows(msg);

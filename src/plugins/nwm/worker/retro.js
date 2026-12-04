@@ -4,19 +4,18 @@
 // A chunk is 672 hours × 30,000 reaches of int32, time-major and
 // zstd-compressed (~1–4 MB, 80.6 MB decoded). One reach over a window is
 // one chunk per 28 days: fetch them, decode each in turn and keep the
-// reach's column. The zstd decoder (zstddec, wasm) is passed in by
-// parse.worker.js, which owns the CDN import.
+// reach's column. The zstd decoder (zstddec, wasm) is the parse worker's
+// lib("zstd") (the task at the bottom).
 // ====================================================================
+import { NWM_FILL, NWM_SCALE } from "../../../config.js";
 import {
-  NWM_FILL,
-  NWM_SCALE,
   RETRO_BASE,
   RETRO_CHUNK_F,
   RETRO_CHUNK_T,
   RETRO_FETCH_CONCURRENCY,
   RETRO_N_TIMES,
   RETRO_T0_MS,
-} from "../../config.js";
+} from "../constants.js";
 
 const HOUR_MS = 3600 * 1000;
 const CHUNK_BYTES = RETRO_CHUNK_T * RETRO_CHUNK_F * 4;
@@ -82,3 +81,6 @@ export async function readRetroSeries({ name, col, h0, h1 }, zstd) {
   await Promise.all(Array.from({ length: Math.min(RETRO_FETCH_CONCURRENCY, t1 - t0 + 1) }, worker));
   return { times, values, bytes, chunks: t1 - t0 + 1 };
 }
+
+// The plugin's worker task (ctx.worker.run("retro", …)).
+export const retro = async (msg, { lib }) => readRetroSeries(msg, await lib("zstd"));

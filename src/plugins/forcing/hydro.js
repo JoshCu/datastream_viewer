@@ -7,19 +7,15 @@
 // gets its own plot above main, in display units (forcingMeta). A catchment
 // not in the loaded run is fetched on its own (one row per variable).
 // ====================================================================
-import { forcingState, map } from "../state.js";
-import { HIDDEN_FILTER, TIMELINE_COLORS, forcingMeta } from "../config.js";
-import { seriesAt } from "../data/access.js";
+import { map } from "../../state.js";
+import { HIDDEN_FILTER, TIMELINE_COLORS, forcingMeta } from "../../config.js";
+import { seriesAt } from "../../data/access.js";
+import { hydroNote, hydroRow } from "../../ui/hydrosection.js";
+import { forcingState } from "./state.js";
 import { ensureCatchment, hasForcingSource } from "./loader.js";
 import { onForcingChange } from "./store.js";
-import {
-  addHydrographProvider,
-  defineHydrographPlot,
-  hydrographTarget,
-  onHydrographTarget,
-  refreshHydrograph,
-} from "../ui/hydrograph.js";
-import { hydroNote, hydroRow } from "../ui/hydrosection.js";
+
+let hydro; // ctx.hydrograph
 
 // The catchment outline while it's charted (basemap-style.js).
 const SELECTED_LAYER = "forcing-selected";
@@ -38,8 +34,10 @@ function defaultVariables(vars) {
 // The variables' plot: precipitation shares "rain"; others one each.
 function plotFor(v) {
   const meta = forcingMeta(v);
-  if (meta.bars && meta.units === "mm/h") return "rain";
-  return defineHydrographPlot({ id: `forcing.${v}`, label: meta.label, units: meta.units || "–", height: 0.24 }).id;
+  // The rain plugin defines the same plot; whichever comes first makes it.
+  if (meta.bars && meta.units === "mm/h")
+    return hydro.definePlot({ id: "rain", label: "Rain", units: "mm/h", kind: "bar", height: 0.24 }).id;
+  return hydro.definePlot({ id: `forcing.${v}`, label: meta.label, units: meta.units || "–", height: 0.24 }).id;
 }
 
 function build(el, target, api) {
@@ -128,7 +126,7 @@ function series(target, { status }) {
       status("");
       if (!found) missing = catId;
       // The run may have just been made: its variables are the section's.
-      refreshHydrograph({ sections: true });
+      hydro.refresh({ sections: true });
       return [];
     },
     (err) => {
@@ -138,8 +136,9 @@ function series(target, { status }) {
   );
 }
 
-export function setupForcingHydro() {
-  addHydrographProvider({
+export function setupForcingHydro(ctx) {
+  hydro = ctx.hydrograph;
+  hydro.addProvider({
     id: "forcing",
     order: 20,
     applies: (t) => t.catId != null && hasForcingSource(),
@@ -147,13 +146,13 @@ export function setupForcingHydro() {
     series,
   });
   onForcingChange(({ kind }) => {
-    if (kind === "time" || !hydrographTarget()) return;
+    if (kind === "time" || !hydro.target()) return;
     if (kind === "sources") missing = null;
     // New files or rows: the variable list and what's charted may change.
-    refreshHydrograph({ sections: kind !== "rows" });
+    hydro.refresh({ sections: kind !== "rows" });
   });
   // The charted catchment is outlined on the map.
-  onHydrographTarget((t) => {
+  hydro.onTarget((t) => {
     if (!map?.getLayer(SELECTED_LAYER)) return;
     const on = t?.catId != null && hasForcingSource();
     map.setFilter(SELECTED_LAYER, on ? ["==", ["id"], t.catId] : HIDDEN_FILTER);

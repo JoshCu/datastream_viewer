@@ -147,7 +147,6 @@ export const CURRENT_TIME_COLOR = "#ffba08";
 export const TIMELINE_COLORS = { run: "#1f9fd0", forcing: "#c4861a", rain: "#2fa873", radar: "#bf68b8" };
 // The NWM retrospective's line in the hydrograph: outside SERIES_COLORS so
 // it never matches a loaded run's colour.
-export const RETRO_COLOR = "#b39b00";
 
 // t-route writes file_reference_time as "YYYY-MM-DD HH:MM:SS" (sometimes with
 // "_" or "T" as the separator) and no timezone; it is UTC. Returns epoch ms, or
@@ -214,7 +213,7 @@ export const DEM_MAX_ZOOM = 16;
 // 3D terrain's and the hillshade's.
 export const DEM_EDIT_SOURCES = ["terrainSource", "hillshadeSource"];
 
-// ---- NWM operational output (src/data/nwm.js) -------------------------
+// ---- NWM operational output (data/networks.js, plugins/nwm/) ----------
 //
 // One NetCDF-4 file per (configuration, cycle, member, valid hour) on the
 // public AWS mirror, each covering every CONUS reach. Read with Range
@@ -222,8 +221,6 @@ export const DEM_EDIT_SOURCES = ["terrainSource", "hillshadeSource"];
 // variables asked for. See report.md "Operational NWM output".
 export const NWM_BUCKET = "noaa-nwm-pds";
 export const NWM_BASE = "https://noaa-nwm-pds.s3.amazonaws.com";
-// Our variable → the file's. NWM has no depth.
-export const NWM_VARIABLES = { flow: "streamflow", velocity: "velocity" };
 // Every channel_rt variable is packed int32 × 0.01 with this fill. The
 // attributes sit in dense attribute storage the HDF5 reader doesn't walk,
 // so these come from ncdump (identical in every configuration).
@@ -285,38 +282,12 @@ export const NWM_CONFIGS = {
     stride: 1,
   },
 };
-// Loads estimated above this ask first.
-export const NWM_CONFIRM_BYTES = 150 * 1024 * 1024;
-// Concurrent hour files in flight (each one is a ~2–4 MB range read).
-export const NWM_FETCH_CONCURRENCY = 6;
 
-// ---- NWM retrospective 3.0 (src/data/retro.js) -------------------------
+// ---- Catchments and forcings ------------------------------------------
 //
-// chrtout.zarr: Zarr v2, every array zstd-compressed, (time × feature_id)
-// chunks of 672 h × 30,000 reaches, keys `<var>/<t>.<f>`. Its feature_id is
-// the operational COMID list in the same order (checked 2026-11-03), so a
-// reach's column is its operational file row. Values are int32 × 0.01 with
-// fill −999900, as in the operational files; time is hourly from
-// RETRO_T0_MS. See report.md "Retrospective 3.0".
-export const RETRO_BASE =
-  "https://noaa-nwm-retrospective-3-0-pds.s3.amazonaws.com/CONUS/zarr/chrtout.zarr";
-export const RETRO_VARIABLES = { flow: "streamflow", velocity: "velocity" };
-export const RETRO_T0_MS = Date.UTC(1979, 1, 1, 1); // hours since 1979-02-01T01:00Z
-export const RETRO_N_TIMES = 385704; // through 2023-02-01T00:00Z
-export const RETRO_CHUNK_T = 672;
-export const RETRO_CHUNK_F = 30000;
-// Compressed chunks run ~1–6 MB depending on the feature block and period,
-// so estimates HEAD each chunk rather than guess.
-export const RETRO_FETCH_CONCURRENCY = 4;
-
-// ---- Forcings (src/forcing/) -----------------------------------------
-//
-// ngen forcing files hold one (catchment × time) float64 matrix per
-// variable, painted on the catchment polygons. Rows are fetched on demand
-// with HTTP Range requests (see data/workers/forcing.js).
-export const FORCING_BUCKET = "ciroh-community-ngen-datastream";
-export const FORCING_ROOT = "forcings/";
-export const FORCING_TIME_VAR = "Time"; // per-catchment epoch seconds, (ncat, nt)
+// The catchment fill is core (clicks, viewport queries); the forcing plugin
+// (plugins/forcing/) paints it. Its variables' display metadata below is
+// shared with the variable control.
 export const DIVIDE_FEATURE = { source: "divides", sourceLayer: "divides" };
 // Fill over the catchments carrying the forcing colours. Always rendered
 // (transparent until a run loads) so clicks and viewport queries hit it
@@ -341,13 +312,6 @@ export const FORCING_FILL_OPACITY = 0.75;
 // What one extra range request is worth in transferred bytes, when deciding
 // whether to merge nearby rows into one request (data/workers/ranges.js).
 export const RANGE_REQUEST_COST_BYTES = 64 * 1024;
-// When a scattered fetch would move at least this fraction of the bytes of
-// fetching every remaining row, fetch the whole variable blocks instead.
-export const FORCING_WHOLE_FILE_FRACTION = 0.6;
-// Loads estimated above either of these ask first.
-export const FORCING_CONFIRM_BYTES = 300 * 1024 * 1024;
-export const FORCING_CONFIRM_REQUESTS = 4000;
-export const FORCING_FETCH_CONCURRENCY = 24;
 
 // Display metadata per forcing variable, in panel order. Values stay in the
 // file's units in memory and on the map; `scale`/`offset` convert them for
@@ -378,85 +342,3 @@ export function forcingMeta(name) {
   };
 }
 
-// ---- Gridded rainfall (src/rain/, data/rain.js) ------------------------
-//
-// Icechunk stores from dynamical.org, found through STAC (their paths carry a
-// version, so they aren't hardcoded). Chunks are time-major, so a map frame
-// costs whole time blocks: the panel measures a load before it starts.
-export const RAIN_STAC_BASE = "https://stac.dynamical.org";
-export const RAIN_SOURCE = "rain-grid";
-export const RAIN_LAYER = "rain-grid";
-export const RAIN_CATCHMENT_LAYER = "rain-catchments";
-export const RAIN_FILL_OPACITY = 0.85;
-// A map load is sampled down (every Nth cell) to fit both of these.
-export const RAIN_MAX_CELLS = 1_500_000;
-export const RAIN_MAX_MEMORY_BYTES = 1536 * 1024 * 1024;
-// Loads estimated above this ask first.
-export const RAIN_CONFIRM_BYTES = 200 * 1024 * 1024;
-export const RAIN_FETCH_CONCURRENCY = 6;
-export const RAIN_COLOR = "#4f9fe0"; // the hydrograph's rain strip
-
-// A rate stored in kg m⁻² s⁻¹ (≡ mm/s), shown in mm/h.
-const rainRate = (label) => ({ label, units: "mm/h", scale: 3600, min: 0.1, max: 50, log: true });
-
-// `variables`: the store's arrays, first = the default. Values stay in `units`
-// once read (× `scale`); cells below `min` are transparent. `credit` is the
-// provider's wording: `short` for the map's attribution, `long` for the panels.
-export const RAIN_PRODUCTS = {
-  mrms: {
-    label: "MRMS: radar + gauges, 1 km, hourly, US",
-    name: "NOAA MRMS",
-    stac: "noaa-mrms-conus-analysis-hourly",
-    defaultDays: 7,
-    variables: {
-      precipitation_surface: rainRate("Precipitation"),
-      precipitation_radar_only_surface: rainRate("Radar only"),
-      flash_qpe_ffg_max_surface: {
-        label: "Rain ÷ flash flood guidance",
-        units: "%",
-        scale: 1,
-        min: 25,
-        max: 200,
-        log: false,
-      },
-    },
-    credit: {
-      short: "NOAA MRMS from dynamical.org",
-      long: "NOAA NWS NCEP MRMS data processed by dynamical.org from NOAA NCEP, NOAA Open Data Dissemination and Iowa Mesonet archives.",
-      url: "https://dynamical.org/catalog/noaa-mrms-conus-analysis-hourly/",
-    },
-  },
-  imerg: {
-    label: "IMERG Late: satellite, 10 km, 30 min, global",
-    name: "NASA IMERG",
-    stac: "nasa-imerg-analysis-late",
-    defaultDays: 7,
-    variables: {
-      precipitation_surface: rainRate("Precipitation"),
-    },
-    credit: {
-      short: "NASA IMERG from dynamical.org",
-      long: "NASA GPM IMERG data processed by dynamical.org from NASA GES DISC and PPS archives.",
-      url: "https://dynamical.org/catalog/nasa-imerg-analysis-late/",
-    },
-  },
-  chirps: {
-    label: "CHIRPS final: gauges + satellite, 5 km, daily, land",
-    name: "UCSB CHIRPS",
-    stac: "ucsb-chc-chirps-analysis-final",
-    // Final is released monthly, a few weeks after the month ends.
-    defaultDays: 90,
-    variables: {
-      precipitation_surface: { label: "Precipitation", units: "mm/day", scale: 86400, min: 1, max: 100, log: true },
-    },
-    credit: {
-      short: "UCSB CHC CHIRPS from dynamical.org",
-      long:
-        "UCSB Climate Hazards Center CHIRPS version 3.0 data processed by dynamical.org from the Climate Hazards " +
-        "Center data archive. Funk, C., Peterson, P., Harrison, L. et al. The Climate Hazards Center Infrared " +
-        "Precipitation with Stations, Version 3. Sci Data 13, 718 (2026), data https://doi.org/10.15780/G2JQ0P.",
-      url: "https://dynamical.org/catalog/ucsb-chc-chirps-analysis-final/",
-    },
-  },
-};
-export const RAIN_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";

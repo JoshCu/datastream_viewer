@@ -2,8 +2,8 @@
 // The VPUs in view (from the vpu tiles) the forcing loader should fetch for.
 // Catchment queries are core: map/divides.js.
 // ====================================================================
-import { map } from "../state.js";
-import { VPU_LAYER } from "../config.js";
+import { map } from "../../state.js";
+import { VPU_LAYER } from "../../config.js";
 
 function vpuIds(features) {
   const out = new Set();

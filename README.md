@@ -232,19 +232,14 @@ src/
     namematch.js              name normalization + match scoring for search (USGS, HUC; pure leaf)
     diff.js                   A − B diff of two loaded runs
     networks.js               core network facts: NWM file names, COMID table, NextGen crosswalk (IndexedDB)
-    nwm.js                    NWM newest cycle, load plan + run
-    retro.js                  NWM retrospective single-reach series + HEAD-measured estimate
-    rain.js                   rainfall stores: STAC lookup, load plans from shard indexes, grid + point reads
     loader.js                 load orchestration + the parse/merge worker pool
     workers/
-      parse.worker.js         module worker hosting the parsers, merge + forcing fetches
+      parse.worker.js         module worker hosting the parsers, merge and plugins' worker tasks
       merge.js                mergeDatasets + bounds (worker-side, pure)
       hdf5.js                 async HDF5 layout reader: forcing files + chunked NWM output (pure)
       ranges.js               byte-range fetcher (URL or File) + row-run planning (pure)
-      nwm.js                  NWM channel_rt hour reads over range requests (pure)
+      nwm.js                  NWM channel_rt reads over range requests: COMID list, sizes, hours (pure)
       retro.js                retrospective zarr chunk reads + column extraction (pure)
-      rain.js                 Icechunk rainfall reads: metadata, shard indexes, sampled tiles (pure)
-      forcing.js              forcing row fetch/decode over range requests (pure)
       hfindex.js              hydrofabric index lookups: catchment id → lon/lat (pure)
       crosswalk.js            NextGen ↔ NWM crosswalk: each COMID's outlet wb-N (pure)
       parsers/
@@ -266,7 +261,7 @@ src/
     panelsettings.js          show/hide + reorder the panels (the `panels` setting); plugin on/off switches
     files.js                  the window's file-drop host: each dropped file to its acceptor
     legends.js                the map's key: every visible colour ramp (Export draws them)
-    overlaytooltip.js         forcing / rainfall / HUC hover tooltip + catchment / cell outline
+    overlaytooltip.js         hover tooltip for plugins' sections (forcing, rain, HUC) + catchment / cell outline
     colormap.js               colour-map picker shared by the run and forcing panels
     time.js                   setTimeIndex() + current-timestep readout
     infopanel.js              reach click info panel
@@ -274,16 +269,26 @@ src/
     hydrograph.js             D3 hydrograph dock: a plot stack fed by providers, zoom, metrics
     hydrocore.js              the core's hydrograph providers: loaded runs, USGS observations
     hydrosection.js           builders for providers' side-panel sections
-    retrohydro.js             NWM retrospective hydrograph provider
-    nwmpanel.js               NWM Forecast panel: run, cycle, member; load viewport or CONUS
-    forcingpanel.js           forcings sidebar panel: source, load buttons, controls
     contextmenu.js            map right-click menu
-    rainpanel.js              rainfall panel: product, dates, load, credit
     sliders.js                range inputs bound to settings keys, kept in step across panels
     annotatepanel.js          Annotate panel: tools, style of the selected / next mark, undo, GeoJSON
   plugins/
     host.js                   the plugin host: boot, panels, ctx (docs/plugins.md)
     index.js                  the plugins the app knows, in sidebar order
+    forcing/                  forcings: plugin.js (panel: source, load buttons, controls; track, catchment
+                              click, right-click item, hover section, service), store.js (sparse catchment
+                              store + change events), layout.js (layout scan + IndexedDB cache), loader.js
+                              (viewport / VPU / catchment loads), viewport.js, paint.js (catchment fill +
+                              feature-state, its clock), hydro.js (a catchment's forcings in the hydrograph),
+                              constants.js, state.js, worker/forcing.js (row fetch/decode over ranges)
+    nwm/                      NWM forecasts: plugin.js (NWM Forecast panel, the `nwm` setting), data.js
+                              (newest cycle, load plan, run → ctx.runs.load), retro.js + hydro.js (the
+                              retrospective's hydrograph section), constants.js, worker/nwm.js (sizes,
+                              hours) + worker/retro.js (zarr chunks → one reach)
+    rain/                     rainfall: plugin.js (panel, `rain` setting, track, hover section), map.js
+                              (canvas cells or catchment means, its clock), data.js (STAC, load plans
+                              from shard indexes, grid + point reads), hydro.js (rain at a point),
+                              credit.js, constants.js, state.js, worker/rain.js (Icechunk reads)
     winds/                    winds aloft: manifest, panel.html/css, plugin.js (panel, marker,
                               right-click item, service), openmeteo.js (fetch + cache,
                               interpolation), compass.js
@@ -325,17 +330,6 @@ src/
     layers.js                 the annotation source + layers, arrowheads, picking
     tools.js                  pointer input per tool, taking the map's clicks while one is on
     icons.js                  marker, arrowhead and text-box images drawn on demand
-  rain/
-    rain.js                   rainfall on the map: canvas cells or catchment means, its clock
-    credit.js                 a product's credit as DOM (panel, hydrograph)
-    hydro.js                  rain at a point as a hydrograph provider
-  forcing/
-    store.js                  sparse, growable catchment store + change events
-    layout.js                 per-file layout scan + IndexedDB cache
-    loader.js                 load planning/orchestration (viewport, VPU, catchment)
-    viewport.js               VPUs in view
-    paint.js                  catchment fill expression + feature-state, forcing clock
-    hydro.js                  a catchment's forcings as a hydrograph provider (plots above main)
   dem/                        the DEM service, shared by flow particles, erosion and flood
     source.js                 the DEM source's tiles, the view as a box to build over
     worker.js                 newDemWorker(): one DEM worker per user

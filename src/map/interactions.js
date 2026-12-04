@@ -21,9 +21,8 @@ import { peekPlugin } from "../plugins/host.js";
 import { siteFromGageFeature, runReachOfGage } from "./gages.js";
 import { labeledRow, fmtDay } from "../ui/dom.js";
 import { showFeatureInfo } from "../ui/infopanel.js";
-import { openHydrograph, openCatchmentHydrograph } from "../ui/hydrograph.js";
+import { openHydrograph } from "../ui/hydrograph.js";
 import { showGageInfo } from "../ui/gagepanel.js";
-import { hasForcingSource } from "../forcing/loader.js";
 import { invalidateResultsView } from "./paint.js";
 import { layerEntry, layerGroup } from "./layers.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
@@ -507,16 +506,36 @@ export function onGageClick(e) {
   showGageInfo(e.features[0]);
 }
 
-// ---- Catchment click -> hydrograph -------------------------------------
+// ---- Plugins' clicks ------------------------------------------------------
 
-// Left click on a catchment opens the hydrograph on it (its forcings). A reach under the cursor
-// (with a run loaded, so the reach click does something) or a gage keeps the
-// click; the context menu offers the catchment's forcings there instead.
-export function onCatchmentClick(e) {
-  if (state.brushActive || !e.features?.length || clickHitsGage(e)) return;
-  if (state.data && reachAt(e.point)) return;
-  if (!hasForcingSource()) return;
-  openCatchmentHydrograph(e.features[0].id, [e.lngLat.lng, e.lngLat.lat]);
+// Clicks below the core's (reaches 100, gages 90): { layers, priority,
+// enabled, onClick(feature, e) }, highest priority first. A reach under the
+// cursor (with a run loaded, so the reach click does something), a gage or
+// an owned layer keeps the click.
+const clickHandlers = [];
+
+export function addClickHandler(h) {
+  clickHandlers.push(h);
+  clickHandlers.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+  return () => {
+    const i = clickHandlers.indexOf(h);
+    if (i >= 0) clickHandlers.splice(i, 1);
+  };
+}
+
+export function onPluginClick(e) {
+  if (state.brushActive) return;
+  const live = clickHandlers.filter((h) => h.enabled());
+  const layers = [...new Set(live.flatMap((h) => h.layers))].filter((l) => map.getLayer(l));
+  if (!layers.length || clickHitsGage(e) || (state.data && reachAt(e.point))) return;
+  const hits = map.queryRenderedFeatures(e.point, { layers });
+  for (const h of live) {
+    const f = hits.find((x) => h.layers.includes(x.layer.id));
+    if (f) {
+      h.onClick(f, e);
+      return;
+    }
+  }
 }
 
 // A network's reach at a point (its hover layer, when shown), or null.

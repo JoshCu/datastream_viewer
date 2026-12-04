@@ -10,30 +10,12 @@
 //   in  { id, type: "parseLocal", buffer, filename }
 //   in  { id, type: "merge", datasets }
 //     -> result { dataset, bounds }
-//   in  { id, type: "forcingLayout", source }
-//     -> result { ids, variables, skipped, stats }        (data/workers/forcing.js)
-//   in  { id, type: "forcingRows", source, variables, rows, withTime }
-//     -> result { rows, nTimes, blocks, time, stats }
 //   in  { id, type: "hfIndex" }
 //     -> result { nums, rows }                          (data/workers/hfindex.js)
 //   in  { id, type: "hfIndexRow", row }
 //     -> result { lon, lat, vpuid }
 //   in  { id, type: "nwmIds", url }
 //     -> result { ids: Float64Array, fingerprint, stats }   (data/workers/nwm.js)
-//   in  { id, type: "nwmSizes", url, variables }
-//     -> result { sizes: { key: compressed bytes }, stats }
-//   in  { id, type: "nwmHour", url, variables, rows, fingerprint }
-//     -> result { time, refTime, values: { key: Float32Array }, stats }
-//        (one channel_rt file; `rows` = sorted Int32Array of file rows or
-//        null for all; times in epoch ms; values unpacked, fill → FILL_VALUE)
-//   in  { id, type: "retroSeries", name, col, h0, h1 }
-//     -> result { times, values, bytes, chunks }        (data/workers/retro.js)
-//   in  { id, type: "rainMeta", href, variable }
-//     -> result { shape, shard, chunk, t0Ms, stepMs, nTimes, lat0, dLat, lon0, dLon }
-//   in  { id, type: "rainSizes", href, variable, shard, chunk, t0, t1, y0, y1, x0, x1 }
-//     -> result { chunks: [{ t, y, x, bytes }] }        (data/workers/rain.js)
-//   in  { id, type: "rainTile", href, variable, chunk, t, y, x, t0, t1, y0, y1, x0, x1, stride, scale }
-//     -> result { tStart, nt, r0, rows, c0, cols, values }
 //   in  { id, type: "crosswalk" }
 //     -> result { comids, wbs }   each COMID's outlet wb-N (data/workers/crosswalk.js)
 //   in  { id, type: "plugin", module, task, … }
@@ -48,12 +30,9 @@ import { VARIABLE_KEYS } from "../../config.js";
 import { parseNetCDF, parseNetCDFBuffer } from "./parsers/netcdf.js";
 import { parseParquet, parseParquetBuffer } from "./parsers/parquet.js";
 import { mergeDatasets, computeAllBounds } from "./merge.js";
-import { scanForcingLayout, fetchForcingRows } from "./forcing.js";
 import { scanCatchmentIndex, readIndexRow } from "./hfindex.js";
-import { readNwmFeatureIds, readNwmSizes, readNwmHour } from "./nwm.js";
-import { readRetroSeries } from "./retro.js";
+import { readNwmFeatureIds } from "./nwm.js";
 import { readCrosswalk } from "./crosswalk.js";
-import { readRainMeta, readRainSizes, readRainTile } from "./rain.js";
 
 let hdf5Promise = null;
 let parquetWasmPromise = null;
@@ -252,46 +231,9 @@ self.onmessage = async (e) => {
       self.postMessage({ id, ok: true, result }, transferablesOf(result));
       return;
     }
-    if (type === "forcingLayout") {
-      self.postMessage({ id, ok: true, result: await scanForcingLayout(e.data.source) });
-      return;
-    }
-    if (type === "forcingRows") {
-      const result = await fetchForcingRows(e.data);
-      const transfer = Object.values(result.blocks).map((b) => b.buffer);
-      self.postMessage({ id, ok: true, result }, transfer);
-      return;
-    }
     if (type === "nwmIds") {
       const result = await readNwmFeatureIds(e.data.url);
       self.postMessage({ id, ok: true, result }, [result.ids.buffer]);
-      return;
-    }
-    if (type === "nwmSizes") {
-      self.postMessage({ id, ok: true, result: await readNwmSizes(e.data.url, e.data.variables) });
-      return;
-    }
-    if (type === "nwmHour") {
-      const result = await readNwmHour(e.data);
-      self.postMessage({ id, ok: true, result }, Object.values(result.values).map((v) => v.buffer));
-      return;
-    }
-    if (type === "retroSeries") {
-      const result = await readRetroSeries(e.data, await loadZstd());
-      self.postMessage({ id, ok: true, result }, [result.times.buffer, result.values.buffer]);
-      return;
-    }
-    if (type === "rainMeta") {
-      self.postMessage({ id, ok: true, result: await readRainMeta(e.data, await loadIcechunk()) });
-      return;
-    }
-    if (type === "rainSizes") {
-      self.postMessage({ id, ok: true, result: await readRainSizes(e.data, await loadIcechunk()) });
-      return;
-    }
-    if (type === "rainTile") {
-      const result = await readRainTile(e.data, await loadIcechunk());
-      self.postMessage({ id, ok: true, result }, [result.values.buffer]);
       return;
     }
     if (type === "crosswalk") {

@@ -1,8 +1,8 @@
 // ====================================================================
 // App bootstrap: create the map, bind map + DOM event listeners.
 // ====================================================================
-import { state, forcingState, setMap } from "../state.js";
-import { GAGE_LAYER, FORCING_LAYER, REACH_SETS } from "../config.js";
+import { state, setMap } from "../state.js";
+import { GAGE_LAYER, REACH_SETS } from "../config.js";
 import { updateIncomingStyle } from "./basemap-style.js";
 import {
   activeReachSource,
@@ -13,7 +13,7 @@ import {
 } from "./paint.js";
 import { measureView } from "./viewrange.js";
 import {
-  onCatchmentClick,
+  onPluginClick,
   onFlowpathHover,
   onFlowpathLeave,
   onFlowpathClick,
@@ -42,13 +42,7 @@ import { setupHydrograph, closeHydrograph } from "../ui/hydrograph.js";
 import { setupSimPanel, scheduleSimRebuild, stopSimForDataset } from "../sim/network.js";
 import { setupBrush } from "../sim/brush.js";
 import { setupSimRain } from "../sim/rain.js";
-import { forcingTileLoaded, invalidateForcingView } from "../forcing/paint.js";
-import { setupForcingPanel, onForcingHover, onForcingLeave } from "../ui/forcingpanel.js";
 import { setupCoreHydroProviders } from "../ui/hydrocore.js";
-import { setupRetroHydro } from "../ui/retrohydro.js";
-import { setupRainHydro } from "../rain/hydro.js";
-import { setupForcingHydro } from "../forcing/hydro.js";
-import { setupNwmPanel } from "../ui/nwmpanel.js";
 import { setupContextMenu } from "../ui/contextmenu.js";
 import { syncGridToDataset } from "./grid.js";
 import { setupTerrainEdits } from "../dem/terrain.js";
@@ -59,8 +53,6 @@ import { setupLayerEntries } from "./layers.js";
 import { setupLayersMenu } from "../ui/layersmenu.js";
 import { setupStyleWindow } from "../ui/stylewindow.js";
 import { syncCredits } from "./credits.js";
-import { invalidateRainView, rainDivideTileLoaded, restoreRainAfterStyle } from "../rain/rain.js";
-import { setupRainPanel } from "../ui/rainpanel.js";
 import { setupOverlayTooltip } from "../ui/overlaytooltip.js";
 import { setupFileDrops } from "../ui/files.js";
 import { watchSettled } from "./settled.js";
@@ -128,7 +120,6 @@ export function init() {
   setMap(map);
   watchSettled();
   syncCredits();
-  map.on("style.load", restoreRainAfterStyle);
   addImageResolver(addGageIcon);
   map.setMissingStyleImageResolver(resolveImage);
   map.setStyle("https://tiles.openfreemap.org/styles/liberty", {
@@ -151,11 +142,9 @@ export function init() {
   setupLayersMenu();
   setupStyleWindow();
 
-  // Catchment click -> forcing plot; the forcing hover readout. The upstream
-  // highlight moved to the right-click menu (ui/contextmenu.js).
-  map.on("click", FORCING_LAYER, onCatchmentClick);
-  map.on("mousemove", FORCING_LAYER, onForcingHover);
-  map.on("mouseleave", FORCING_LAYER, onForcingLeave);
+  // Plugins' clicks below the core's (the forcing plugin's catchment
+  // click). The upstream highlight is in the right-click menu.
+  map.on("click", onPluginClick);
 
   // Reach hover tooltip + click info panel (bound to each network's fat
   // overlay: the hydrofabric's and the NWM flowlines').
@@ -187,8 +176,6 @@ export function init() {
     if (!cameraMoved) return;
     cameraMoved = false;
     if (state.data) invalidateResultsView();
-    if (forcingState.run) invalidateForcingView();
-    invalidateRainView();
   });
   // Paint each flowpaths tile the moment it finishes loading, so reaches light
   // up as they stream in mid-pan instead of only once the pan stops. Bounded
@@ -197,11 +184,6 @@ export function init() {
   map.on("resize", invalidateCanvasBox);
 
   map.on("sourcedata", (e) => {
-    if (e.sourceId === "divides" && e.tile) rainDivideTileLoaded();
-    if (e.sourceId === "divides" && e.tile && forcingState.run) {
-      forcingTileLoaded(e.tile.tileID);
-      return;
-    }
     if (!e.tile) return;
     if (state.data) {
       if (e.sourceId === activeReachSource()) scheduleTilePaint(e.tile.tileID);
@@ -231,14 +213,8 @@ export function init() {
   initCollapsiblePanels();
   setupS3Browser();
   setupUploadPanel();
-  setupNwmPanel();
-  setupRainPanel();
   setupHydrograph();
-  setupForcingPanel();
   setupCoreHydroProviders();
-  setupRetroHydro();
-  setupRainHydro();
-  setupForcingHydro();
   setupContextMenu();
   // Terrain edits are the core's (the erosion plugin and its brushes make
   // them; flood and the particles read them).

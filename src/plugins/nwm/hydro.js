@@ -1,14 +1,12 @@
 // ====================================================================
-// The NWM retrospective 3.0 as a hydrograph provider (data/retro.js): for an
+// The NWM retrospective 3.0 as a hydrograph provider (retro.js): for an
 // NWM reach, a date range, its download size (HEAD per chunk) and a Load
 // that adds the retrospective as one more line on main. The range is kept
-// across reaches; it defaults to the record's last three months. Moves to
-// the NWM plugin with it.
+// across reaches; it defaults to the record's last three months.
 // ====================================================================
-import { RETRO_COLOR, RETRO_VARIABLES } from "../config.js";
-import { retroEstimate, retroSeries } from "../data/retro.js";
-import { addHydrographProvider } from "./hydrograph.js";
-import { dateInput, dateRangeMs, fmtMB, hydroButton, hydroRow, hydroNote } from "./hydrosection.js";
+import { RETRO_COLOR, RETRO_VARIABLES } from "./constants.js";
+import { retroEstimate, retroSeries } from "./retro.js";
+import { dateInput, dateRangeMs, fmtMB, hydroButton, hydroRow, hydroNote } from "../../ui/hydrosection.js";
 
 const range = { from: "2022-11-01", to: "2023-01-31" };
 let loaded = null; // { reachId, variable, label, times, values }
@@ -81,8 +79,8 @@ function build(el, target, api) {
   });
 }
 
-export function setupRetroHydro() {
-  addHydrographProvider({
+export function setupRetroHydro(ctx) {
+  ctx.hydrograph.addProvider({
     id: "retro",
     order: 10,
     applies: (t) => t.reaches === "nwm",

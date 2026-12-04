@@ -1,25 +1,29 @@
 // ====================================================================
 // NWM Forecast panel: pick a configuration / cycle (/ member), then load
 // the reaches in view or all of CONUS as the active run (on the NWM
-// flowlines). The file logic is in data/nwm.js; this owns the DOM.
+// flowlines). The file logic is in data.js; this owns the DOM. The plugin
+// also gives the hydrograph its NWM retrospective section (hydro.js).
 //
 // Each configuration's time stride and analysis window are its defaults in
 // config.NWM_CONFIGS, not panel options. A viewport load takes whatever
 // reaches the view's tiles hold, and the tiles already thin by stream order
 // with zoom, so there's no order option either.
 //
-// URL: nwm=<config>/<YYYYMMDDHH>[/<member>] (the `nwm` component,
-// ui/settings.js; not remembered).
+// URL: nwm=<config>/<YYYYMMDDHH>[/<member>] (the `nwm` component; not
+// remembered).
 // ====================================================================
-import { map } from "../state.js";
-import { NWM_CONFIGS, NWM_CONFIRM_BYTES, REACH_SETS } from "../config.js";
-import { latestNwmCycle, loadNwmRun, nwmFiles, planNwmLoad } from "../data/nwm.js";
-import { setNwmVisible } from "../map/interactions.js";
-import { setStatus } from "./panels.js";
-import { setting } from "./settings.js";
+import { map } from "../../state.js";
+import { NWM_CONFIGS, REACH_SETS } from "../../config.js";
+import { setNwmVisible } from "../../map/interactions.js";
+import { NWM_CONFIRM_BYTES } from "./constants.js";
+import { bindNwmData, latestNwmCycle, loadNwmRun, nwmFiles, planNwmLoad } from "./data.js";
+import { bindRetro } from "./retro.js";
+import { setupRetroHydro } from "./hydro.js";
 
-const $ = (id) => document.getElementById(id);
-const status = (kind, text) => setStatus(kind, text, "nwm");
+let ctx;
+let cycleSetting;
+const $ = (id) => ctx.$(id);
+const status = (kind, text) => ctx.status(kind, text);
 // Above this much matrix memory, ask even when the download is small.
 const CONFIRM_MEMORY_BYTES = 1024 * 1024 * 1024;
 
@@ -86,23 +90,6 @@ function syncConfigControls() {
   const h = Number(hour);
   $("nwmHour").value = String(Number.isFinite(h) ? h - (h % cfg.every) : 0);
 }
-
-const cycleSetting = setting({
-  key: "nwm",
-  label: "NWM forecast",
-  default: null,
-  remember: false,
-  decode: (raw) => {
-    const [key, stamp] = raw.split("/");
-    return NWM_CONFIGS[key] && /^\d{10}$/.test(stamp ?? "") ? raw : undefined;
-  },
-  summary: (v) => {
-    if (!v) return "—";
-    const [key, stamp, member] = v.split("/");
-    const when = `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)} ${stamp.slice(8, 10)}z`;
-    return [NWM_CONFIGS[key].label, when, member && `member ${member}`].filter(Boolean).join(" · ");
-  },
-});
 
 function writeUrl() {
   const s = settings();
@@ -240,7 +227,28 @@ function syncButtons() {
   $("nwmLatestBtn").disabled = busy;
 }
 
-export function setupNwmPanel() {
+export default function setup(c) {
+  ctx = c;
+  bindNwmData(ctx);
+  bindRetro(ctx);
+  setupRetroHydro(ctx);
+  cycleSetting = ctx.setting({
+    key: "nwm",
+    label: "NWM forecast",
+    default: null,
+    remember: false,
+    decode: (raw) => {
+      const [key, stamp] = raw.split("/");
+      return NWM_CONFIGS[key] && /^\d{10}$/.test(stamp ?? "") ? raw : undefined;
+    },
+    summary: (v) => {
+      if (!v) return "—";
+      const [key, stamp, member] = v.split("/");
+      const when = `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)} ${stamp.slice(8, 10)}z`;
+      return [NWM_CONFIGS[key].label, when, member && `member ${member}`].filter(Boolean).join(" · ");
+    },
+  });
+
   $("nwmConfig").replaceChildren(
     ...Object.entries(NWM_CONFIGS).map(([key, cfg]) => new Option(cfg.label, key)),
   );
@@ -260,12 +268,11 @@ export function setupNwmPanel() {
 
   // Find the newest cycle the first time the panel opens, unless a link
   // already named one.
-  const panel = $("nwmPanel");
   const onOpen = () => {
-    if (opened || panel.classList.contains("collapsed")) return;
+    if (opened || !ctx.isOpen()) return;
     opened = true;
     if (!fromUrl && !cycleDate()) findLatest();
   };
-  panel.querySelector(".panel-title").addEventListener("click", () => setTimeout(onOpen));
+  ctx.on(ctx.root.querySelector(".panel-title"), "click", () => setTimeout(onOpen));
   onOpen();
 }

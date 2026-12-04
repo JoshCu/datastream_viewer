@@ -98,7 +98,7 @@ current `variable:timeIndex` key, and reruns incrementally as tiles stream in
 or the viewport moves (wired in `map/init.js` via `movestart` / `idle` /
 `sourcedata`, rAF-coalesced). `map/paint.js` owns the flowpaths painter
 (`updateFeatureStates` / `scheduleFeatureStateUpdate` are its methods) and
-`forcing/paint.js` owns a second one for the catchments; each painter has its
+`plugins/forcing/paint.js` owns a second one for the catchments; each painter has its
 own view-dirty flag, so there's no global one in `state.js`. When touching
 color scales or painting, preserve this: expression = per-variable,
 feature-state = per-timestep.
@@ -177,8 +177,8 @@ unless a link brought it; `url: false` (`panels`) is never in a URL.
 Core components: `layers` (`map/layers.js`), `open`, `s3`
 (`bucket`+`path`) and `map` (`ui/url.js`), `units` (`units.js`), `run`
 (`ui/runpanel.js`: variable, scale, colour map, range), `styles`
-(`map/mapstyles.js`), `panels` (`ui/panelsettings.js`) and `nwm`
-(`ui/nwmpanel.js`). A title click remembers that one panel open or closed
+(`map/mapstyles.js`) and `panels` (`ui/panelsettings.js`); plugins add
+theirs through `ctx.setting` (`nwm`, `rain`). A title click remembers that one panel open or closed
 (`savePanelOpen`); only a link's `open=` gets the highlight. `map`, `s3` and
 `nwm` aren't remembered by design.
 
@@ -280,7 +280,13 @@ is `addSearchProvider` (`map/search.js`: rows `{ text, sub, title, color,
 className, dotClass, run(search) }`, sorted among the core's by `order`; a
 provider whose `prefix(text)` claims the query gets it alone; `search` has
 `setText`, `setStatus`, `begin`, `frame(bounds)`, `points(lonLats)` and
-`gage(id)`); `ctx.on(target, type, fn)` is a DOM listener dropped when
+`gage(id)`); `ctx.hover.refresh()` redraws the tooltip under a still cursor
+and a section's answer may carry an `outline` (`{ divide }` or `{ key, ring }`);
+`ctx.runs.load(dataset, { label, key, bounds, fitView })` is `showAssembled`
+(source key `<id>` or `<id>.<key>`); `ctx.hydrograph` is `definePlot`,
+`addProvider` (id prefixed, gated on the plugin), `open`, `target`, `refresh`,
+`onTarget`; `ctx.clicks.add({ layers, priority, enabled, onClick })` is `addClickHandler`
+(below the core's reach and gage clicks); `ctx.on(target, type, fn)` is a DOM listener dropped when
 the plugin is turned off. `ctx.url(ref)` resolves a path in the plugin's folder
 (a DEM task module) and `ctx.onOff(fn)` runs cleanup when it's turned off. Services:
 `setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
@@ -318,8 +324,8 @@ DOM nodes, so panels stay direct children of `.sidebar-content` and each needs a
 saved layout takes its `index.html` place. `.panel-hidden` only applies to a collapsed
 panel, so code that opens a panel (`open=`, `ctx.open()`) still reveals it.
 
-`ui/overlaytooltip.js` is the forcing/rain hover tooltip, plus the sections
-plugins add (HUC's): a section shows while its data does, whatever the panel
+`ui/overlaytooltip.js` is the hover tooltip for the sections plugins add
+(forcing's, rain's, HUC's): a section shows while its data does, whatever the panel
 is doing. The catchment outline is a line layer on `divides`
 driven by feature-state, because a `setFilter` per hover would reload its tiles.
 
@@ -353,7 +359,8 @@ calls `clearData()`, and it subscribes to the active-dataset event (registered
 In the worker, the typed-array views onto wasm memory detach whenever memory
 grows, so go through `liveViews()` rather than caching them. `sim/brush.js` and
 `sim/rain.js` import `network.js`, never the reverse (they listen through
-`onSimUpdate`). Rain mode loads forcings through the Forcings panel and sends
+`onSimUpdate`). Rain mode loads forcings through the forcing plugin's service
+(`peekPlugin("forcing")`; without it, it says so) and sends
 the worker a per-catchment (cat-N → wb-N) qlat table per forcing hour; the
 worker floors each reach's qlat at that value before every 5-min step on its
 own clock and loops the series when it runs out.
@@ -393,11 +400,12 @@ set: `fill-color`, no width). Grid ids collide with wb-N/COMID numbers, so
 anything matching ids across runs (gages, hydrograph series, diffs) checks
 the network first.
 
-### NWM forecasts (`data/nwm.js`, `data/workers/nwm.js`, `ui/nwmpanel.js`)
+### NWM forecasts (`plugins/nwm/`, `data/workers/nwm.js`)
 
-An NWM run is an ordinary dataset with `reaches: "nwm"` and no `depth`,
-assembled on the main thread from one worker task per valid hour
-(`nwmHour`). Every `channel_rt` file covers all 2,776,734 CONUS reaches,
+A plugin. An NWM run is an ordinary dataset with `reaches: "nwm"` and no
+`depth`, assembled on the main thread (`data.js`) from one worker task per
+valid hour (`hour`, `worker/nwm.js` over the core reader) and put on the map
+with `ctx.runs.load`. Every `channel_rt` file covers all 2,776,734 CONUS reaches,
 each variable a 1-D int32 array (×0.01, fill −999900) in three
 deflate + shuffle chunks; `hdf5.js` reads the chunked layout (layout
 v3, v1 B-tree) and `decodeChunk()` undoes the filters. Variable attributes
@@ -430,12 +438,12 @@ axis. Everything charted comes from **providers**
 promise of them; a `section` builds load controls in the side panel
 (`ui/hydrosection.js` has the builders), rebuilt per target and variable.
 Series with `reference: true` (USGS) are what the runs are scored against.
-Providers: `ui/hydrocore.js` (runs, USGS), `ui/retrohydro.js`,
-`forcing/hydro.js`, `rain/hydro.js`; plugins add theirs through
+Providers: `ui/hydrocore.js` (runs, USGS) and the `forcing`, `nwm`
+(retrospective) and `rain` plugins' `hydro.js`; plugins add theirs through
 `ctx.hydrograph`. `refreshHydrograph()` re-asks them; `onHydrographTarget(fn)`
 follows the open target. A plot click seeks the timeline.
 
-### NWM retrospective (`data/retro.js`, `data/workers/retro.js`)
+### NWM retrospective (`plugins/nwm/retro.js`, `worker/retro.js`)
 
 Single-reach series from the retrospective 3.0 `chrtout.zarr` for the
 hydrograph (its "NWM retrospective" section shows for NWM reaches, which can
@@ -446,14 +454,16 @@ reach chunk per 28 days, 1–8 MB each, so the estimate HEADs every chunk
 rather than guess. The worker decodes with zstddec (wasm, CDN, lazily
 loaded in `parse.worker.js`), one 80 MB chunk at a time.
 
-### Rainfall (`src/rain/`, `data/rain.js`, `data/workers/rain.js`, `ui/rainpanel.js`)
+### Rainfall (`plugins/rain/`)
 
-MRMS, IMERG Late and CHIRPS final from dynamical.org, listed in
-`RAIN_PRODUCTS` (`config.js`): a mode of its own, in `rainState`, with its own
+A plugin. MRMS, IMERG Late and CHIRPS final from dynamical.org, listed in
+`RAIN_PRODUCTS` (its `constants.js`): a mode of its own, in `rainState` (its
+`state.js`), with its own
 clock (`setRainTimeIndex()` is the only way to seek it; the timeline keeps it
 with the other layers). Store URLs come from STAC, since their paths
 carry a version. They're Icechunk, read by `icechunk-js` + `zarrita` (esm.sh,
-lazily in `parse.worker.js`, passed to the pure reader); each worker opens its own
+the parse worker's `lib("icechunk")`, passed to the pure reader in
+`worker/rain.js`); each worker opens its own
 store.
 
 - **Chunks are time-major**: one inner chunk holds a whole time block (MRMS 27
@@ -471,12 +481,16 @@ store.
   `divides` source, with the feature-state key `rain` so forcings can be painted on
   the same features. A divide comes in one piece per tile, so its cell list is
   gathered across pieces, and the table is rebuilt as divide tiles land.
-- The **hydrograph** provider (`rain/hydro.js`) shows one cell's series (the
+- The **hydrograph** provider (`hydro.js`) shows one cell's series (the
   target's point: the middle of the reach's geometry in the loaded tiles, else
   its gage) on the `"rain"` plot above main: other units, no place in the
   skill scores.
 - **Credits:** `credit.long` is shown in the panel and hydrograph section
-  (`rain/credit.js`), `credit.short` on the map while the layer is on.
+  (`credit.js`), `credit.short` on the map while the layer is on (`ctx.credit`).
+- The `rain` setting is the product, variable and dates
+  (`rain=mrms/precipitation_surface/2024-05-01/2024-05-07`); a link fills the
+  panel but doesn't load. The hover section (`ctx.hover.section`) names its
+  cell or catchment as the tooltip's outline.
   `map/credits.js`'s `setMapCredit(owner, credit)` swaps MapLibre's
   `AttributionControl`, which has no API to change its text. So the map is
   created with `attributionControl: false`.
@@ -485,11 +499,12 @@ HRRR and URMA are next: see `todo.md`. They need the virtual stores (GRIB byte
 ranges, one whole-domain chunk per step), so most of the above assumptions don't
 carry over.
 
-### Forcings (`src/forcing/`)
+### Forcings (`plugins/forcing/`)
 
-Another mode independent of `state.data`: ngen forcing files painted on the
-catchments (the `forcing-divides` fill on the `divides` source), with state in
-`forcingState` (`state.js`). A t-route run and forcings can be on screen at
+A plugin, and a mode independent of `state.data`: ngen forcing files painted
+on the catchments (the `forcing-divides` fill on the `divides` source, a core
+layer, since catchment clicks and viewport queries use it), with state in
+`forcingState` (its `state.js`). A t-route run and forcings can be on screen at
 once — their feature-state lives on different sources.
 
 - **Nothing is downloaded whole.** Each forcing variable is a contiguous
@@ -497,7 +512,7 @@ once — their feature-state lives on different sources.
   requests. `data/workers/hdf5.js` is a small async HDF5 reader (only the
   subset these files use; anything else throws "unsupported") that finds each
   variable's byte offset and the ordered `cat-N` ids in ~10 requests;
-  `forcing/layout.js` caches that per file URL in IndexedDB. Offsets differ
+  `layout.js` caches that per file URL in IndexedDB. Offsets differ
   per file, even between cycles, so the URL is the only safe key.
 - **Row order is not spatial**, so a viewport's rows are scattered through the
   file. `planRuns()` in `data/workers/ranges.js` picks the merge gap per
@@ -505,7 +520,7 @@ once — their feature-state lives on different sources.
   `data/workers/ranges.js`, shared with the NWM reads);
   the main thread runs the same function to estimate a load before it starts,
   and the panel confirms big ones. Don't swap in a fixed gap.
-- **The store is sparse** (`forcing/store.js`): catchments get a slot as they
+- **The store is sparse** (`store.js`): catchments get a slot as they
   load and the matrices grow by doubling, with the same
   `matrix[slot * nTimes + t]` shape as a t-route dataset, so `valueAt`,
   `seriesAt`, `derived()` and `color/*` work on it unchanged. `index` is keyed
@@ -514,16 +529,19 @@ once — their feature-state lives on different sources.
 - **Sources** are `{ url }` (Range fetch; anything but 206 is an error) or
   `{ file }` (a dropped File, read with `Blob.slice`), so local files go
   through exactly the same path.
-- `setForcingTimeIndex()` (`forcing/paint.js`) is the only way to seek the
+- `setForcingTimeIndex()` (`paint.js`) is the only way to seek the
   forcing clock, which is separate from `setTimeIndex()`'s (the timeline keeps
   them together). Changes are
-  announced through `onForcingChange` (`forcing/store.js`) — panel, plot and
+  announced through `onForcingChange` (`store.js`) — panel, plot and
   paint subscribe; the loader doesn't drive the DOM.
 
 **Clicks:** left-click on a catchment opens the hydrograph on it
 (`openCatchmentHydrograph`: the same target as its wb-N, with `from:
 "catchment"`) unless a reach (with a run loaded) or a gage is under the
-cursor. Its forcings are the `forcing/hydro.js` provider: precipitation on the
+cursor: `ctx.clicks.add` at priority 10, run by the core's `onPluginClick`
+(`map/interactions.js`) after its own reach and gage clicks. Search's
+`catchment-focus` event and the right-click item (order 10) do the same.
+Its forcings are the `hydro.js` provider: precipitation on the
 `"rain"` plot, each other picked variable on a plot of its own, the pick sticky
 (precipitation + temperature by default on a catchment click). The right-click
 menu (`ui/contextmenu.js`) offers forcings, the hydrograph, the upstream

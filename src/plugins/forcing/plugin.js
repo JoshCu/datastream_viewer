@@ -1,23 +1,27 @@
 // ====================================================================
-// Forcings sidebar panel: pick a source (an S3 forcing cycle, or dropped
-// files), load rows on demand, and drive the variable / scale of the catchment
-// colouring. The timeline seeks it.
+// The forcing plugin: pick a source (an S3 forcing cycle, or dropped
+// files), load rows on demand, and drive the variable / scale of the
+// catchment colouring. The timeline seeks it. A catchment click (priority
+// 10, below the core's reaches and gages), the right-click item and the
+// search's catchment-focus open the hydrograph on the catchment, where
+// hydro.js charts its forcings; the hover tooltip gets a section.
 //
-// The panel owns only its DOM: it calls into forcing/loader.js and reacts to
+// The panel owns only its DOM: it calls into loader.js and reacts to
 // onForcingChange, the same way the t-route panels react to the active run.
+// Service (for the sim's rain mode): state, onChange, hasSource,
+// setTimeIndex, loadLatestShortRange, loadViewport.
 // ====================================================================
-import { forcingState, map } from "../state.js";
-import {
-  FORCING_BUCKET,
-  FORCING_CONFIRM_BYTES,
-  FORCING_CONFIRM_REQUESTS,
-  FORCING_ROOT,
-  SCALE_LABELS,
-  TIMELINE_COLORS,
-  forcingMeta,
-  isValid,
-} from "../config.js";
-import { fetchS3Folders, listS3Level } from "../s3/client.js";
+import { map } from "../../state.js";
+import { FORCING_LAYER, SCALE_LABELS, TIMELINE_COLORS, forcingMeta, isValid } from "../../config.js";
+import { fetchS3Folders, listS3Level } from "../../s3/client.js";
+import { MIN_CATCHMENT_ZOOM } from "../../map/divides.js";
+import { fillColormapSelect } from "../../ui/colormap.js";
+import { colormapColors, colormapGradient } from "../../color/colormaps.js";
+import { escapeHtml } from "../../ui/dom.js";
+import { derived } from "../../data/access.js";
+import { openCatchmentHydrograph } from "../../ui/hydrograph.js";
+import { FORCING_BUCKET, FORCING_CONFIRM_BYTES, FORCING_CONFIRM_REQUESTS, FORCING_ROOT } from "./constants.js";
+import { forcingState } from "./state.js";
 import {
   clearForcings,
   hasForcingSource,
@@ -26,24 +30,26 @@ import {
   runLoadPlan,
   setForcingCycle,
   setForcingFiles,
+  setLoaderWorker,
   vpuFromName,
-} from "../forcing/loader.js";
-import { onForcingChange } from "../forcing/store.js";
-import { applyForcingPaint, setForcingTimeIndex, setForcingVisible } from "../forcing/paint.js";
-import { MIN_CATCHMENT_ZOOM } from "../map/divides.js";
-import { setStatus } from "./panels.js";
-import { fillColormapSelect } from "./colormap.js";
-import { colormapColors, colormapGradient } from "../color/colormaps.js";
-import { escapeHtml } from "./dom.js";
-import { registerTimelineTracks, syncTimeline, trackMoved, trackVisibilityChanged } from "./timeline.js";
-import { redrawTimeline } from "./timelinedock.js";
-import { derived } from "../data/access.js";
+} from "./loader.js";
+import { setLayoutWorker } from "./layout.js";
+import { onForcingChange } from "./store.js";
+import {
+  applyForcingPaint,
+  forcingTileLoaded,
+  invalidateForcingView,
+  setForcingTimeIndex,
+  setForcingVisible,
+} from "./paint.js";
+import { setupForcingHydro } from "./hydro.js";
 
-const $ = (id) => document.getElementById(id);
+let ctx;
+const $ = (id) => ctx.$(id);
 let browsePath = FORCING_ROOT;
 let listed = false;
 
-const status = (kind, text) => setStatus(kind, text, "forcing");
+const status = (kind, text) => ctx.status(kind, text);
 
 // The mean over the loaded catchments of the variable on the map, per step,
 // drawn in the forcing clip on the timeline. Cached in derived(), which the
@@ -79,17 +85,78 @@ function forcingWave() {
   return cache.wave;
 }
 
-export function setupForcingPanel() {
+// One row per variable the run has, the one on the map first; the outline
+// is the catchment's.
+function hoverRows(point) {
+  const id = map.queryRenderedFeatures(point, { layers: [FORCING_LAYER] })[0]?.id;
+  if (id == null) return null;
+  const { run, variable, timeIndex } = forcingState;
+  const slot = run.index.get(id);
+  const outline = { divide: id };
+  if (slot === undefined) return { title: `Forcings · cat-${id}`, rows: [["Status", "not loaded"]], outline };
+  const names = [variable, ...run.variables.filter((v) => v !== variable)];
+  const rows = names.map((name) => {
+    const v = run.matrices[name][slot * run.nTimes + timeIndex];
+    const { label, units, scale, offset } = forcingMeta(name);
+    return [label, isValid(v) ? `${(v * scale + offset).toFixed(3)} ${units}`.trim() : "N/A"];
+  });
+  rows.push(["Time", `${new Date(run.time[timeIndex]).toISOString().slice(0, 16).replace("T", " ")}Z`]);
+  return { title: `Forcings · cat-${id}`, rows, outline };
+}
+
+const openCatchment = (id, lngLat) => openCatchmentHydrograph(id, [lngLat.lng, lngLat.lat]);
+
+export default function setup(c) {
+  ctx = c;
+  setLayoutWorker((task, msg) => ctx.worker.run(task, msg));
+  setLoaderWorker((task, msg) => ctx.worker.run(task, msg));
+  setupForcingHydro(ctx);
+
   // List the bucket the first time the panel is opened (or straight away if
   // a link opened it), not on every page load.
-  const panel = $("forcingPanel");
+  const panel = ctx.root;
   const listOnce = () => {
-    if (listed || panel.classList.contains("collapsed")) return;
+    if (listed || !ctx.isOpen()) return;
     listed = true;
     browse(FORCING_ROOT);
   };
-  panel.querySelector(".panel-title").addEventListener("click", () => setTimeout(listOnce));
+  ctx.on(panel.querySelector(".panel-title"), "click", () => setTimeout(listOnce));
   listOnce();
+
+  // A catchment click, below the core's reaches and gages.
+  ctx.clicks.add({
+    layers: [FORCING_LAYER],
+    priority: 10,
+    enabled: hasForcingSource,
+    onClick: (f, e) => openCatchment(f.id, e.lngLat),
+  });
+  ctx.contextMenu.add({
+    order: 10,
+    items: ({ lngLat, catchment }) =>
+      catchment
+        ? [
+            hasForcingSource()
+              ? { label: `Forcings for cat-${catchment.id}`, action: () => openCatchment(catchment.id, lngLat) }
+              : { label: `Forcings for cat-${catchment.id}`, hint: "Pick a forcing cycle first", disabled: true },
+          ]
+        : [],
+  });
+  // A catchment found by search, once it's in view.
+  ctx.on("catchment-focus", ({ id, lngLat }) => {
+    if (hasForcingSource()) openCatchment(id, lngLat);
+  });
+  ctx.hover.section({ order: 10, enabled: () => !!forcingState.run && forcingState.visible, rows: hoverRows });
+
+  // The painter's hooks: the camera settled, a divides tile landed.
+  ctx.onMap("moveend", () => {
+    if (forcingState.run) invalidateForcingView();
+  });
+  ctx.onMap("sourcedata", (e) => {
+    if (e.sourceId === "divides" && e.tile && forcingState.run) forcingTileLoaded(e.tile.tileID);
+  });
+  ctx.onMap("mousemove", FORCING_LAYER, onForcingHover);
+  ctx.onMap("mouseleave", FORCING_LAYER, onForcingLeave);
+  ctx.onOff(clearForcings);
 
   panel.querySelectorAll("[data-forcing-latest]").forEach((btn) =>
     btn.addEventListener("click", () => loadLatest(btn.dataset.forcingLatest, btn.textContent.trim())),
@@ -127,7 +194,7 @@ export function setupForcingPanel() {
     applyForcingPaint();
     updateLegend();
     updateHover();
-    redrawTimeline(); // the clip's wave follows the variable on the map
+    ctx.time.redraw(); // the clip's wave follows the variable on the map
   });
   $("forcingScaleSelect").addEventListener("change", (e) => {
     forcingState.scale = e.target.value;
@@ -141,7 +208,7 @@ export function setupForcingPanel() {
     updateLegend();
   });
 
-  registerTimelineTracks(() => {
+  ctx.time.tracks(() => {
     const run = forcingState.run;
     if (!run) return [];
     return [
@@ -160,7 +227,7 @@ export function setupForcingPanel() {
     ];
   });
 
-  map.on("zoomend", syncButtons);
+  ctx.onMap("zoomend", syncButtons);
   onForcingChange(({ kind }) => {
     if (kind === "sources") {
       renderSource();
@@ -168,19 +235,34 @@ export function setupForcingPanel() {
     } else if (kind === "run") {
       if (!forcingState.run) setForcingVisible(true);
       syncRun();
-      syncTimeline();
+      ctx.time.sync();
+      // Clearing a run wipes the divides' feature-state, the outline's too.
+      ctx.hover.refresh({ reset: true });
     } else if (kind === "rows") {
-      redrawTimeline();
+      ctx.time.redraw();
+      ctx.hover.refresh();
       updateLegend();
       renderSource();
       updateHover();
     } else if (kind === "time") {
-      trackMoved("forcing", forcingState.timeIndex);
+      ctx.time.moved("forcing", forcingState.timeIndex);
+      ctx.hover.refresh();
       updateHover();
     }
   });
   renderSource();
   syncButtons();
+
+  return {
+    service: {
+      state: forcingState,
+      onChange: onForcingChange,
+      hasSource: hasForcingSource,
+      setTimeIndex: setForcingTimeIndex,
+      loadLatestShortRange,
+      loadViewport: loadViewportForcings,
+    },
+  };
 }
 
 // ---- Sources -----------------------------------------------------------
@@ -323,8 +405,8 @@ async function loadLatest(range, label) {
 
 // For the live sim's rain mode (sim/rain.js), which loads through this panel
 // so its status line and buttons stay in step with the load.
-export const loadLatestShortRange = () => loadLatest("short_range", "Short");
-export const loadViewportForcings = (opts) => runLoad(planViewportLoad, "catchments in view", opts);
+const loadLatestShortRange = () => loadLatest("short_range", "Short");
+const loadViewportForcings = (opts) => runLoad(planViewportLoad, "catchments in view", opts);
 
 function renderSource() {
   const el = $("forcingSource");
@@ -393,7 +475,7 @@ async function runLoad(makePlan, what, { ask = true } = {}) {
     );
     // Asking for more forcings is asking to see them.
     setForcingVisible(true);
-    trackVisibilityChanged();
+    ctx.time.visibilityChanged();
     const s = plan.plans.length ? await runLoadPlan(plan) : { ...NOTHING, unmatched: plan.unmatched };
     const parts = [
       s.rows ? `${s.rows.toLocaleString()} catchments` : "nothing new to load",
@@ -452,12 +534,12 @@ function updateLegend() {
 
 let hoveredId = null;
 
-export function onForcingHover(e) {
+function onForcingHover(e) {
   hoveredId = e.features?.[0]?.id ?? null;
   updateHover();
 }
 
-export function onForcingLeave() {
+function onForcingLeave() {
   hoveredId = null;
   updateHover();
 }

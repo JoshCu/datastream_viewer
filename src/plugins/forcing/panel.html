@@ -1,0 +1,77 @@
+<div class="latest-section">
+  <span class="latest-label">Latest cycle</span>
+  <div class="latest-btns">
+    <button class="btn secondary latest-btn" data-forcing-latest="short_range">Short</button>
+    <button class="btn secondary latest-btn" data-forcing-latest="medium_range">Medium</button>
+    <button class="btn secondary latest-btn" data-forcing-latest="analysis_assim_extend">
+      AnA ext
+    </button>
+  </div>
+</div>
+
+<div class="breadcrumb" id="forcingBreadcrumb"></div>
+<div class="folder-list" id="forcingFolderList">
+  <div class="folder-empty">Open the panel to browse forcings</div>
+</div>
+
+<div class="upload-zone forcing-drop" id="forcingDrop">
+  <div class="upload-zone-title">Drop forcing .nc files</div>
+  <div class="upload-zone-subtitle">or <span>browse files</span></div>
+</div>
+<input type="file" id="forcingFileInput" accept=".nc,.nc4,.h5,.hdf5" multiple style="display: none" />
+
+<div class="forcing-source" id="forcingSource">No forcing source selected</div>
+
+<div class="forcing-actions">
+  <button class="btn" id="forcingViewportBtn" disabled
+          title="Fetch the catchments currently on screen">Load viewport</button>
+  <button class="btn secondary" id="forcingVpuBtn" disabled
+          title="Fetch the whole forcing file of every VPU in view">Load VPU</button>
+  <button class="btn secondary" id="forcingClearBtn" disabled title="Drop the forcing source">
+    Clear
+  </button>
+</div>
+
+<div class="status" id="forcingStatus">
+  <span class="status-dot" id="forcingStatusDot"></span>
+  <span id="forcingStatusText">Idle</span>
+</div>
+
+<div id="forcingControls" style="display: none">
+  <div class="scale-select-wrap">
+    <label class="scale-label" for="forcingVarSelect">Variable</label>
+    <select id="forcingVarSelect" class="select scale-select"></select>
+  </div>
+  <div class="scale-select-wrap">
+    <label class="scale-label" for="forcingScaleSelect">Color scale</label>
+    <select id="forcingScaleSelect" class="select scale-select">
+      <option value="linear">Linear</option>
+      <option value="log">Log</option>
+      <option value="sqrt">Square root (√)</option>
+      <option value="cbrt">Cube root (∛)</option>
+      <option value="symlog">Symlog</option>
+      <option value="quantile">Quantile (rank)</option>
+      <option value="quantile-classes">Quantile classes</option>
+      <option value="jenks">Natural breaks (Jenks)</option>
+    </select>
+  </div>
+  <div class="scale-select-wrap">
+    <!--<label class="scale-label" for="forcingColormapSelect">Colours</label>-->
+    <select id="forcingColormapSelect" class="select scale-select"></select>
+  </div>
+  <div class="legend">
+    <div class="legend-title" id="forcingLegendTitle">-</div>
+    <div class="legend-gradient" id="forcingLegendGradient"></div>
+    <div class="legend-labels">
+      <span id="forcingLegendMin">0</span>
+      <span id="forcingLegendMax">1</span>
+    </div>
+  </div>
+
+  <p class="info-text forcing-hover" id="forcingHover">Hover a catchment to read its value.</p>
+</div>
+
+<p class="info-text">
+  Pick a forcing cycle (or drop forcing files), then load the catchments in view or
+  whole VPU files. Click a catchment to plot its forcings; right-click for more.
+</p>

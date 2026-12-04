@@ -1,32 +1,47 @@
 // ====================================================================
-// Rainfall panel: pick a product, variable and dates, and load the view; the
-// timeline steps through it. The reads are in data/rain.js and the map side in rain/rain.js;
-// this owns the DOM. Nothing touches the network until the Load button.
+// The rain plugin: pick a product, variable and dates, and load the view;
+// the timeline steps through it. The reads are data.js (+ worker/rain.js),
+// the map side map.js, the hydrograph provider hydro.js; this owns the
+// panel. Nothing touches the network until a Load button.
+//
+// The `rain` setting is the product, variable and dates
+// ("mrms/precipitation_surface/2024-05-01/2024-05-07"; no dates = the
+// product's usual window up to today), so a link carries the load's choice.
 // ====================================================================
-import { map, rainState } from "../state.js";
-import { RAIN_CONFIRM_BYTES, RAIN_PRODUCTS, TIMELINE_COLORS } from "../config.js";
-import { colormapColors, colormapGradient } from "../color/colormaps.js";
-import { loadRainGrid, planRainLoad } from "../data/rain.js";
-import { renderRainCredit } from "../rain/credit.js";
+import { map } from "../../state.js";
+import { TIMELINE_COLORS } from "../../config.js";
+import { colormapColors, colormapGradient } from "../../color/colormaps.js";
+import { fillColormapSelect } from "../../ui/colormap.js";
+import { RAIN_CATCHMENT_LAYER, RAIN_CONFIRM_BYTES, RAIN_PRODUCTS } from "./constants.js";
+import { rainState } from "./state.js";
+import { loadRainGrid, planRainLoad, setRainWorker } from "./data.js";
+import { renderRainCredit } from "./credit.js";
 import {
   clearRain,
+  invalidateRainView,
   onRainChange,
+  rainCatchmentValue,
+  rainCellAt,
+  rainDivideTileLoaded,
   rainValueAt,
+  restoreRainAfterStyle,
   setRainColormap,
+  setRainCreditSink,
   setRainDisplay,
   setRainTimeIndex,
   setRainVisible,
   showRainGrid,
-} from "../rain/rain.js";
-import { fillColormapSelect } from "./colormap.js";
-import { setStatus } from "./panels.js";
-import { registerTimelineTracks, syncTimeline, trackMoved } from "./timeline.js";
+} from "./map.js";
+import { setupRainHydro } from "./hydro.js";
 
-const $ = (id) => document.getElementById(id);
-const status = (kind, text) => setStatus(kind, text, "rain");
+let ctx;
+const $ = (id) => ctx.$(id);
+const status = (kind, text) => ctx.status(kind, text);
 const DAY_MS = 24 * 3600 * 1000;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 let busy = false;
+let choice; // the `rain` setting
 
 const fmtBytes = (b) =>
   b < 1024 * 1024
@@ -37,6 +52,23 @@ const fmtBytes = (b) =>
 
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const dayMs = (input) => (input.value ? Date.parse(`${input.value}T00:00:00Z`) : NaN);
+const fmtTime = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")}Z`;
+
+// "product/variable[/from/to]" -> its parts, or undefined if it doesn't parse.
+function parseChoice(raw) {
+  const [product, variable, from, to] = String(raw).split("/");
+  if (!RAIN_PRODUCTS[product]?.variables[variable]) return undefined;
+  if (from !== undefined && !(DAY_RE.test(from) && DAY_RE.test(to ?? ""))) return undefined;
+  return { product, variable, from, to };
+}
+
+// The panel's current pick, as the setting's value; dates only if the user
+// set their own.
+function saveChoice(ownDates) {
+  const parts = [rainState.product, rainState.variable];
+  if (ownDates) parts.push($("rainFrom").value, $("rainTo").value);
+  choice.set(parts.join("/"));
+}
 
 function syncVariables() {
   const { variables } = RAIN_PRODUCTS[rainState.product];
@@ -119,13 +151,59 @@ function syncLegend() {
 
 // ---- Setup ------------------------------------------------------------------
 
-export function setupRainPanel() {
+// The hover tooltip's section: the cell under the cursor (outlined), or the
+// catchment's mean when drawn by catchment.
+function hoverRows(point, lngLat) {
+  const grid = rainState.grid;
+  const { label, units } = grid.info;
+  const name = RAIN_PRODUCTS[grid.product].name;
+  const time = ["Time", fmtTime(grid.time[rainState.timeIndex])];
+  if (rainState.display === "catchments") {
+    const id = map.queryRenderedFeatures(point, { layers: [RAIN_CATCHMENT_LAYER] })[0]?.id;
+    if (id == null) return null;
+    const mean = rainCatchmentValue(id);
+    const text = mean === undefined || mean < 0 ? "no data" : `${mean.toFixed(2)} ${units}`;
+    return { title: `${name} · cat-${id}`, rows: [[`${label} (mean)`, text], time], outline: { divide: id } };
+  }
+  const cell = rainCellAt(lngLat.lng, lngLat.lat);
+  if (!cell) return null;
+  const text = Number.isNaN(cell.value) ? "no data" : `${cell.value.toFixed(2)} ${units}`;
+  return {
+    title: `${name} cell`,
+    rows: [[label, text], ["Centre", `${cell.lat.toFixed(3)}, ${cell.lng.toFixed(3)}`], time],
+    outline: { key: cell.key, ring: cell.ring },
+  };
+}
+
+export default function setup(c) {
+  ctx = c;
+  setRainWorker((task, msg) => ctx.worker.run(task, msg));
+  setRainCreditSink((credit) => ctx.credit(credit));
+
+  choice = ctx.setting({
+    key: "rain",
+    label: "Rainfall",
+    default: "mrms/precipitation_surface",
+    decode: (raw) => (parseChoice(raw) ? raw : undefined),
+    summary: (v) => {
+      const { product, variable, from, to } = parseChoice(v);
+      const p = RAIN_PRODUCTS[product];
+      return [p.name, p.variables[variable].label, from && `${from} – ${to}`].filter(Boolean).join(" · ");
+    },
+  });
+  const picked = parseChoice(choice.value);
+  rainState.product = picked.product;
+  rainState.variable = picked.variable;
+
   $("rainProduct").replaceChildren(
     ...Object.entries(RAIN_PRODUCTS).map(([key, p]) => new Option(p.label, key)),
   );
   $("rainProduct").value = rainState.product;
   syncVariables();
-  setDefaultDates();
+  if (picked.from) {
+    $("rainFrom").value = picked.from;
+    $("rainTo").value = picked.to;
+  } else setDefaultDates();
   renderRainCredit($("rainCredit"), rainState.product);
   fillColormapSelect($("rainColormap"), false, rainState.colormap);
 
@@ -134,10 +212,13 @@ export function setupRainPanel() {
     syncVariables();
     setDefaultDates();
     renderRainCredit($("rainCredit"), rainState.product);
+    saveChoice(false);
   });
   $("rainVariable").addEventListener("change", (e) => {
     rainState.variable = e.target.value;
+    saveChoice(!!parseChoice(choice.value)?.from);
   });
+  for (const id of ["rainFrom", "rainTo"]) $(id).addEventListener("change", () => saveChoice(true));
   $("rainLoadBtn").addEventListener("click", load);
   $("rainClearBtn").addEventListener("click", () => {
     clearRain();
@@ -149,7 +230,7 @@ export function setupRainPanel() {
     syncLegend();
   });
 
-  registerTimelineTracks(() => {
+  ctx.time.tracks(() => {
     const grid = rainState.grid;
     if (!grid) return [];
     const product = RAIN_PRODUCTS[grid.product];
@@ -170,10 +251,10 @@ export function setupRainPanel() {
 
   onRainChange(({ kind }) => {
     if (kind === "time") {
-      trackMoved("rain", rainState.timeIndex);
+      ctx.time.moved("rain", rainState.timeIndex);
       return;
     }
-    syncTimeline();
+    ctx.time.sync();
     const grid = rainState.grid;
     $("rainControls").style.display = grid ? "" : "none";
     $("rainClearBtn").disabled = !grid;
@@ -183,7 +264,21 @@ export function setupRainPanel() {
     renderRainCredit($("rainCredit"), grid.product);
   });
 
-  map.on("mousemove", (e) => {
+  ctx.hover.section({ order: 20, enabled: () => !!rainState.grid && rainState.visible, rows: hoverRows });
+  onRainChange(() => ctx.hover.refresh());
+
+  // The map side's hooks: a basemap switch drops its runtime source and
+  // layers, the camera settling changes the catchments in view, and a
+  // divides tile may complete catchments.
+  ctx.onMap("style.load", restoreRainAfterStyle);
+  ctx.onMap("moveend", invalidateRainView);
+  ctx.onMap("sourcedata", (e) => {
+    if (e.sourceId === "divides" && e.tile) rainDivideTileLoaded();
+  });
+  ctx.onOff(clearRain);
+  setupRainHydro(ctx);
+
+  ctx.onMap("mousemove", (e) => {
     const grid = rainState.grid;
     if (!grid) return;
     const v = rainValueAt(e.lngLat.lng, e.lngLat.lat);
