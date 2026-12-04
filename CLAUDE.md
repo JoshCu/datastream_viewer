@@ -232,7 +232,8 @@ lines). Track visibility isn't saved yet.
 
 ### The plugin host (`plugins/host.js`)
 
-The migration in `docs/plugins.md` moves each mode into `src/plugins/<id>/`.
+Each optional mode is a plugin in `src/plugins/<id>/`: `docs/plugins.md` is the
+spec for writing one, `docs/plugin_todo.md` what is left of the migration.
 `plugins/index.js` lists the known plugins (`{ id, load, enabled, after? }`;
 `after` is the panel id it follows); `bootPlugins()` runs last in `init()`.
 A manifest's `panel`, `css` and `workerTasks` are paths relative to its
@@ -508,7 +509,7 @@ store.
   `AttributionControl`, which has no API to change its text. So the map is
   created with `attributionControl: false`.
 
-HRRR and URMA are next: see `todo.md`. They need the virtual stores (GRIB byte
+HRRR and URMA are next: see `docs/todo.md`. They need the virtual stores (GRIB byte
 ranges, one whole-domain chunk per step), so most of the above assumptions don't
 carry over.
 

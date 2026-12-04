@@ -53,7 +53,7 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
       // NWM v3 channel network (RouteLink v3.1.6): COMID feature ids, MLT
       // tiles. z0–6 carry only the id and order; the RouteLink attributes
       // start at z7. Reaches shorter than one tile unit are missing below
-      // z12. See report.md's flowline PMTiles appendix.
+      // z12. See docs/report.md's flowline PMTiles appendix.
       "nwm-flowlines": {
         type: "vector",
         url: "pmtiles://" + s3_url + "pmtiles/nwm/flowpaths_attrs.pmtiles",

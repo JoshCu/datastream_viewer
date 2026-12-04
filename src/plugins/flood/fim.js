@@ -1,5 +1,5 @@
 // ====================================================================
-// Flood inundation from a loaded run (report.md, Part 2): HAND over the
+// Flood inundation from a loaded run (docs/report.md, Part 2): HAND over the
 // view, computed in a DEM worker, and per timestep a depth image
 //   depth = stage[reach of cell] − HAND[cell]
 // drawn on a canvas source (FIM_SOURCE), which drapes on the 3D terrain.

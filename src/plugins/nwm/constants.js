@@ -15,7 +15,7 @@ export const NWM_FETCH_CONCURRENCY = 6;
 // the operational COMID list in the same order (checked 2026-11-03), so a
 // reach's column is its operational file row. Values are int32 × 0.01 with
 // fill −999900, as in the operational files; time is hourly from
-// RETRO_T0_MS. See report.md "Retrospective 3.0".
+// RETRO_T0_MS. See docs/report.md "Retrospective 3.0".
 export const RETRO_BASE =
   "https://noaa-nwm-retrospective-3-0-pds.s3.amazonaws.com/CONUS/zarr/chrtout.zarr";
 export const RETRO_VARIABLES = { flow: "streamflow", velocity: "velocity" };

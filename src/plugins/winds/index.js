@@ -1,5 +1,5 @@
 // The winds aloft plugin: Open-Meteo hourly pressure-level winds for one
-// point (docs/plugins.md, the step 6 pilot).
+// point (docs/plugins.md).
 export default {
   id: "winds",
   title: "Winds Aloft",

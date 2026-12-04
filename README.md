@@ -191,6 +191,11 @@ split into focused ES modules.
 
 ```
 index.html                    markup + CDN scripts; loads src/main.js as a module
+docs/
+  plugins.md                  the plugin spec: how to write a plugin, and what ctx gives it
+  plugin_todo.md              what's left of the plugin migration and API
+  todo.md                     open work on data sources and modes
+  report.md                   NWM forecast / retrospective / FIM formats, measurements and design
 scripts/
   usgs-dams.js                builds src/plugins/usgs/usgsdams.json (gages below dams / with none upstream)
   huc-index.js                builds hucindex.parquet (every HUC's code, name, bounds) for S3

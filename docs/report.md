@@ -1,23 +1,25 @@
 # NWM forecasts, retrospective & FIM in datastream_viewer — investigation report
 
-2026-11-02 · Josh Cunningham. Copied from the [shared doc](https://claude.ai/artifact/Qoc1VvhykhXSfRHzMizbpp); this file is the one to keep up to date. Task tracking is in [todo.md](todo.md).
+2026-11-02 · Josh Cunningham, updated 2026-12-04. Copied from the [shared doc](https://claude.ai/artifact/Qoc1VvhykhXSfRHzMizbpp); this file is the one to keep up to date. Task tracking is in [todo.md](todo.md).
+
+**Status (2026-12):** everything recommended here has been built except the retrospective map load. NWM forecasts and the retrospective hydrograph are the `nwm` plugin (`src/plugins/nwm/`), the flood map is the `flood` plugin (`src/plugins/flood/`) on the core DEM service (`src/dem/`), and the network facts they share (COMID table, crosswalk, file names) are in `src/data/networks.js`. How they work now is in `CLAUDE.md`; this report keeps the formats, measurements and reasoning behind them.
 
 ## Summary
 
-NWM forecasts are cheap to add: fetch from the AWS mirror, not NOMADS, and range-read only `streamflow` (~1.7 MB per hour of CONUS). The retrospective costs much more, because its zarr chunks are sorted by COMID rather than by location. FIM is feasible client-side, but a single flat reference per flowpath will fail on most reaches. Computing real HAND in the flow worker costs almost nothing extra and works better.
+NWM forecasts are cheap to add: fetch from the AWS mirror, not NOMADS, and range-read only `streamflow` (~1.7 MB per hour of CONUS). The retrospective costs much more, because its zarr chunks are sorted by COMID rather than by location. FIM is feasible client-side, but a single flat reference per flowpath will fail on most reaches. Computing real HAND on the DEM mosaic the particles already route costs almost nothing extra and works better.
 
 - **Forecasts:** NOMADS sends no CORS headers, so the browser can't read it. `noaa-nwm-pds` on S3 serves the same bytes with `Access-Control-Allow-Origin: *` and Range support. Each `channel_rt` file covers one valid hour for all 2,776,734 reaches, so a run is N files rather than one matrix.
 - **Retrospective:** `chrtout.zarr` chunks are 672 h × 30,000 reaches, zstd-compressed, ~1–4 MB each. COMID order isn't spatial, so any viewport touches nearly all 93 feature chunks: about 100–350 MB per 28-day window. Gage hydrographs can use the small `CHANOBS` files instead.
 - **No depth:** NWM outputs no depth or stage, only `streamflow` and `velocity`. Depth comes from a rating curve, either NWM's own RouteLink channel geometry or one built from HAND.
-- **FIM:** OWP's HAND rasters and `hydroTable.csv` are in a requester-pays bucket that needs ESIP credentials, so the browser can't use them. The flow worker already decodes a DEM mosaic and runs Priority-Flood, D8 and a Kahn pass. HAND plus a drainage-reach id per cell is one more O(N) pass on top of that.
+- **FIM:** OWP's HAND rasters and `hydroTable.csv` are in a requester-pays bucket that needs ESIP credentials, so the browser can't use them. The flow particles already decode a DEM mosaic and run Priority-Flood, D8 and a Kahn pass. HAND plus a drainage-reach id per cell is one more O(N) pass on top of that.
 
-**Recommended order:**
+**Recommended order** (as it went):
 
-1. Bake RouteLink attributes into the NWM flowline PMTiles (done; see [Appendix: flowline PMTiles spec](#appendix-flowline-pmtiles-spec)).
-2. Short-range forecast loader.
-3. Analysis, medium and long range.
-4. Retrospective for event windows and single-reach hydrographs.
-5. FIM: HAND in the flow worker, then stage from RouteLink geometry, then a DEM-derived rating curve if needed.
+1. Bake RouteLink attributes into the NWM flowline PMTiles. *Done* ([Appendix: flowline PMTiles spec](#appendix-flowline-pmtiles-spec)).
+2. Short-range forecast loader. *Done.*
+3. Analysis, medium and long range. *Done.*
+4. Retrospective for event windows and single-reach hydrographs. *Single-reach hydrographs done; event-window map loads not built.*
+5. FIM: HAND over the DEM mosaic, then stage from RouteLink geometry, then a DEM-derived rating curve if needed. *HAND and RouteLink stage done; the DEM-derived curve not needed so far.*
 
 **Bandwidth:** the user's connection is slow. Every loader should range-read the bytes it needs and estimate the download before starting; whole-file fallbacks are a last resort.
 
@@ -105,13 +107,13 @@ The static `elevation` array (metres, per reach) is NWM's own reach elevation. I
 
 ## Part 1: showing NWM data on the map
 
-Most of the pipeline already fits: an NWM run becomes an ordinary `state.data` dataset keyed by COMID, painted on a second flowline source. The two real problems are memory and range-reading chunked HDF5.
+An NWM run is an ordinary `state.data` dataset keyed by COMID, painted on a second flowline network. The two real problems were memory and range-reading chunked HDF5.
 
-### 1. Flowline tiles (done)
+### 1. Flowline tiles
 
 The tiles are at `https://communityhydrofabric.s3.us-east-1.amazonaws.com/map/pmtiles/nwm/flowpaths_attrs.pmtiles` and follow the [Appendix: flowline PMTiles spec](#appendix-flowline-pmtiles-spec) (as amended there): the integer COMID is the tile feature id, the source layer is `flowpaths`, the RouteLink attributes are baked in and orders are thinned at low zooms.
 
-**Viewer side (done):** an `nwm-flowlines` source (`encoding: "mlt"`) with line + hover layers, off by default behind its own toggle (`layers=nwm`). Width comes from `TopWdth`, falling back to order below z7. `REACH_SETS` in `config.js` describes both networks; a dataset sets `reaches: "nwm"` to be painted on these tiles, and `map/paint.js` keeps one painter per network. The tooltip shows `COMID N` and the gage if there is one, even without a run loaded. A dataset may omit variables (no `depth` for NWM).
+**Viewer side:** an `nwm-flowlines` source (`encoding: "mlt"`) with line + hover layers, off by default behind its own layer entry (`layers=nwm`). Width comes from `TopWdth`, falling back to order below z7. `REACH_SETS` in `config.js` describes both networks; a dataset sets `reaches: "nwm"` to be painted on these tiles, and `map/paint.js` keeps one painter per network. The tooltip shows `COMID N` and the gage if there is one, even without a run loaded. A dataset may omit variables (no `depth` for NWM).
 
 **Measured, 2026-11-02** (header, metadata and directories read with Range requests; a handful of tiles decoded with `@maplibre/mlt` 1.3.0):
 
@@ -138,27 +140,25 @@ Tile sizes per zoom (gzipped bytes, from the directories):
 
 z7 is the heavy zoom: every attribute starts there while order 1 is already shown, so a z7 view pulls several MB. On the slow connection, either start the attributes at z8 or keep z7 to orders ≥ 2. Order 1 is held at opacity 0 at z7 anyway.
 
-### 2. Forecast loader (`data/nwm.js` + a worker parser)
+### 2. Forecast loader (as built: `plugins/nwm/`)
 
-1. **List** cycles and files from `noaa-nwm-pds` with ListObjectsV2, using the S3 client the browser already has. Add the bucket to the S3 browser and recognise `nwm.YYYYMMDD/<config>/` as a loadable run.
-2. **Range-read `streamflow` and `velocity` only.** `data/workers/hdf5layout.js` handles contiguous datasets only, so it needs chunked layouts: data layout v3 with a v1 B-tree chunk index (see [HDF5 layout](#operational-nwm-output)). It then needs `DecompressionStream('deflate')` plus an unshuffle, about 20 lines. `feature_id` is identical in every file, so read it once. Avoid the jsfive whole-file fallback: 12 MB per hour.
-3. **Decode per hour on the worker pool** (`runTask`): int32 × scale, −999900 → `FILL_VALUE`, minutes → epoch ms, `timeAbsolute: true`, `refTime` from `reference_time`.
-4. **Keep only the rows needed.** A full CONUS matrix is 2.78M × nTimes × 4 B: about 200 MB per variable for short range and 2.7 GB for medium range. So the worker keeps a subset at decode time, picked by region (VPU/bbox) and/or minimum stream order. Medium range also gets a time stride (every 3 h). The panel estimates the size first, like the forcing panel's confirm.
-5. **Variables.** NWM provides `flow` and `velocity`. `depth` is either missing or derived from RouteLink geometry (Part 2). Check which modules assume every key in `VARIABLE_KEYS` has a matrix.
+- **Files, not listings.** File names are built from `NWM_CONFIGS` (`config.js`), not listed; the newest cycle is found by HEADing each candidate's last file. Each configuration's `stride` and `hours` there apply, so the panel has no stride / window options.
+- **Range-read `streamflow` and `velocity` only.** `data/workers/hdf5.js` reads the chunked layout (data layout v3, v1 B-tree index, see [HDF5 layout](#operational-nwm-output)) and `decodeChunk()` undoes deflate + shuffle. Variable attributes are in dense storage the reader doesn't walk, so scale and fill are constants (`NWM_SCALE`, `NWM_FILL`). The jsfive whole-file fallback (12 MB per hour) is never used.
+- **`feature_id`** is read once and cached in IndexedDB (`data/networks.js`); its compressed size is a fingerprint each hour re-checks.
+- **One worker task per valid hour** (`hour`, `plugins/nwm/worker/nwm.js` over the core `data/workers/nwm.js`), `NWM_FETCH_CONCURRENCY` at a time: int32 × scale, fill → `FILL_VALUE`, minutes → epoch ms, `timeAbsolute: true`. The main thread maps COMIDs to file rows and sends a sorted row list; the worker fetches only the chunks those rows fall in.
+- **Only the rows needed.** A full CONUS matrix is 2.78M × nTimes × 4 B: about 200 MB per variable for short range and 2.7 GB for medium range. "Load viewport" takes the COMIDs in the NWM flowline tiles loaded for the view (so below z12 short reaches are left out, as the tiles leave them out); "Load CONUS" takes all of them. The panel estimates the download first.
+- **Variables.** `flow` and `velocity`; no `depth` (the dataset omits the key, and everything listing variables goes through `hasVariable` / `datasetVariables`). The run goes onto the map with `ctx.runs.load`, so the Run panel, timeline, hydrograph and flood map work unchanged.
 
-### 3. Retrospective loader
+### 3. Retrospective (as built: `plugins/nwm/retro.js`)
 
-- **Reader:** hand-roll it. Parse `.zmetadata`, fetch `var/t.f` chunks, and zstd-decode in the worker. A wasm zstd is the safer choice, since a pure-JS decoder is slow on 80 MB chunks. [zarrita.js](https://github.com/manzt/zarrita.js) from esm.sh is the alternative.
-- **Gather:** chunks are time-major (672 rows × 30,000 reaches), so pulling a reach subset is a strided gather into the feature-major matrix.
-- **Hydrograph:** a single-reach series for a chosen window (1 chunk per 28 days). This is a new fetch path beside `seriesAt`, because the reach isn't in a loaded dataset.
-- **Map playback:** limit it to event windows of ≤28 days aligned to chunk boundaries, and confirm the ~100–350 MB first. To browse the retrospective freely, the fix is an offline re-chunk into spatially ordered chunks (Hilbert order of reach midpoints, or per VPU), hosted on your own bucket.
-- **Gage obs:** the tiles' `gages` attribute, or the retrospective's `gage_id` array, links USGS sites to COMIDs for the hydrograph overlay. `CHANOBS` gives fast gage-only series.
+- **Reader:** hand-rolled. Parse `.zmetadata`, fetch `var/t.f` chunks, zstd-decode in the worker with zstddec (wasm, the parse pool's `lib("zstd")`), one 80 MB chunk at a time.
+- **Hydrograph:** a single-reach series for a chosen window (1 chunk per 28 days), in the hydrograph's "NWM retrospective" section for NWM reaches, which can be clicked with no run loaded. A reach's column is its row in the cached operational COMID table. The estimate HEADs every chunk rather than guessing.
+- **Not built: map playback.** Limit it to event windows of ≤28 days aligned to chunk boundaries, and confirm the ~100–350 MB first; chunks are time-major (672 rows × 30,000 reaches), so a reach subset is a strided gather into the feature-major matrix. To browse the retrospective freely, the fix is an offline re-chunk into spatially ordered chunks (Hilbert order of reach midpoints, or per VPU), hosted on your own bucket.
+- **Gage obs:** the tiles' `gages` attribute, or the retrospective's `gage_id` array, links USGS sites to COMIDs. `CHANOBS` gives fast gage-only series.
 
-### 4. UI and wiring
+### UI and validation
 
-- An NWM panel, or an S3 browser entry, with configuration, cycle, ensemble member, region, time stride and an estimated download.
-- Loading goes through `promote()` / `emitActiveDatasetChange`, so time, paint, overview and hydrograph work unchanged.
-- Comparing against an ngen run needs a COMID ↔ `wb-N` crosswalk. The hydrofabric's network table has one. `data/diff.js` currently expects shared feature ids.
+- Comparing against an ngen run needs a COMID ↔ `wb-N` crosswalk. It's loaded for the flood map (`ngenCrosswalk()` in `data/networks.js`, outlets only), but `data/diff.js` still expects shared feature ids.
 - For validation, [maps.water.noaa.gov/server/rest/services/nwm](https://maps.water.noaa.gov/server/rest/services/nwm?f=json) serves `ana_high_flow_magnitude`, `ana_inundation_extent` and others as MapServer/FeatureServer, and returns CORS for localhost.
 
 ## Synthetic rating curves and OWP HAND FIM
@@ -172,9 +172,9 @@ OWP's FIM turns a reach's flow into a stage with a synthetic rating curve (SRC).
 
 My conclusion: copying OWP's data isn't worth it for this viewer. Computing HAND and an SRC yourself from Mapterhorn is cheap with code that already exists, and it covers any area at any zoom.
 
-## Part 2: getting FIM working
+## Part 2: FIM
 
-Compute real HAND in the flow worker rather than one flat reference per flowpath. It costs one extra O(N) pass on the mosaic `flowroute.js` already builds. It also answers the question the flat approach can't: which reach does each cell belong to?
+Compute real HAND over a DEM mosaic rather than one flat reference per flowpath. It costs one extra O(N) pass over routing the particles already do. It also answers the question the flat approach can't: which reach does each cell belong to?
 
 ### Why a flat per-flowpath reference falls short
 
@@ -185,36 +185,36 @@ Compute real HAND in the flow worker rather than one flat reference per flowpath
 | Approach | Reference per cell | Cell → reach | Steep reaches | Cost |
 | --- | --- | --- | --- | --- |
 | Flat plane per flowpath (downstream point) | one per reach | needs catchments | under-floods | trivial, plus a catchment source |
-| HAND in the flow worker (recommended) | its own drainage cell | free (D8 trace) | correct | +1 O(N) pass per field |
+| HAND over the DEM mosaic (chosen) | its own drainage cell | free (D8 trace) | correct | +1 O(N) pass per field |
 | OWP HAND mirrored | its own drainage cell | HydroID raster | correct | requester-pays mirror, fixed 10 m, per HUC8 |
 
-### Pipeline
+### Pipeline (as built: `plugins/flood/`, on `src/dem/`)
 
-1. **DEM mosaic:** reuse `flow/field.js` and `flow.worker.js` (same tiles, LRU, fingerprinting-safe decode, terrain edits via `deltasFor()`). FIM wants z12–z14 (about 30–10 m), so pick its own zoom rather than the particle field's.
-2. **Burn NWM flowlines:** collect NWM flowline geometry from `querySourceFeatures`, as `sim/network.js` does. Rasterize COMIDs into the mosaic. Lower burned cells a few metres before Priority-Flood so D8 follows the NWM lines, which is what OWP's hydro-conditioning does.
-3. **Route:** the existing Priority-Flood + ε and steepest-descent receivers in `data/workers/flowroute.js`.
-4. **HAND pass:** walk cells in reverse Kahn order, outlets first. A burned cell sets `drainElev = dem`, `reach = its COMID`. Every other cell copies both from its receiver. HAND = raw DEM − `drainElev`. The result is a Float32 HAND grid plus a Uint32 reach-row grid, sent to the main thread once per field.
-5. **Stage per reach per timestep:** from the loaded run's flow (see below). That's an array the length of the visible reaches.
-6. **Depth image:** depth = stage[reach[cell]] − HAND[cell], kept where > 0. That's about 10 ms for 4M cells, so it can rerun every timestep during playback. Draw it as a MapLibre `canvas`/`image` source (drapes on 3D terrain) with a depth ramp matching `FLOOD_SHALLOW_COLOR` and `FLOOD_DEEP_COLOR`.
+1. **DEM mosaic:** the core DEM service (`src/dem/`: same tiles, LRU, fingerprinting-safe decode, terrain edits via `deltasFor()`), in the flood plugin's own DEM worker so its HAND never waits on the particle field. `fim.js` picks its own zoom (`FIM_MIN_ZOOM`..`FIM_MAX_ZOOM`, stepped down to fit `FIM_MAX_CELLS`).
+2. **Burn NWM flowlines:** NWM flowline geometry from `querySourceFeatures` (an invisible loader layer keeps the tiles loading whatever the NWM toggle says), rasterized into the mosaic and lowered `BURN_M` before Priority-Flood so D8 follows the NWM lines, as OWP's hydro-conditioning does. Higher order wins a shared cell.
+3. **Route:** `drainageTree()` in `dem/route.js` (Priority-Flood + ε with an inlined bucket queue; the receiver is the lowest neighbour).
+4. **HAND pass** (`hand.js`, the `hand` task): walk the topological order backwards. A burned cell is its own drainage; every other cell copies its receiver's drainage elevation and reach. HAND = raw DEM − drainage elevation. A Float32 HAND grid plus a reach-number grid go to the main thread once per view, with a half-resolution preview first for big views.
+5. **Stage per reach per timestep** (`stage.js`), from the loaded run (below).
+6. **Depth image:** depth = stage[reach[cell]] − HAND[cell], kept where > 0, drawn by a WebGL2 fragment shader (`gpupaint.js`; one CPU pass into a 2D canvas without WebGL2) into a canvas source that drapes on terrain.
 
 ### Stage from flow: three options, simplest first
 
-- **A. NWM's own state (start here).** NWM gives `streamflow` and `velocity`, so wetted area A = Q / v. RouteLink gives the channel: a trapezoid of `BtmWdth`, side slope `ChSlp` and top width `TopWdth`, with a compound floodplain of width `TopWdthCC` above bankfull. Inverting A for depth is a quadratic per section, which is exactly NWM's internal hydraulics. The DEM surface is roughly the low-flow water level, so flood with stage = depth(Q) − depth(Q_low). Q_low could be a fixed low percentile, or simply the bankfull depth so only overbank flow floods.
+- **A. NWM's own state (built).** NWM gives `streamflow` and `velocity`, so wetted area A = Q / v. RouteLink gives the channel: a trapezoid of `BtmWdth`, side slope `ChSlp` and top width `TopWdth`, with a compound floodplain of width `TopWdthCC` above bankfull. Inverting A for depth is a quadratic per section, which is exactly NWM's internal hydraulics. The DEM surface is roughly the low-flow water level, so flood with stage = depth(Q) − depth(Q_low). Q_low could be a fixed low percentile, or simply the bankfull depth so only overbank flow floods (chosen). An ngen run uses t-route's `depth` (else flow ÷ velocity) on each COMID's outlet flowpath, through the crosswalk.
 - **B. DEM-derived SRC in the worker (OWP's method).** For each reach, use its HAND cells to compute A(h), P(h) and R(h) at 0.15 m steps, then Q(h) by Manning with RouteLink `n`, `So` and `Length`. Invert per timestep. This is self-consistent with the terrain. It over-predicts stage at low flow (no bathymetry), and reaches cut by the mosaic edge get partial catchments.
 - **C. Mirror OWP `hydroTable.csv`.** Calibrated n, but it needs ESIP credentials and a HydroID → COMID collapse.
 
-Your instinct about precomputing holds. HAND needs the DEM, the filled surface and the D8 tree, and the worker builds all three anyway. Doing it per view adds about one pass, and it follows terrain edits for free.
+HAND needs the DEM, the filled surface and the D8 tree, and the DEM worker builds all three anyway. Doing it per view adds about one pass, and it follows terrain edits for free.
 
 ## Open questions
 
 - [x] HDF5 chunk index: `channel_rt` uses layout v3 with a v1 B-tree index. Still to check, with small Range reads only: whether chunk order and header size hold across configurations.
-- [x] Region or stream-order subset for NWM loads: default is the COMIDs in the NWM flowline tiles loaded for the view, with a min-order option, plus "All CONUS". The tiles already thin by order with zoom, so a zoomed-out view is effectively a high-order CONUS subset.
+- [x] Region or stream-order subset for NWM loads: the COMIDs in the NWM flowline tiles loaded for the view, or all of CONUS. The tiles already thin by order with zoom, so a zoomed-out view is effectively a high-order CONUS subset, and no separate order option was needed.
 - [ ] Does the GCS mirror send CORS for a real browser preflight? It's a fallback if S3 throttles.
 - [ ] Retrospective: are event windows enough, or is an offline re-chunk worth hosting? Measured 2026-11-03: one reach for 2022 is 14 chunks, 89 MB (the Mississippi's feature block runs 6–8 MB per chunk). A store chunked for single-reach reads (e.g. full record × ~100 reaches, or one year × 1,000 reaches) would make a reach-year a few hundred kB.
 - [x] zstd in the browser: zstddec (wasm) decodes an 80 MB chunk in 28–45 ms; fzstd (pure JS) 110–190 ms.
 - [x] The retrospective's `feature_id` is identical, in order, to the operational files'.
 - [x] Stage option A needs a Q_low per reach. Chose **bankfull depth** (2026-11-03): stage = depth(Q/v) − bankfull depth, so in-bank flow floods nothing; the panel can switch to the full depth above the channel bed instead. A retrospective-derived low flow would need the offline re-chunk.
-- [x] `ChSlp` is rise/run (z = 1 / ChSlp), and `TopWdthCC` / `nCC` are populated (v3.1.6). See [Part 1 §1](#1-flowline-tiles-done).
+- [x] `ChSlp` is rise/run (z = 1 / ChSlp), and `TopWdthCC` / `nCC` are populated (v3.1.6). See [Part 1 §1](#1-flowline-tiles).
 - [ ] z7 NWM tiles are 0.4–1.1 MB each. Move the attributes to z8, or drop order 1 from z7?
 - [ ] Validate FIM against `ana_inundation_extent` for one event.
 

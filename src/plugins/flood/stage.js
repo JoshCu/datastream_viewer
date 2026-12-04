@@ -1,6 +1,6 @@
 // ====================================================================
 // Water depth in an NWM reach's channel from its flow and velocity (stage
-// option A in report.md): wetted area A = Q / v, inverted through the
+// option A in docs/report.md): wetted area A = Q / v, inverted through the
 // reach's RouteLink channel, which is the same compound section NWM's
 // Muskingum–Cunge routing uses:
 //

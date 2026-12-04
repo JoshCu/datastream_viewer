@@ -3,7 +3,7 @@
 //
 // Each file holds one valid hour for all 2,776,734 CONUS reaches, every
 // variable a 1-D int32 array in three deflate + shuffle chunks of 925,578
-// reaches (see report.md). `feature_id` is the same sorted COMID list in
+// reaches (see docs/report.md). `feature_id` is the same sorted COMID list in
 // every file, so the main thread reads it once (readNwmFeatureIds) and asks
 // for hours by file row (readNwmHour).
 // ====================================================================

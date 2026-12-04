@@ -176,7 +176,7 @@ export const DEM_EDIT_SOURCES = ["terrainSource", "hillshadeSource"];
 // One NetCDF-4 file per (configuration, cycle, member, valid hour) on the
 // public AWS mirror, each covering every CONUS reach. Read with Range
 // requests: the metadata (~110 kB) and then only the chunks of the
-// variables asked for. See report.md "Operational NWM output".
+// variables asked for. See docs/report.md "Operational NWM output".
 export const NWM_BUCKET = "noaa-nwm-pds";
 export const NWM_BASE = "https://noaa-nwm-pds.s3.amazonaws.com";
 // Every channel_rt variable is packed int32 × 0.01 with this fill. The
