@@ -45,9 +45,7 @@ import { setupSimRain } from "../sim/rain.js";
 import { forcingTileLoaded, invalidateForcingView } from "../forcing/paint.js";
 import { setupForcingPanel, onForcingHover, onForcingLeave } from "../ui/forcingpanel.js";
 import { setupCoreHydroProviders } from "../ui/hydrocore.js";
-import { setupRetroHydro } from "../ui/retrohydro.js";
 import { setupForcingHydro } from "../forcing/hydro.js";
-import { setupNwmPanel } from "../ui/nwmpanel.js";
 import { setupContextMenu } from "../ui/contextmenu.js";
 import { syncGridToDataset } from "./grid.js";
 import { setupTerrainEdits } from "../dem/terrain.js";
@@ -225,11 +223,9 @@ export function init() {
   initCollapsiblePanels();
   setupS3Browser();
   setupUploadPanel();
-  setupNwmPanel();
   setupHydrograph();
   setupForcingPanel();
   setupCoreHydroProviders();
-  setupRetroHydro();
   setupForcingHydro();
   setupContextMenu();
   // Terrain edits are the core's (the erosion plugin and its brushes make

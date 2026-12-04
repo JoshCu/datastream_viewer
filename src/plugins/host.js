@@ -52,7 +52,7 @@ import {
   refreshHydrograph,
 } from "../ui/hydrograph.js";
 import { addSearchProvider } from "../map/search.js";
-import { runTask } from "../data/loader.js";
+import { runTask, showAssembled } from "../data/loader.js";
 import { onActiveDatasetChange } from "../data/sources.js";
 import { makeCollapsible, setStatus } from "../ui/panels.js";
 import { bindSlider } from "../ui/sliders.js";
@@ -647,6 +647,15 @@ function makeCtx(r) {
         const off = addContextMenuItems({ order, items: (at) => (r.active ? items(at) : []) });
         own.offs.add(off);
         return off;
+      },
+    },
+
+    runs: {
+      // A run assembled by the plugin, in the parsers' shape, onto the map
+      // as the active run and into the hydrograph's sources (under the
+      // plugin's id, or "<id>.<key>"). `bounds` per variable.
+      load(dataset, { label, key, bounds, fitView = false }) {
+        return showAssembled(key ? `${id}.${key}` : id, label, dataset, bounds, { fitView });
       },
     },
 

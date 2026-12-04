@@ -1,0 +1,41 @@
+<div class="scale-select-wrap">
+  <label class="scale-label" for="nwmConfig">Run</label>
+  <select id="nwmConfig" class="select scale-select"></select>
+</div>
+<!-- Wrapped so `hidden` wins over .scale-select-wrap's display. -->
+<div id="nwmMemberRow" hidden>
+  <div class="scale-select-wrap">
+    <label class="scale-label" for="nwmMember">Member</label>
+    <select id="nwmMember" class="select scale-select"></select>
+  </div>
+</div>
+<div class="scale-select-wrap">
+  <label class="scale-label" for="nwmDate" id="nwmCycleLabel">Cycle</label>
+  <div class="usgs-range">
+    <input type="date" id="nwmDate" class="select" title="Cycle date (UTC)" />
+    <select id="nwmHour" class="select" title="Cycle hour (UTC)"></select>
+  </div>
+</div>
+<div class="forcing-actions">
+  <button class="btn secondary" id="nwmLatestBtn" title="Find the newest complete cycle">Latest cycle</button>
+</div>
+<label class="usgs-type usgs-active">
+  <input type="checkbox" id="nwmVelocity" />
+  <span>Velocity too (about doubles the download)</span>
+</label>
+
+<div class="forcing-actions">
+  <button class="btn" id="nwmViewBtn" title="The NWM reaches in view (at low zoom, only the bigger rivers the map draws)">Load viewport</button>
+  <button class="btn secondary" id="nwmConusBtn" title="All 2.78 million CONUS reaches (a lot of memory)">Load CONUS</button>
+</div>
+
+<div class="status" id="nwmStatus">
+  <span class="status-dot" id="nwmStatusDot"></span>
+  <span id="nwmStatusText">Idle</span>
+</div>
+
+<p class="info-text">
+  Each file is one hour of every CONUS reach; only the flow (and velocity) chunks are
+  fetched, about 1.7 MB per file each. A view's reaches are spread through every
+  chunk, so zooming in saves memory, not download. Painted on the NWM flowlines.
+</p>

@@ -2,7 +2,7 @@
 // NWM retrospective 3.0: one reach's series over a window, for the
 // hydrograph. DOM-free. The reach's column comes from the operational
 // COMID table (same order; data/networks.js), the chunk reads and zstd decode
-// run in the parse worker (data/workers/retro.js).
+// run in the parse worker (worker/retro.js, a plugin task).
 //
 // Chunks hold 672 hours (28 days), so a window costs one chunk per 28 days
 // it touches: ~1–6 MB each, which retroEstimate() measures with HEAD
@@ -15,9 +15,11 @@ import {
   RETRO_N_TIMES,
   RETRO_T0_MS,
   RETRO_VARIABLES,
-} from "../config.js";
-import { runTask } from "./loader.js";
-import { nwmFeatureTable, nwmRowOf } from "./networks.js";
+} from "./constants.js";
+import { nwmFeatureTable, nwmRowOf } from "../../data/networks.js";
+
+let ctx = null;
+export const bindRetro = (c) => (ctx = c);
 
 const HOUR_MS = 3600 * 1000;
 
@@ -64,5 +66,5 @@ export async function retroSeries(comid, variable, startMs, endMs) {
   const range = hourRange(startMs, endMs);
   if (!range) throw new Error("Window is outside the retrospective (1979-02-01 to 2023-02-01)");
   const col = await columnOf(comid);
-  return runTask({ type: "retroSeries", name, col, ...range });
+  return ctx.worker.run("retro", { name, col, ...range });
 }

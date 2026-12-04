@@ -168,7 +168,7 @@ function finalizeData(dataset, bounds, options) {
   );
 }
 
-// Register and promote a dataset assembled on the main thread (data/nwm.js),
+// Register and promote a dataset assembled on the main thread (ctx.runs.load),
 // in the parsers' shape ({ time, timeAbsolute, nTimes, featureIds, matrices,
 // refTime, reaches }), under hydrograph source `key`.
 export function showAssembled(key, label, dataset, bounds, options) {

@@ -20,14 +20,6 @@
 //     -> result { lon, lat, vpuid }
 //   in  { id, type: "nwmIds", url }
 //     -> result { ids: Float64Array, fingerprint, stats }   (data/workers/nwm.js)
-//   in  { id, type: "nwmSizes", url, variables }
-//     -> result { sizes: { key: compressed bytes }, stats }
-//   in  { id, type: "nwmHour", url, variables, rows, fingerprint }
-//     -> result { time, refTime, values: { key: Float32Array }, stats }
-//        (one channel_rt file; `rows` = sorted Int32Array of file rows or
-//        null for all; times in epoch ms; values unpacked, fill → FILL_VALUE)
-//   in  { id, type: "retroSeries", name, col, h0, h1 }
-//     -> result { times, values, bytes, chunks }        (data/workers/retro.js)
 //   in  { id, type: "crosswalk" }
 //     -> result { comids, wbs }   each COMID's outlet wb-N (data/workers/crosswalk.js)
 //   in  { id, type: "plugin", module, task, … }
@@ -44,8 +36,7 @@ import { parseParquet, parseParquetBuffer } from "./parsers/parquet.js";
 import { mergeDatasets, computeAllBounds } from "./merge.js";
 import { scanForcingLayout, fetchForcingRows } from "./forcing.js";
 import { scanCatchmentIndex, readIndexRow } from "./hfindex.js";
-import { readNwmFeatureIds, readNwmSizes, readNwmHour } from "./nwm.js";
-import { readRetroSeries } from "./retro.js";
+import { readNwmFeatureIds } from "./nwm.js";
 import { readCrosswalk } from "./crosswalk.js";
 
 let hdf5Promise = null;
@@ -258,20 +249,6 @@ self.onmessage = async (e) => {
     if (type === "nwmIds") {
       const result = await readNwmFeatureIds(e.data.url);
       self.postMessage({ id, ok: true, result }, [result.ids.buffer]);
-      return;
-    }
-    if (type === "nwmSizes") {
-      self.postMessage({ id, ok: true, result: await readNwmSizes(e.data.url, e.data.variables) });
-      return;
-    }
-    if (type === "nwmHour") {
-      const result = await readNwmHour(e.data);
-      self.postMessage({ id, ok: true, result }, Object.values(result.values).map((v) => v.buffer));
-      return;
-    }
-    if (type === "retroSeries") {
-      const result = await readRetroSeries(e.data, await loadZstd());
-      self.postMessage({ id, ok: true, result }, [result.times.buffer, result.values.buffer]);
       return;
     }
     if (type === "crosswalk") {

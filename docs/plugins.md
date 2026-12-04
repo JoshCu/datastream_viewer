@@ -133,8 +133,8 @@ The host is the run viewer:
 
 | Plugin | From | Needs | Draws |
 |---|---|---|---|
-| `nwm` | `ui/nwmpanel.js`, `ui/retrohydro.js`, `data/nwm.js`, `data/retro.js`, `workers/nwm.js`, `workers/retro.js` | — | Loads runs (onto the core NWM network); hydrograph provider: retrospective series. |
-| `rain` | `src/rain/` (with `hydro.js`), `data/rain.js`, `workers/rain.js`, `ui/rainpanel.js` | — | Track: rainfall (cells or catchment means); hydrograph provider: rain strip; hover section; map credit. |
+| `nwm` | `src/plugins/nwm/` (was `ui/nwmpanel.js`, `ui/retrohydro.js`, `data/nwm.js`, `data/retro.js`, `workers/retro.js`) | — | Loads runs (onto the core NWM network); hydrograph provider: retrospective series. |
+| `rain` | `src/plugins/rain/` (was `src/rain/`), `data/rain.js`, `workers/rain.js`, `ui/rainpanel.js` | — | Track: rainfall (cells or catchment means); hydrograph provider: rain strip; hover section; map credit. |
 | `forcing` | `src/forcing/` (with `hydro.js`, its hydrograph provider), `ui/forcingpanel.js`, `workers/forcing.js` | — | Track: forcings on the catchments (with a wave); hover section; hydrograph provider: forcing plots (precipitation shares `"rain"`). The biggest service provider. |
 | `usgs` | ✅ `plugins/usgs/` (was `data/usgscatalog.js`, `data/usgsdams*`, `data/networkgages*`, `map/usgssites.js`, `map/usgsdensity.js`, `ui/usgspanel.js`, `workers/usgscatalog.js`) | — | Layers: sites, site labels, density. Search provider. Provides catalog lookups to the core's gage tooltip. |
 | `huc` | ✅ `plugins/huc/` (was `map/huc.js`, `ui/hucpanel.js`, `data/hucindex.js`, `workers/hucindex.js`) | — | Layers: one per HUC level; hover section; search provider; style targets (one per level, moving out of `mapstyles.js`). |
@@ -1600,6 +1600,27 @@ Each step leaves the app working. Commit per step.
       `ctx.setting` for product and window (closing the `todo.md` gap).
     - NWM: `ctx.runs.load`, a hydrograph provider, and the `nwm`
       component.
+    - As built: `src/plugins/rain/` (`plugin.js`, `map.js`, `data.js`,
+      `hydro.js`, `credit.js`, `constants.js` with the `RAIN_*` from
+      `config.js`, `state.js` with `rainState`), its reads the worker tasks
+      `meta` / `sizes` / `tile` (`worker/rain.js`, `lib("icechunk")`). The
+      `rain` setting is `product/variable[/from/to]`; dates are only saved
+      once the user picks their own, and a link fills the panel without
+      loading. The track's eye is saved as `rain.rain`. Hover sections
+      gained an `outline` (`{ divide }` / `{ key, ring }`, drawn by the
+      core's outlines) and `ctx.hover.refresh()`; the tooltip lost its rain
+      code. Its map hooks (`style.load`, `moveend`, divides `sourcedata`)
+      left `init.js`.
+    - As built: `src/plugins/nwm/` (`plugin.js`, `data.js`, `retro.js`,
+      `hydro.js`, `constants.js` with the load and `RETRO_*` constants),
+      worker tasks `sizes` / `hour` (`worker/nwm.js`, over the core's
+      `data/workers/nwm.js`, which keeps the COMID list read for
+      `data/networks.js`) and `retro` (`worker/retro.js`, `lib("zstd")`).
+      New on the host: `ctx.runs.load(dataset, { label, key, bounds,
+      fitView })` (`showAssembled`, source key `nwm`). `NWM_CONFIGS`,
+      `NWM_SCALE`/`NWM_FILL` and the file names stay core network facts.
+      The forcing provider defines the `"rain"` plot too, so precipitation
+      has its plot with the rain plugin off.
 12. **`forcing`.** The largest service. A track, its hydrograph provider,
     the click handler at priority 10, a hover section, the `catchment-focus` event,
     its tile/idle hooks out of `init.js`, and a variable control.

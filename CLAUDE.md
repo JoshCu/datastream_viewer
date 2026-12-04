@@ -177,8 +177,8 @@ unless a link brought it; `url: false` (`panels`) is never in a URL.
 Core components: `layers` (`map/layers.js`), `open`, `s3`
 (`bucket`+`path`) and `map` (`ui/url.js`), `units` (`units.js`), `run`
 (`ui/runpanel.js`: variable, scale, colour map, range), `styles`
-(`map/mapstyles.js`), `panels` (`ui/panelsettings.js`) and `nwm`
-(`ui/nwmpanel.js`). A title click remembers that one panel open or closed
+(`map/mapstyles.js`) and `panels` (`ui/panelsettings.js`); plugins add
+theirs through `ctx.setting` (`nwm`, `rain`). A title click remembers that one panel open or closed
 (`savePanelOpen`); only a link's `open=` gets the highlight. `map`, `s3` and
 `nwm` aren't remembered by design.
 
@@ -280,7 +280,12 @@ is `addSearchProvider` (`map/search.js`: rows `{ text, sub, title, color,
 className, dotClass, run(search) }`, sorted among the core's by `order`; a
 provider whose `prefix(text)` claims the query gets it alone; `search` has
 `setText`, `setStatus`, `begin`, `frame(bounds)`, `points(lonLats)` and
-`gage(id)`); `ctx.on(target, type, fn)` is a DOM listener dropped when
+`gage(id)`); `ctx.hover.refresh()` redraws the tooltip under a still cursor
+and a section's answer may carry an `outline` (`{ divide }` or `{ key, ring }`);
+`ctx.runs.load(dataset, { label, key, bounds, fitView })` is `showAssembled`
+(source key `<id>` or `<id>.<key>`); `ctx.hydrograph` is `definePlot`,
+`addProvider` (id prefixed, gated on the plugin), `open`, `target`, `refresh`,
+`onTarget`; `ctx.on(target, type, fn)` is a DOM listener dropped when
 the plugin is turned off. `ctx.url(ref)` resolves a path in the plugin's folder
 (a DEM task module) and `ctx.onOff(fn)` runs cleanup when it's turned off. Services:
 `setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
@@ -393,11 +398,12 @@ set: `fill-color`, no width). Grid ids collide with wb-N/COMID numbers, so
 anything matching ids across runs (gages, hydrograph series, diffs) checks
 the network first.
 
-### NWM forecasts (`data/nwm.js`, `data/workers/nwm.js`, `ui/nwmpanel.js`)
+### NWM forecasts (`plugins/nwm/`, `data/workers/nwm.js`)
 
-An NWM run is an ordinary dataset with `reaches: "nwm"` and no `depth`,
-assembled on the main thread from one worker task per valid hour
-(`nwmHour`). Every `channel_rt` file covers all 2,776,734 CONUS reaches,
+A plugin. An NWM run is an ordinary dataset with `reaches: "nwm"` and no
+`depth`, assembled on the main thread (`data.js`) from one worker task per
+valid hour (`hour`, `worker/nwm.js` over the core reader) and put on the map
+with `ctx.runs.load`. Every `channel_rt` file covers all 2,776,734 CONUS reaches,
 each variable a 1-D int32 array (×0.01, fill −999900) in three
 deflate + shuffle chunks; `hdf5.js` reads the chunked layout (layout
 v3, v1 B-tree) and `decodeChunk()` undoes the filters. Variable attributes
@@ -430,12 +436,12 @@ axis. Everything charted comes from **providers**
 promise of them; a `section` builds load controls in the side panel
 (`ui/hydrosection.js` has the builders), rebuilt per target and variable.
 Series with `reference: true` (USGS) are what the runs are scored against.
-Providers: `ui/hydrocore.js` (runs, USGS), `ui/retrohydro.js`,
-`forcing/hydro.js`, `rain/hydro.js`; plugins add theirs through
+Providers: `ui/hydrocore.js` (runs, USGS), `forcing/hydro.js`, and the
+`nwm` (retrospective) and `rain` plugins'`hydro.js`; plugins add theirs through
 `ctx.hydrograph`. `refreshHydrograph()` re-asks them; `onHydrographTarget(fn)`
 follows the open target. A plot click seeks the timeline.
 
-### NWM retrospective (`data/retro.js`, `data/workers/retro.js`)
+### NWM retrospective (`plugins/nwm/retro.js`, `worker/retro.js`)
 
 Single-reach series from the retrospective 3.0 `chrtout.zarr` for the
 hydrograph (its "NWM retrospective" section shows for NWM reaches, which can
@@ -446,14 +452,16 @@ reach chunk per 28 days, 1–8 MB each, so the estimate HEADs every chunk
 rather than guess. The worker decodes with zstddec (wasm, CDN, lazily
 loaded in `parse.worker.js`), one 80 MB chunk at a time.
 
-### Rainfall (`src/rain/`, `data/rain.js`, `data/workers/rain.js`, `ui/rainpanel.js`)
+### Rainfall (`plugins/rain/`)
 
-MRMS, IMERG Late and CHIRPS final from dynamical.org, listed in
-`RAIN_PRODUCTS` (`config.js`): a mode of its own, in `rainState`, with its own
+A plugin. MRMS, IMERG Late and CHIRPS final from dynamical.org, listed in
+`RAIN_PRODUCTS` (its `constants.js`): a mode of its own, in `rainState` (its
+`state.js`), with its own
 clock (`setRainTimeIndex()` is the only way to seek it; the timeline keeps it
 with the other layers). Store URLs come from STAC, since their paths
 carry a version. They're Icechunk, read by `icechunk-js` + `zarrita` (esm.sh,
-lazily in `parse.worker.js`, passed to the pure reader); each worker opens its own
+the parse worker's `lib("icechunk")`, passed to the pure reader in
+`worker/rain.js`); each worker opens its own
 store.
 
 - **Chunks are time-major**: one inner chunk holds a whole time block (MRMS 27
@@ -471,12 +479,16 @@ store.
   `divides` source, with the feature-state key `rain` so forcings can be painted on
   the same features. A divide comes in one piece per tile, so its cell list is
   gathered across pieces, and the table is rebuilt as divide tiles land.
-- The **hydrograph** provider (`rain/hydro.js`) shows one cell's series (the
+- The **hydrograph** provider (`hydro.js`) shows one cell's series (the
   target's point: the middle of the reach's geometry in the loaded tiles, else
   its gage) on the `"rain"` plot above main: other units, no place in the
   skill scores.
 - **Credits:** `credit.long` is shown in the panel and hydrograph section
-  (`rain/credit.js`), `credit.short` on the map while the layer is on.
+  (`credit.js`), `credit.short` on the map while the layer is on (`ctx.credit`).
+- The `rain` setting is the product, variable and dates
+  (`rain=mrms/precipitation_surface/2024-05-01/2024-05-07`); a link fills the
+  panel but doesn't load. The hover section (`ctx.hover.section`) names its
+  cell or catchment as the tooltip's outline.
   `map/credits.js`'s `setMapCredit(owner, credit)` swaps MapLibre's
   `AttributionControl`, which has no API to change its text. So the map is
   created with `attributionControl: false`.
