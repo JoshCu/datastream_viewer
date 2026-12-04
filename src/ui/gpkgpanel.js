@@ -2,9 +2,9 @@
 // GeoPackages panel: drop or browse .gpkg files, then show/hide each package
 // and each feature table in it, frame them, or remove them.
 //
-// A .gpkg dropped anywhere on the window lands here (and opens the panel).
-// Other files dropped outside a drop zone are ignored rather than navigating
-// the page away. Map work is in map/gpkg.js; this owns the DOM only.
+// A .gpkg dropped anywhere on the window lands here (and opens the panel),
+// through the window's drop host (ui/files.js). Map work is in map/gpkg.js;
+// this owns the DOM only.
 // ====================================================================
 import {
   GPKG_STYLE_PROPS,
@@ -19,6 +19,7 @@ import {
   setGpkgVisible,
   setupGpkg,
 } from "../map/gpkg.js";
+import { acceptFiles } from "./files.js";
 import { setStatus } from "./panels.js";
 import { getLayerEntry, layerEntry, layerGroup, layerGroups, removeLayerGroup } from "../map/layers.js";
 
@@ -107,47 +108,17 @@ function syncEntries() {
   }
 }
 
-// The whole window accepts a drop. dragover has to be cancelled everywhere
-// for drop to fire; names aren't readable until the drop itself.
+// A .gpkg dropped anywhere on the window comes here (ui/files.js), even on
+// the run upload zone.
 function setupWindowDrop() {
-  let depth = 0; // dragenter/leave fire per element crossed
-  const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
-  window.addEventListener("dragenter", (e) => {
-    if (!hasFiles(e)) return;
-    depth++;
-    document.body.classList.add("file-dragover");
-  });
-  window.addEventListener("dragleave", (e) => {
-    if (!hasFiles(e)) return;
-    depth = Math.max(0, depth - 1);
-    if (!depth) document.body.classList.remove("file-dragover");
-  });
-  window.addEventListener("dragover", (e) => {
-    if (hasFiles(e)) e.preventDefault();
-  });
-  // Capture phase, so a .gpkg dropped on the run upload zone comes here, not
-  // into the run list.
-  window.addEventListener(
-    "drop",
-    (e) => {
-      depth = 0;
-      document.body.classList.remove("file-dragover");
-      if (!hasFiles(e)) return;
-      const files = [...e.dataTransfer.files];
-      const gpkgs = files.filter(isGpkgFile);
-      if (gpkgs.length === files.length) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-      if (gpkgs.length) {
-        openPanel();
-        addFiles(gpkgs);
-      }
+  acceptFiles({
+    match: isGpkgFile,
+    priority: 10,
+    onDrop: (files) => {
+      openPanel();
+      addFiles(files);
     },
-    true,
-  );
-  // A drop nobody handled must not navigate away to the file.
-  window.addEventListener("drop", (e) => e.preventDefault());
+  });
 }
 
 function openPanel() {

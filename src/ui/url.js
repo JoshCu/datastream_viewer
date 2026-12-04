@@ -75,6 +75,10 @@ export function syncUrl() {
   const keys = [...document.querySelectorAll(".panel[data-url-key]:not(.collapsed)")].map(
     (el) => el.dataset.urlKey,
   );
+  // Keys with no panel (yet): a plugin's, whose panel the host adds once
+  // it's set up, or one that's turned off. Kept as they are.
+  const present = new Set([...document.querySelectorAll(".panel[data-url-key]")].map((el) => el.dataset.urlKey));
+  keys.push(...[...open.value].filter((k) => !present.has(k)));
   // Unchanged (the remembered set on a plain visit): keep the URL plain.
   const same = keys.length === open.value.size && keys.every((k) => open.value.has(k));
   if (!same || open.fromUrl) open.note(keys);

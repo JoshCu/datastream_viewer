@@ -46,6 +46,10 @@
 //     -> result { layers: [{ name, count, kinds, bbox, srs, geojson }] }  (data/workers/gpkg.js)
 //   in  { id, type: "usgsCatalog" }
 //     -> result { fetchedAt, params, sites }           (data/workers/usgscatalog.js)
+//   in  { id, type: "plugin", module, task, … }
+//     -> whatever the plugin's task returns: `module` (a URL) is imported once
+//        and its export `task` called as fn(message, { lib }), where
+//        lib(name) is one of the lazy CDN loaders below (plugins/host.js)
 //   out { id, ok: true,  result }
 //   out { id, ok: false, error }
 // Matrix buffers are transferred, not copied.
@@ -182,6 +186,53 @@ function loadGpkgLibs() {
   return gpkgPromise;
 }
 
+// The lazy loaders, for plugin task modules: `lib("hyparquet")`.
+const LIBS = {
+  jsfive: loadHdf5,
+  parquetWasm: loadParquetWasm,
+  hyparquet: loadHyparquet,
+  zstd: loadZstd,
+  icechunk: loadIcechunk,
+  gpkg: loadGpkgLibs,
+};
+function lib(name) {
+  const load = LIBS[name];
+  if (!load) throw new Error(`No worker library "${name}"`);
+  return load();
+}
+
+const pluginModules = new Map(); // url -> import() promise
+
+// Every typed array (or ArrayBuffer) at the result's top level, or one level
+// into a plain object of them, is transferred rather than copied.
+function transferablesOf(result) {
+  const out = new Set();
+  const add = (v) => {
+    if (v instanceof ArrayBuffer) out.add(v);
+    else if (ArrayBuffer.isView(v) && v.buffer instanceof ArrayBuffer) out.add(v.buffer);
+  };
+  if (result && typeof result === "object") {
+    add(result);
+    for (const v of Object.values(result)) {
+      add(v);
+      if (v && typeof v === "object" && v.constructor === Object) Object.values(v).forEach(add);
+    }
+  }
+  return [...out];
+}
+
+async function runPluginTask(data) {
+  if (!pluginModules.has(data.module)) {
+    const p = import(data.module);
+    pluginModules.set(data.module, p);
+    p.catch(() => pluginModules.delete(data.module));
+  }
+  const mod = await pluginModules.get(data.module);
+  const fn = mod[data.task];
+  if (typeof fn !== "function") throw new Error(`${data.module} has no task ${data.task}`);
+  return fn(data, { lib });
+}
+
 async function parse(url) {
   if (url.endsWith(".parquet")) {
     return parseParquet(url, await loadParquetWasm());
@@ -211,6 +262,11 @@ self.onmessage = async (e) => {
     return;
   }
   try {
+    if (type === "plugin") {
+      const result = await runPluginTask(e.data);
+      self.postMessage({ id, ok: true, result }, transferablesOf(result));
+      return;
+    }
     if (type === "forcingLayout") {
       self.postMessage({ id, ok: true, result: await scanForcingLayout(e.data.source) });
       return;

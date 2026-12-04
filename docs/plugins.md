@@ -1408,13 +1408,40 @@ Each step leaves the app working. Commit per step.
      inline target).
    - This is visible to users. It's worth landing on its own, before any
      plugin moves.
-5. **Host skeleton.**
+5. **Host skeleton.** *(done)*
    - `plugins/host.js` with boot, panel shells, `ctx` basics, entries,
      `whileShown`, slots in the style, `ctx.layers`, plugin worker tasks.
    - The `plugins` component, and plugin rows in the panel menu.
    - The style target registry (`ctx.style`) over today's `STYLE_TARGETS`,
      the window drop host (`ctx.files`) and legends (`ctx.legends`).
    - Wire it from `map/init.js`, with no plugins yet.
+   - As built:
+     - `plugins/index.js` lists `{ id, load, enabled, after? }`, so ids and
+       defaults are known before any manifest loads. Every manifest is
+       imported at boot (they're small), so the panel menu can list plugins
+       that are off.
+     - `layers=` / `open=` imply a plugin only when they came in the URL.
+       `plugins=` takes the explicit and `+`/`-` forms (settings' `decode`
+       now gets the saved-or-default value as a second argument).
+     - Turning a plugin off removes its panel from the sidebar (the menu
+       lists it as a plugin row), and turning it back on in the same
+       session waits for a reload.
+     - New core modules: `map/settled.js` (the `settled` event),
+       `ui/files.js` (the drop host; gpkg's window handler moved onto it)
+       and `ui/legends.js` (the run registers its legend, and Export draws
+       every visible legend). `registerStyleTarget` in `map/mapstyles.js`
+       keeps the saved values of targets that aren't registered.
+     - `ctx` also has `emit`, `onTimeChange`, `mapControl`, `deck` and
+       `storage`. Not yet: `ctx.dem` (flood and flow keep their own DEM
+       workers until step 9), `ctx.ui.variableControl` (step 7), and the
+       extension points (`clicks`, `hover`, `contextMenu`, `search`,
+       `hydrograph`, `runs`, `claim`), which land with the step that first
+       needs each.
+     - A plugin layer is re-added from its spec after a style change, so
+       paint set at runtime has to be set again (on `style.load`, or
+       through a style target's `apply`).
+     - Track visibility is saved for plugin tracks (`<id>.<key>` in
+       `layers=`); the core's tracks still aren't.
 6. **Pilot: `winds`.** Self-contained after step 0. Proves out the panel
    shell, an entry (its marker), `ctx.contextMenu` and a service.
    **`export`** and **`gpkg`** follow. Both are self-contained apart from

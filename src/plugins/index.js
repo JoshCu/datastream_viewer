@@ -1,0 +1,10 @@
+// ====================================================================
+// The plugins the app knows, in sidebar order (docs/plugins.md). Each is
+//   { id, load: () => import("./<id>/index.js"), enabled: true, after? }
+// `load` imports the manifest (small: `setup` is its own lazy import),
+// `enabled` is whether it's on for someone who never chose, and `after` is
+// the id of the sidebar panel its panel goes after (default: the end).
+// The ids are known before any manifest loads, so the `plugins` setting can
+// resolve at boot.
+// ====================================================================
+export default [];

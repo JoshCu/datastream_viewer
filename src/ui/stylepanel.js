@@ -5,7 +5,15 @@
 // window (ui/stylewindow.js, a layers-menu gear) shows one target at a time
 // with the same controls.
 // ====================================================================
-import { STYLE_TARGETS, isStyleDefault, resetStyle, setStyleValue, setupMapStyles, styleValues } from "../map/mapstyles.js";
+import {
+  STYLE_TARGETS,
+  isStyleDefault,
+  onStyleTargetsChange,
+  resetStyle,
+  setStyleValue,
+  setupMapStyles,
+  styleValues,
+} from "../map/mapstyles.js";
 import { GPKG_STYLE_PROPS, listGpkgs, onGpkgChange, setGpkgLayerStyle } from "../map/gpkg.js";
 
 const $ = (id) => document.getElementById(id);
@@ -167,4 +175,6 @@ export function setupStylePanel() {
   };
   onGpkgChange(renderGpkg);
   renderGpkg();
+  // A plugin's targets come and go (ctx.style.target).
+  onStyleTargetsChange(refreshStylePanel);
 }

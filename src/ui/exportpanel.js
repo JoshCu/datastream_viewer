@@ -2,10 +2,10 @@
 // Export panel: pick an area (drag a box, or take the view), a zoom, and the
 // map furniture, then render it to a PNG through map/export.js.
 // ====================================================================
-import { map, state } from "../state.js";
+import { map } from "../state.js";
 import { CORNERS, composeExport, exportSize, maxExportSide, renderMapImage } from "../map/export.js";
 import { FRAMES, frameByKey, frameGrid, stepLabel } from "../map/exportgrid.js";
-import { runColors } from "./colormap.js";
+import { visibleLegends } from "./legends.js";
 import { setStatus } from "./panels.js";
 
 const $ = (id) => document.getElementById(id);
@@ -217,14 +217,9 @@ function setupDrawing() {
 
 // ---- Render ----------------------------------------------------------------
 
-function legendSpec() {
-  if (!state.data) return null;
-  return {
-    title: $("legendTitle")?.textContent ?? "",
-    min: $("legendMin")?.textContent ?? "",
-    max: $("legendMax")?.textContent ?? "",
-    colors: runColors(),
-  };
+// Every legend on the map now (ui/legends.js), as plain values.
+function legendSpecs() {
+  return visibleLegends().map(({ title, min, max, colors }) => ({ title, min: String(min), max: String(max), colors }));
 }
 
 async function render() {
@@ -238,7 +233,7 @@ async function render() {
     gridStep: gridStepValue(),
     north: $("exportNorth").checked,
     scale: $("exportScale").checked,
-    legend: $("exportLegend").checked ? legendSpec() : null,
+    legends: $("exportLegend").checked ? legendSpecs() : [],
     northPos: $("exportNorthPos").value,
     scalePos: $("exportScalePos").value,
     legendPos: $("exportLegendPos").value,

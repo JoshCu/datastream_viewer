@@ -199,13 +199,14 @@ src/
   state.js                    mutable singletons: state, s3State, and the map instance
   units.js                    flow display units (m³/s or ft³/s), remembered in localStorage
   map/
-    basemap-style.js          merges the hydrofabric layers into the base style
+    basemap-style.js          merges the hydrofabric layers into the base style, with the plugin slots
     init.js                   creates the map, binds map + DOM event listeners
     paint.js                  results paint expression + per-reach feature-state
     grid.js                   a gridded (qkrig) run's cells as a GeoJSON fill layer
     statepainter.js           on-screen feature-state painter (reaches + catchments)
     interactions.js           hover tooltip, click info, catchment click, upstream highlight; base + network layer entries
     layers.js                 layer entries + groups (the layers menu's rows), on the `layers` setting
+    settled.js                "the camera stopped moving": the first idle after a move
     deck.js                   deck.gl loader + one MapboxOverlay per mode (NEXRAD, flow particles)
     credits.js                the map's attribution, plus a credit per overlay on show
     search.js                 search box + suggestions: gages, river groups, catchments
@@ -266,7 +267,9 @@ src/
     sharepanel.js             Share popover: pick settings, copy a link to this view
     layersmenu.js             the layers menu at the map's bottom left: an eye per layer entry
     stylewindow.js            one style target's controls in a centred window (a layers-menu gear)
-    panelsettings.js          show/hide + reorder the panels (the `panels` setting)
+    panelsettings.js          show/hide + reorder the panels (the `panels` setting); plugin on/off switches
+    files.js                  the window's file-drop host: each dropped file to its acceptor
+    legends.js                the map's key: every visible colour ramp (Export draws them)
     overlaytooltip.js         forcing / rainfall / HUC hover tooltip + catchment / cell outline
     colormap.js               colour-map picker shared by the run and forcing panels
     time.js                   setTimeIndex() + current-timestep readout
@@ -288,6 +291,9 @@ src/
     sliders.js                range inputs bound to settings keys, kept in step across panels
     exportpanel.js            Export Image panel: area, zoom, frame, grid, furniture corners
     annotatepanel.js          Annotate panel: tools, style of the selected / next mark, undo, GeoJSON
+  plugins/
+    host.js                   the plugin host: boot, panels, ctx (docs/plugins.md)
+    index.js                  the plugins the app knows, in sidebar order (none yet)
   annotate/
     store.js                  annotations as GeoJSON features, selection, undo/redo, saved in localStorage
     layers.js                 the annotation source + layers, arrowheads, picking

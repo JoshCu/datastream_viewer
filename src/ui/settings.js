@@ -91,7 +91,9 @@ const setEq = (a, b) => a.size === b.size && [...a].every((k) => b.has(k));
 //             of strings (null to leave one out) matching `params`; omit
 //             for plain strings
 //   decode    the reverse (a string, or an array matching `params`);
-//             throw or return undefined if malformed
+//             throw or return undefined if malformed. A URL value's decode
+//             gets the saved-or-default value too, for a relative form
+//             (plugins=+nexrad,-sim)
 //   params    query parameter names, when not just [key] (bucket + path)
 //   remember  save app changes to localStorage (default true)
 //   merge     "keys": a Set of keys saved per key (see above)
@@ -125,6 +127,32 @@ export function setting(opts) {
   const same = (a, b) =>
     isSet ? setEq(a, b) : a === b || JSON.stringify(toParams(a)) === JSON.stringify(toParams(b));
 
+  // What's saved (or the legacy value), decoded; undefined if nothing.
+  const fromStore = () => {
+    if (!remember) return undefined;
+    let saved = readStore()[key];
+    if (saved === undefined && legacy) {
+      saved = legacy();
+      if (saved !== undefined) writeStored(key, saved);
+    }
+    if (saved === undefined) return undefined;
+    try {
+      if (!isSet) return decode(saved);
+      if (!saved || typeof saved !== "object") return undefined;
+      const v = new Set(def);
+      for (const [k, on] of Object.entries(saved)) {
+        if (on) v.add(k);
+        else v.delete(k);
+      }
+      return v;
+    } catch {
+      return undefined;
+    }
+  };
+  const stored = fromStore();
+  // The value a URL value may be relative to (plugins=+nexrad).
+  const base = () => (stored !== undefined ? stored : isSet ? new Set(def) : def);
+
   // Where it starts.
   let fromUrl = false;
   let value;
@@ -133,7 +161,7 @@ export function setting(opts) {
     if (params.some((p) => sp.has(p))) {
       const raw = params.map((p) => sp.get(p));
       try {
-        const v = decode(params.length === 1 ? raw[0] : raw);
+        const v = decode(params.length === 1 ? raw[0] : raw, base());
         if (v !== undefined) {
           value = isSet ? new Set(v) : v;
           fromUrl = true;
@@ -144,30 +172,7 @@ export function setting(opts) {
       if (!fromUrl) console.warn(`Ignoring malformed ${params.join("/")} in the URL`);
     }
   }
-  if (!fromUrl && remember) {
-    let saved = readStore()[key];
-    if (saved === undefined && legacy) {
-      saved = legacy();
-      if (saved !== undefined) writeStored(key, saved);
-    }
-    if (saved !== undefined) {
-      try {
-        if (isSet) {
-          if (saved && typeof saved === "object") {
-            value = new Set(def);
-            for (const [k, on] of Object.entries(saved)) {
-              if (on) value.add(k);
-              else value.delete(k);
-            }
-          }
-        } else {
-          value = decode(saved);
-        }
-      } catch {
-        value = undefined;
-      }
-    }
-  }
+  if (!fromUrl) value = stored;
   if (value === undefined) value = isSet ? new Set(def) : def;
 
   const current = () => opts.live?.() ?? value;

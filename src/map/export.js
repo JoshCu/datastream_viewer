@@ -246,8 +246,8 @@ function edgeLabels(ctx, lines, edge, place, minGap) {
 }
 
 // Compose the final image: `image` from renderMapImage plus the options
-// { title, frame, grid, crs, gridStep, north, scale, legend, shadow,
-//   northPos, scalePos, legendPos } (legend: see legendBox; *Pos: a CORNERS
+// { title, frame, grid, crs, gridStep, north, scale, legends, shadow,
+//   northPos, scalePos, legendPos } (legends: [see legendBox]; *Pos: a CORNERS
 // key; crs: an exportgrid.js FRAMES key; gridStep in the frame's units, or
 // null for automatic).
 export function composeExport(image, bounds, zoom, opts) {
@@ -370,7 +370,9 @@ export function composeExport(image, bounds, zoom, opts) {
   const items = [];
   if (opts.north) items.push({ ...northArrow(opts.shadow), corner: opts.northPos ?? "tr" });
   if (opts.scale) items.push({ ...scaleBar(bounds, zoom, Math.min(200, width / 4), opts.shadow), corner: opts.scalePos ?? "bl" });
-  if (opts.legend) items.push({ ...legendBox(opts.legend, opts.shadow), corner: opts.legendPos ?? "br" });
+  for (const legend of opts.legends ?? []) {
+    items.push({ ...legendBox(legend, opts.shadow), corner: opts.legendPos ?? "br" });
+  }
   placeFurniture(ctx, items, mx, my, width, height);
   return out;
 }

@@ -32,6 +32,15 @@ import { BASE_FLOWPATH_PAINT, BASE_NWM_PAINT, withHover } from "./flowpathstyle.
 
 // Fade orders in progressively instead of popping. Both networks thin by
 // order at low zoom on roughly the same schedule.
+// Slot layers: empty, never-drawn layers that mark a depth in the style, so
+// a plugin can add its layers there without knowing the core's layer ids
+// (ctx.layers.add(spec, "under-rivers"), plugins/host.js). A layer added to
+// a slot goes just below the slot's marker, so later additions sit above
+// earlier ones.
+export const SLOTS = ["dem", "under-rivers", "over-catchments", "boundaries", "points", "point-labels", "top"];
+export const slotLayer = (slot) => `slot-${slot}`;
+const slot = (name) => ({ id: slotLayer(name), type: "background", layout: { visibility: "none" } });
+
 export const ORDER_FADE_OPACITY = [
   "interpolate", ["linear"], ["zoom"],
   1.3, 0,
@@ -144,6 +153,7 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
 
     },
     layers: [
+      slot("dem"),
       {
         // Flood water (ui/floodpanel.js): the DEM tinted below the water
         // level, under everything else of ours so rivers and gages stay on
@@ -196,6 +206,7 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
       // HUC boundaries, under the rivers, with the coarsest on top where
       // levels share a line.
       ...HUC_LEVELS.toReversed().flatMap(hucLayers),
+      slot("under-rivers"),
       {
         id: "flowpaths",
         type: "line",
@@ -294,6 +305,7 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
         },
         filter: HIDDEN_FILTER,
       },
+      slot("over-catchments"),
       {
         // Outline of the catchment shown in the forcing plot.
         id: "forcing-selected",
@@ -345,6 +357,7 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
         source: HOVER_CELL_SOURCE,
         paint: { "line-color": "#ffffff", "line-width": 2 },
       },
+      slot("boundaries"),
       {
         id: "hills",
         type: "hillshade",
@@ -393,6 +406,7 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
           ],
         },
       },
+      slot("points"),
       {
         // Soft halo drawn beneath the hovered gage dot; invisible otherwise.
         id: "conus_gages_glow",
@@ -502,6 +516,7 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
           "text-halo-width": 1.5,
         },
       },
+      slot("point-labels"),
       {
         // Ring around the gage found by the search box (map/search.js).
         id: SEARCH_POINT_LAYER,
@@ -545,6 +560,7 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
         )
         .map(boostTextHalo),
       ...hydrofabric_map_data.overlayLayers,
+      slot("top"),
     ],
   };
 }

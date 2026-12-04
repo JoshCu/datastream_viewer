@@ -79,6 +79,9 @@ import { syncCredits } from "./credits.js";
 import { invalidateRainView, rainDivideTileLoaded, restoreRainAfterStyle } from "../rain/rain.js";
 import { setupRainPanel } from "../ui/rainpanel.js";
 import { setupOverlayTooltip } from "../ui/overlaytooltip.js";
+import { setupFileDrops } from "../ui/files.js";
+import { watchSettled } from "./settled.js";
+import { bootPlugins } from "../plugins/host.js";
 
 
 // maplibregl and pmtiles are globals provided by CDN scripts in index.html.
@@ -138,6 +141,7 @@ export function init() {
     zoomLevelsToOverscale: undefined,
   });
   setMap(map);
+  watchSettled();
   syncCredits();
   map.on("style.load", restoreRainAfterStyle);
   addImageResolver(addGageIcon);
@@ -271,6 +275,10 @@ export function init() {
   setupBrush();
   setupSimRain();
   setupOverlayTooltip();
+  setupFileDrops();
+
+  // Last: plugins build on everything above (docs/plugins.md).
+  bootPlugins().catch((err) => console.error("Plugins failed to boot", err));
 }
 
 function setupEventListeners() {

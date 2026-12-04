@@ -349,6 +349,45 @@ body {
     opacity: 0.5;
 }
 
+/* A plugin's enabled switch (plugins/host.js), and the rows of plugins
+   with no panel in the sidebar. */
+.panel-settings-plugin {
+    flex: none !important;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: var(--space-sm);
+}
+
+.panel-settings-tag {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.panel-settings-plugin input:not(:checked) ~ * {
+    opacity: 1;
+}
+
+.panel-settings-plugin-row {
+    padding-left: 28px;
+}
+
+.panel-settings-name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    height: 30px;
+}
+
+.panel-settings-name svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: var(--text-secondary);
+}
+
 /* Share popover (ui/sharepanel.js): the panel menu's look, a row per setting
    with a summary of its value, and the link. */
 #shareList {

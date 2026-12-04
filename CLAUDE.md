@@ -222,6 +222,42 @@ rendered for catchment clicks and viewport queries. The run's eye hides its
 colouring (`setRunColouring` in `map/paint.js`; the network's entry hides the
 lines). Track visibility isn't saved yet.
 
+### The plugin host (`plugins/host.js`)
+
+The migration in `docs/plugins.md` moves each mode into `src/plugins/<id>/`.
+`plugins/index.js` lists the known plugins (`{ id, load, enabled, after? }`,
+none yet); `bootPlugins()` runs last in `init()`. The `plugins` setting
+(`merge: "keys"`) says which are on: `plugins=a,b` is exactly those,
+`plugins=+a,-b` edits the receiver's set (settings' `decode(s, base)`), and a
+link's `layers=<id>.x` / `open=<id>` turns a plugin on for that visit
+without saving it. The host imports every manifest, drops plugins whose
+`requires` are off, sorts by `requires`/`optional`, builds each panel shell
+(`<id>Panel`, `data-url-key=<id>`, `panel.html` fetched into `.panel-body`,
+`panel.css` linked; `makeCollapsible` + the panel menu's `addPanel`), then
+calls `setup(ctx)`. The panel menu lists every plugin with an enabled switch:
+on loads it now (with what it requires); off hides its panel, entries,
+tracks, layers, style targets, legends, drop acceptors, deck layers and
+credit (with what requires it), and it's gone at the next reload.
+
+What `ctx` maps to: entries are `layerEntry` keyed `<id>.<key>` in a group
+per plugin, with `whileShown.onMap/on` (attached on show, detached on hide);
+`ctx.layers.add(spec, slot)` puts a layer just under a **slot layer**
+(`SLOTS` in `map/basemap-style.js`: empty `background` layers marking dem,
+under-rivers, over-catchments, boundaries, points, point-labels, top), and
+every plugin layer and source is re-added from its spec on `style.load`;
+tracks are keyed `<id>.<key>` and their eye is saved in `layers=`;
+`ctx.style.target` is `registerStyleTarget` (`map/mapstyles.js`, keyed
+`<id>.<key>`; saved values of targets not registered are kept);
+`ctx.files.accept` is `acceptFiles` (`ui/files.js`, the window's capture-phase
+drop host, which gpkg uses too); `ctx.legends.add` is `addLegend`
+(`ui/legends.js`; the run registers one, and Export draws every visible one);
+`ctx.worker.run(task, msg)` sends `{ type: "plugin", module, task }` to the
+parse pool, which `import()`s the manifest's `workerTasks[task]` once and calls
+it as `fn(msg, { lib })` (`lib("hyparquet")` etc. are the lazy CDN loaders);
+`ctx.onMap("settled", fn)` is `onSettled` (`map/settled.js`). Services:
+`setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
+`peekPlugin(id)`.
+
 ### Panel settings (`ui/panelsettings.js`)
 
 The sidebar header's menu shows/hides and reorders the panels, saved as the

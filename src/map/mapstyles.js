@@ -1,11 +1,13 @@
 // ====================================================================
-// User style choices for the map's own layers: one declarative entry per
-// target, each with its controls' defaults and an apply(values) that paints
-// them. Saved as the `styles` setting (ui/settings.js) and re-applied after
-// a style load.
+// User style choices for the map's own layers: a registry of targets, each
+// with its controls' defaults and an apply(values) that paints them. Saved as
+// the `styles` setting (ui/settings.js) and re-applied after a style load.
 //
-// GeoPackage tables are styled through map/gpkg.js (setGpkgLayerStyle),
-// per session, since a package's tables only exist while it's loaded.
+// The core's targets are STYLE_TARGETS' first entries; plugins add theirs at
+// runtime through ctx.style.target (plugins/host.js → registerStyleTarget),
+// keyed "<plugin>.<key>". A `session: true` target isn't saved (a
+// GeoPackage table, whose package only exists while it's loaded).
+// GeoPackage tables are still styled through map/gpkg.js for now.
 //
 // A target with a `group` is listed under that group's heading in the panel
 // (the HUC levels), as the plugin spec lists targets by owner.
@@ -90,8 +92,11 @@ const defaults = (t) => Object.fromEntries(Object.entries(t.props).map(([k, p]) 
 // is kept, so a changed default still reaches everyone who never touched that
 // control.
 function changedValues() {
-  const out = {};
+  // Saved values of targets that aren't registered (a plugin turned off) are
+  // kept as they are.
+  const out = Object.fromEntries(Object.entries(saved).filter(([k]) => !STYLE_TARGETS.some((t) => t.key === k)));
   for (const t of STYLE_TARGETS) {
+    if (t.session) continue;
     const d = defaults(t);
     const changed = Object.entries(values[t.key]).filter(([k, v]) => v !== d[k]);
     if (changed.length) out[t.key] = Object.fromEntries(changed);
@@ -113,7 +118,7 @@ const styles = setting({
   },
   summary: (v) => {
     const keys = Object.keys(v);
-    const names = STYLE_TARGETS.filter((t) => keys.includes(t.key)).map((t) => t.label);
+    const names = keys.map((k) => STYLE_TARGETS.find((t) => t.key === k)?.label ?? k);
     return keys.length ? `${keys.length} changed (${names.join(", ")})` : "defaults";
   },
   // Before the store: the same object under "mapStyles".
@@ -128,11 +133,40 @@ const styles = setting({
   },
 });
 
-const saved = styles.value;
+let saved = styles.value;
 const values = Object.fromEntries(STYLE_TARGETS.map((t) => [t.key, { ...defaults(t), ...saved[t.key] }]));
+const listeners = new Set();
 
 function save() {
   styles.set(changedValues());
+  saved = styles.value;
+}
+
+// fn(): a target was registered or removed (the Map Styles panel relists).
+export function onStyleTargetsChange(fn) {
+  listeners.add(fn);
+}
+
+const targetsChanged = () => listeners.forEach((fn) => fn());
+
+// Add a target at runtime: { key, label, hint?, group?, props, apply,
+// session? }. Its saved values (unless `session`) apply now if the style has
+// loaded, and after every style load. Returns { remove() }.
+export function registerStyleTarget(t) {
+  if (STYLE_TARGETS.some((x) => x.key === t.key)) throw new Error(`Style target ${t.key} registered twice`);
+  STYLE_TARGETS.push(t);
+  values[t.key] = { ...defaults(t), ...(t.session ? {} : saved[t.key]) };
+  if (map?.style?._loaded) t.apply(values[t.key]);
+  targetsChanged();
+  return {
+    remove() {
+      const i = STYLE_TARGETS.indexOf(t);
+      if (i < 0) return;
+      STYLE_TARGETS.splice(i, 1);
+      delete values[t.key];
+      targetsChanged();
+    },
+  };
 }
 
 export const styleValues = (key) => values[key];

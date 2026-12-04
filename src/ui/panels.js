@@ -9,6 +9,7 @@ import { fillColormapSelect, runColormapId, runColors } from "./colormap.js";
 import { initialOpenPanels, openFromLink, savePanelOpen, syncUrl } from "./url.js";
 import { displayUnits, toDisplay } from "../units.js";
 import { colorDataset } from "../map/viewrange.js";
+import { addLegend } from "./legends.js";
 
 // Makes the whole title bar of every panel that has a `.panel-collapse-toggle`
 // button collapse/expand its ancestor `.panel` (data-source panels like S3
@@ -21,21 +22,26 @@ import { colorDataset } from "../map/viewrange.js";
 export function initCollapsiblePanels() {
   const toOpen = initialOpenPanels();
   document.querySelectorAll(".panel-collapse-toggle").forEach((btn) => {
-    const title = btn.closest(".panel-title");
-    const panel = title.closest(".panel");
-    if (toOpen.has(panel.dataset.urlKey)) {
-      panel.classList.remove("collapsed");
-      if (openFromLink()) highlightPanel(panel);
-    }
-    title.addEventListener("click", () => {
-      panel.classList.toggle("collapsed");
-      panel.classList.remove("url-highlight");
-      if (panel.dataset.urlKey) savePanelOpen(panel.dataset.urlKey, !panel.classList.contains("collapsed"));
-      syncUrl();
-    });
+    makeCollapsible(btn.closest(".panel"), toOpen);
   });
   // No syncUrl() here: setupS3Browser still has to read bucket/path, and its
   // first breadcrumb update normalizes the URL.
+}
+
+// One panel's title collapses and expands it; open now if `toOpen` has its
+// key. Also used for plugin panels (plugins/host.js), added after the rest.
+export function makeCollapsible(panel, toOpen = initialOpenPanels()) {
+  const title = panel.querySelector(".panel-title");
+  if (toOpen.has(panel.dataset.urlKey)) {
+    panel.classList.remove("collapsed");
+    if (openFromLink()) highlightPanel(panel);
+  }
+  title.addEventListener("click", () => {
+    panel.classList.toggle("collapsed");
+    panel.classList.remove("url-highlight");
+    if (panel.dataset.urlKey) savePanelOpen(panel.dataset.urlKey, !panel.classList.contains("collapsed"));
+    syncUrl();
+  });
 }
 
 function highlightPanel(panel) {
@@ -94,6 +100,26 @@ export function updateDataInfo() {
   document.getElementById("refTime").textContent =
     typeof refTime === "string" ? refTime.substring(0, 10) : "N/A";
 }
+
+// The run's legend in the map's key (ui/legends.js), read off the panel's
+// own legend so the two always agree.
+const legendText = (id) => document.getElementById(id)?.textContent ?? "";
+addLegend({
+  id: "run",
+  get title() {
+    return legendText("legendTitle");
+  },
+  get min() {
+    return legendText("legendMin");
+  },
+  get max() {
+    return legendText("legendMax");
+  },
+  get colors() {
+    return runColors();
+  },
+  visible: () => !!state.data,
+});
 
 export function updateLegend() {
   if (!state.data) return;

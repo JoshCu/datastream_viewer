@@ -12,6 +12,12 @@
 // opens (a link's `open=`, the context menu's winds, erosion opening flow) shows
 // while it's open, and goes away again when collapsed; see .panel-hidden in
 // main.css. The checkbox keeps showing the preference.
+//
+// Plugin panels (plugins/host.js) are added once their plugin is set up
+// (addPanel) and take their place in the saved layout like any other. Every
+// plugin also gets an "enabled" switch on its row; one that's off, or has no
+// panel, is listed after the panels. The host supplies those rows'
+// facts and acts on the switch (setPluginRows).
 // ====================================================================
 import { setting } from "./settings.js";
 
@@ -104,6 +110,79 @@ function panelName(panel) {
   return text ? text.textContent.trim() : panel.id;
 }
 
+// The host's plugin list: { list() -> [{ id, title, icon, enabled, loaded,
+// active, panelId }], setEnabled(id, on) }.
+let plugins = { list: () => [], setEnabled: () => {} };
+
+export function setPluginRows(provider) {
+  plugins = provider;
+  if (!$("panelSettings").hidden) buildRows();
+}
+
+// A plugin panel the host just put in the sidebar: its place in the saved
+// layout, or where it was put.
+export function addPanel(panel) {
+  if (!defaultOrder.includes(panel.id)) {
+    const prev = panel.previousElementSibling;
+    const at = prev ? defaultOrder.indexOf(prev.id) + 1 : 0;
+    defaultOrder.splice(at, 0, panel.id);
+  }
+  applySavedLayout();
+}
+
+// What a plugin row says: on and running, or what the next reload changes.
+function pluginState(p) {
+  if (p.enabled && p.active) return ["plugin", "Enabled: turn off to drop it from the next reload"];
+  if (p.enabled && p.loaded) return ["on after reload", "Turned back on: it shows again after a reload"];
+  if (p.enabled) return ["plugin", "Enabled"];
+  if (p.loaded) return ["off after reload", "Turned off: gone after a reload"];
+  return ["plugin · off", "Turn on to load it now"];
+}
+
+function pluginSwitch(p) {
+  const wrap = document.createElement("label");
+  wrap.className = "panel-settings-plugin";
+  const [tagText, tip] = pluginState(p);
+  wrap.title = tip;
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.className = "panel-settings-switch";
+  check.checked = p.enabled;
+  check.setAttribute("aria-label", `${p.title} plugin enabled`);
+  check.addEventListener("change", async () => {
+    check.disabled = true;
+    try {
+      await plugins.setEnabled(p.id, check.checked);
+    } finally {
+      buildRows();
+    }
+  });
+  const tag = document.createElement("span");
+  tag.className = "panel-settings-tag";
+  tag.textContent = tagText;
+  wrap.append(tag, check);
+  return wrap;
+}
+
+// A plugin with no panel in the sidebar (off, or panel-less).
+function pluginRow(p) {
+  const row = document.createElement("li");
+  row.className = "panel-settings-row panel-settings-plugin-row";
+  const label = document.createElement("span");
+  label.className = "panel-settings-name";
+  if (p.icon) {
+    const holder = document.createElement("span");
+    holder.innerHTML = p.icon;
+    const svg = holder.querySelector("svg");
+    if (svg) label.append(svg);
+  }
+  const text = document.createElement("span");
+  text.textContent = p.title;
+  label.append(text);
+  row.append(label, pluginSwitch(p));
+  return row;
+}
+
 function buildRow(panel) {
   const name = panelName(panel);
 
@@ -133,11 +212,13 @@ function buildRow(panel) {
   label.append(check, icon, text);
 
   row.append(handle, label);
+  const plugin = plugins.list().find((p) => p.panelId === panel.id);
+  if (plugin) row.append(pluginSwitch(plugin));
   return row;
 }
 
 function commitRowOrder() {
-  applyOrder([...$("panelSettingsList").children].map((row) => row.dataset.panel));
+  applyOrder([...$("panelSettingsList").children].map((row) => row.dataset.panel).filter(Boolean));
   saveLayout();
 }
 
@@ -185,7 +266,10 @@ function setupRowMoves(row, handle) {
 }
 
 function buildRows() {
-  $("panelSettingsList").replaceChildren(...panelElements().map(buildRow));
+  const panels = panelElements();
+  const ids = new Set(panels.map((el) => el.id));
+  const rest = plugins.list().filter((p) => !p.panelId || !ids.has(p.panelId));
+  $("panelSettingsList").replaceChildren(...panels.map(buildRow), ...rest.map(pluginRow));
 }
 
 function setMenuOpen(open) {
