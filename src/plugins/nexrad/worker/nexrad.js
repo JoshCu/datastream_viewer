@@ -188,3 +188,9 @@ export function decodeRecords(buffer, ranges, moment) {
     })),
   };
 }
+
+// The plugin's worker task (ctx.worker.run("decode", …)): one batch of
+// records → { site, cuts }, the cuts' arrays transferred back.
+export function decode({ buffer, ranges, moment }) {
+  return decodeRecords(buffer, ranges, moment);
+}

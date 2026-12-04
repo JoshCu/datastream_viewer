@@ -67,27 +67,6 @@ export const forcingState = {
   busy: false,
 };
 
-// NEXRAD Level II point cloud (src/nexrad/). Drawn by a deck.gl overlay,
-// independent of both the t-route run and the forcings.
-// Several radars can be shown at once; product, tilt and display settings are
-// shared by all of them.
-export const nexradState = {
-  // One per station row: { key, icao, scans: [{ key, url, time }], index,
-  // volume, url, points, … }. `index` is the scan picked in the row, `url`
-  // the one `volume` ({ icao, site, time, moment, cuts: [{ angle, x, y, z, v }] })
-  // came from; `points` is its built point cloud (nexrad/layer.js).
-  radars: [],
-  locked: false, // stepping one radar snaps the others to its time
-  hidden: false, // the panel's icon has hidden the point clouds
-  product: "REF",
-  threshold: 20,
-  tilt: null, // elevation angle (each radar draws its nearest cut), or null for every tilt
-  exaggeration: 4,
-  pointSize: 2,
-  opacity: 0.8,
-  fade: 0, // alpha = t^fade, t = value's position from threshold to max; 0 = off
-};
-
 // Flow particles (src/flow/, ui/flowpanel.js): surface runoff traced down the
 // DEM. The panel's settings; `field` is the routed DEM mosaic the particles
 // move on (flow/field.js), null until the first one lands.

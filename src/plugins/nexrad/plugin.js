@@ -1,23 +1,21 @@
 // ====================================================================
-// NEXRAD panel: one date picker, then a station → scan row per radar, a lock
+// The NEXRAD plugin's panel: one date picker, then a station → scan row per radar, a lock
 // that steps them together, and the shared product/tilt/threshold and
-// point-cloud display sliders. Listings and loads go through
-// nexrad/source.js; drawing through nexrad/layer.js.
+// point-cloud display sliders. Listings and loads go through source.js;
+// drawing through layer.js; the station dots are sites.js.
 //
 // Locked, stepping (or picking a scan on) a row moves that row, then every
 // other row jumps to its scan nearest the new time — which can be the scan
 // it's already on, since the radars don't scan in step.
 // ====================================================================
-import { map, nexradState } from "../state.js";
-import { TIMELINE_COLORS } from "../config.js";
-import { layerEntry, layerGroup } from "../map/layers.js";
-import { registerTimelineTracks, syncTimeline } from "./timeline.js";
-import { setStatus } from "./panels.js";
-import { PRODUCTS, legendCss } from "../nexrad/products.js";
-import { listStations, listScans, loadVolume, forgetStation, SAME_TILT_DEG } from "../nexrad/source.js";
-import { rebuildNexrad, renderNexrad, refadeNexrad } from "../nexrad/layer.js";
-import { showSites, styleSites, stationCoords } from "../nexrad/sites.js";
+import { TIMELINE_COLORS } from "../../config.js";
+import { nexradState } from "./state.js";
+import { PRODUCTS, legendCss } from "./products.js";
+import { listStations, listScans, loadVolume, forgetStation, SAME_TILT_DEG, setupSource } from "./source.js";
+import { rebuildNexrad, renderNexrad, refadeNexrad, setupLayer } from "./layer.js";
+import { setupSites, showSites, styleSites, stationCoords } from "./sites.js";
 
+let ctx = null;
 const $ = (id) => document.getElementById(id);
 const STATIONS_KEY = "nexradStations";
 const OLD_STATION_KEY = "nexradStation"; // the single pick, before rows
@@ -37,7 +35,7 @@ let active = null; // the radar whose controls were used last; locked steps foll
 const progress = new Map(); // radar.key → text
 const errors = new Map();
 
-const status = (kind, text) => setStatus(kind, text, "nexrad");
+const status = (kind, text) => ctx.status(kind, text);
 const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10);
 const clock = (ms) => `${new Date(ms).toISOString().slice(11, 19)}Z`;
 const live = (radar) => radars.includes(radar);
@@ -102,7 +100,7 @@ function summary() {
 }
 
 function renderStatus() {
-  syncTimeline();
+  ctx.time.sync();
   if (progress.size) status("loading", [...progress.values()].join("\n"));
   else if (errors.size) status("error", [...errors.values()].join("\n"));
   else summary();
@@ -261,7 +259,7 @@ async function showScan(radar, url) {
     await rebuildNexrad(syncTilts() ? radars : [radar]);
     if (seq !== radar.seq) return;
     $("nexradControls").style.display = "";
-    if (first) map.flyTo({ center: [volume.site.lon, volume.site.lat], zoom: 7, pitch: 60 });
+    if (first) ctx.map.flyTo({ center: [volume.site.lon, volume.site.lat], zoom: 7, pitch: 60 });
   } catch (err) {
     if (seq === radar.seq) errors.set(radar.key, `${icao}: ${err.message}`);
   } finally {
@@ -341,7 +339,7 @@ async function setStation(radar, id) {
   radar.icao = id;
   redrawAfterUnload();
   const at = stationCoords(id);
-  if (at) map.easeTo({ center: at });
+  if (at) ctx.map.easeTo({ center: at });
   if (!(await refreshScans(radar))) return;
   const lead = [active, ...radars].find((r) => r && r !== radar && timeOf(r) != null);
   if (nexradState.locked && lead) pickScan(radar, closest(radar.scans, timeOf(lead)));
@@ -493,21 +491,25 @@ function bindSlider(id, key, fmt, apply) {
   });
 }
 
-export function setupNexradPanel() {
-  const panel = $("nexradPanel");
+export default function setup(c) {
+  ctx = c;
+  setupSource(ctx);
+  setupLayer(ctx);
+  setupSites(ctx, pickStation);
   // A row per radar on the map. Each scan is a separate download, so these
-  // don't follow the playhead: a click picks one.
-  registerTimelineTracks(() =>
+  // don't follow the playhead: a click picks one. One eye for every radar's
+  // points, saved once (`saveAs`).
+  ctx.time.tracks(() =>
     radars
       .filter((r) => r.volume && r.scans.length)
       .map((r) => ({
         key: `radar:${r.key}`,
+        saveAs: "radars",
         label: r.icao,
         detail: `NEXRAD ${r.icao}`,
         color: TIMELINE_COLORS.radar,
         times: r.scans.map((s) => s.time),
         index: () => r.index,
-        // One switch for every radar's points.
         visible: () => !nexradState.hidden,
         setVisible: (on) => {
           nexradState.hidden = !on;
@@ -536,21 +538,19 @@ export function setupNexradPanel() {
     listed = true;
     refreshStations();
   };
-  layerGroup({ id: "nexrad", label: "NEXRAD", order: 45 });
-  layerEntry({
-    key: "nexrad.stations",
+  ctx.layers.entry({
+    id: "stations",
     label: "Radar stations",
-    group: "nexrad",
     show: () => {
-      showSites(true, pickStation);
+      showSites(true);
       listOnce();
     },
-    hide: () => showSites(false, pickStation),
+    hide: () => showSites(false),
   });
   const onOpen = () => {
-    if (!panel.classList.contains("collapsed")) listOnce();
+    if (ctx.isOpen()) listOnce();
   };
-  panel.querySelector(".panel-title").addEventListener("click", () => setTimeout(onOpen));
+  ctx.on(ctx.root.querySelector(".panel-title"), "click", () => setTimeout(onOpen));
   onOpen();
 
   $("nexradDate").addEventListener("change", () => refreshStations());

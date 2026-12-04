@@ -14,8 +14,6 @@
 //     -> result { ids, variables, skipped, stats }        (data/workers/forcing.js)
 //   in  { id, type: "forcingRows", source, variables, rows, withTime }
 //     -> result { rows, nTimes, blocks, time, stats }
-//   in  { id, type: "nexrad", buffer, ranges, moment }
-//     -> result { site, cuts }                         (data/workers/nexrad.js)
 //   in  { id, type: "hfIndex" }
 //     -> result { nums, rows }                          (data/workers/hfindex.js)
 //   in  { id, type: "hfIndexRow", row }
@@ -57,7 +55,6 @@ import { parseNetCDF, parseNetCDFBuffer } from "./parsers/netcdf.js";
 import { parseParquet, parseParquetBuffer } from "./parsers/parquet.js";
 import { mergeDatasets, computeAllBounds } from "./merge.js";
 import { scanForcingLayout, fetchForcingRows } from "./forcing.js";
-import { decodeRecords } from "./nexrad.js";
 import { scanCatchmentIndex, readIndexRow } from "./hfindex.js";
 import { readHucNames, readHucBounds } from "./hucindex.js";
 import { fetchUsgsCatalog } from "./usgscatalog.js";
@@ -205,17 +202,15 @@ const pluginModules = new Map(); // url -> import() promise
 // into a plain object of them, is transferred rather than copied.
 function transferablesOf(result) {
   const out = new Set();
-  const add = (v) => {
+  // Through plain objects and arrays (NEXRAD's cuts: [{ x, y, z, v }]),
+  // a few levels down.
+  const walk = (v, depth) => {
     if (v instanceof ArrayBuffer) out.add(v);
     else if (ArrayBuffer.isView(v) && v.buffer instanceof ArrayBuffer) out.add(v.buffer);
+    else if (depth > 0 && v && typeof v === "object" && (Array.isArray(v) || v.constructor === Object))
+      for (const x of Array.isArray(v) ? v : Object.values(v)) walk(x, depth - 1);
   };
-  if (result && typeof result === "object") {
-    add(result);
-    for (const v of Object.values(result)) {
-      add(v);
-      if (v && typeof v === "object" && v.constructor === Object) Object.values(v).forEach(add);
-    }
-  }
+  walk(result, 4);
   return [...out];
 }
 
@@ -272,12 +267,6 @@ self.onmessage = async (e) => {
     if (type === "forcingRows") {
       const result = await fetchForcingRows(e.data);
       const transfer = Object.values(result.blocks).map((b) => b.buffer);
-      self.postMessage({ id, ok: true, result }, transfer);
-      return;
-    }
-    if (type === "nexrad") {
-      const result = decodeRecords(e.data.buffer, e.data.ranges, e.data.moment);
-      const transfer = result.cuts.flatMap((c) => [c.x.buffer, c.y.buffer, c.z.buffer, c.v.buffer]);
       self.postMessage({ id, ok: true, result }, transfer);
       return;
     }

@@ -7,9 +7,14 @@
 // shared parse-worker pool, since bzip2 decoding dominates the load. The
 // workers return per-cut gate arrays, merged below.
 // ====================================================================
-import { listS3All, objectUrl } from "../s3/client.js";
-import { runTask } from "../data/loader.js";
-import { splitRecords } from "../data/workers/nexrad.js";
+import { listS3All, objectUrl } from "../../s3/client.js";
+import { splitRecords } from "./worker/nexrad.js";
+
+let run = null; // ctx.worker.run
+
+export function setupSource(ctx) {
+  run = ctx.worker.run;
+}
 
 export const NEXRAD_BUCKET = "unidata-nexrad-level2";
 
@@ -163,7 +168,7 @@ export async function loadVolume(url, moment, onProgress) {
   const n = Math.min(records.length, Math.max(2, (navigator.hardwareConcurrency || 4) - 1));
   const parts = await Promise.all(
     batches(cached.bytes, records, n).map(({ buffer, ranges }) =>
-      runTask({ type: "nexrad", buffer, ranges, moment }, [buffer]),
+      run("decode", { buffer, ranges, moment }, [buffer]),
     ),
   );
   const site = parts.find((p) => p.site)?.site;

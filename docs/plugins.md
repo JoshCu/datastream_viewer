@@ -1491,9 +1491,17 @@ Each step leaves the app working. Commit per step.
      (`stepTotals()` in `data/access.js`, shared with the run's clip).
      `ui/runpanel.js` is the Run panel; `panels.js` keeps collapsing and
      status lines. Forcing keeps its own controls until it migrates.
-8. **`nexrad`, `huc`, `usgs`.**
+8. **`nexrad`, `huc`, `usgs`.** *(nexrad done)*
    - Nexrad: `ctx.deck`, `ctx.worker`, the stations entry, its `pick`
      tracks.
+     - As built: `src/plugins/nexrad/`, its decoder a worker task
+       (`decode`; the pool now transfers typed arrays nested in a task's
+       result). New on the host: `ctx.deck.load()`, `ctx.clicks.own(layer)`
+       (the core's click handlers skip it, replacing `NEXRAD_SITE_LAYER`
+       in `interactions.js`), and a track's `saveAs`, the key its eye is
+       saved under, so the per-radar tracks save one `nexrad.radars`.
+       `nexradState` left `state.js`. `.nexrad-row` stays core CSS (the
+       flood panel uses it).
    - HUC: grouped entries, a hover section, a search provider, its style
      targets out of `mapstyles.js`.
    - USGS: entries, a search provider, a core consumer via `host.peek`.

@@ -12,4 +12,5 @@ export default [
   { id: "gpkg", load: () => import("./gpkg/index.js"), enabled: true, after: "usgsPanel" },
   { id: "winds", load: () => import("./winds/index.js"), enabled: true, after: "hucPanel" },
   { id: "export", load: () => import("./export/index.js"), enabled: true, after: "annotPanel" },
+  { id: "nexrad", load: () => import("./nexrad/index.js"), enabled: true, after: "erosionPanel" },
 ];

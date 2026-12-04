@@ -252,8 +252,6 @@ src/
       forcing.js              forcing row fetch/decode over range requests (pure)
       hfindex.js              hydrofabric index lookups: catchment id → lon/lat (pure)
       usgscatalog.js          USGS site catalog fetch + station-name normalization (pure)
-      nexrad.js               NEXRAD Level II records → per-tilt gate positions (pure)
-      bzip2.js                bzip2 decoder for the Level II records (pure)
       crosswalk.js            NextGen ↔ NWM crosswalk: each COMID's outlet wb-N (pure)
       parsers/
         netcdf.js             NetCDF4/HDF5 parser (worker-side, pure)
@@ -286,7 +284,6 @@ src/
     forcingpanel.js           forcings sidebar panel: source, load buttons, controls
     forcingplot.js            per-catchment forcing small multiples (dock)
     contextmenu.js            map right-click menu
-    nexradpanel.js            NEXRAD panel: date, per-station scan rows + lock, display controls
     rainpanel.js              rainfall panel: product, dates, load, credit
     flowpanel.js              flow particles panel: count, speed, trail, colour, detail, GPU/CPU
     floodpanel.js             flood mapping panel: flat level, or flooding from the NWM run
@@ -302,6 +299,11 @@ src/
     export/                   Export Image: plugin.js (area box, zoom, furniture, render),
                               export.js (map image at a zoom + furniture), exportgrid.js
                               (coordinate frames + grid lines, pure)
+    nexrad/                   NEXRAD radar: plugin.js (date, per-station scan rows + lock, display
+                              controls, tracks), source.js (listings, download, worker fan-out,
+                              tilt merge), layer.js (a deck.gl PointCloudLayer per radar),
+                              products.js, sites.js (station dots, click to pick), stations.json,
+                              state.js, worker/nexrad.js + bzip2.js (Level II records → gates)
     gpkg/                     GeoPackages: plugin.js (panel, drops, menu sub-group per package,
                               session style target per table), gpkg.js (packages on the map),
                               worker/gpkg.js (sql.js + proj4 reader, a parse-pool task)
@@ -341,12 +343,6 @@ src/
     hand.js                   flowline burn-in + height above nearest drainage per cell (pure)
     stage.js                  stage from flow / velocity or depth through the RouteLink channel (pure)
     gpupaint.js               WebGL2 depth image: HAND + reach textures, per-step stage texture
-  nexrad/
-    source.js                 bucket listings, scan download, worker fan-out + tilt merge
-    layer.js                  deck.gl PointCloudLayer per radar (via map/deck.js)
-    products.js               moment labels, ranges, colour ramps
-    sites.js                  station dots/labels, click to pick
-    stations.json             station table (GeoJSON), see its `source` field
   sim/
     network.js                live routing: reach collection, step loop, paint + panel
     sim.worker.js             owns the wasm Network; steps it off the main thread

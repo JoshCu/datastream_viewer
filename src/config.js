@@ -115,9 +115,6 @@ export const GAGE_URI_PREFIX = "gages-";
 export const GAGE_LAYER = "conus_gages";
 // SDF triangle the gage layer draws (made in map/gages.js, recoloured per site).
 export const GAGE_ICON = "gage-triangle";
-// NEXRAD station dots (nexrad/sites.js); a click there picks the station, so
-// it shouldn't also open a reach or forcing panel.
-export const NEXRAD_SITE_LAYER = "nexrad-sites-dot";
 export const GAGE_GLOW_LAYER = "conus_gages_glow";
 export const GAGE_LABEL_LAYER = "conus_gages_label";
 export const GAGE_FEATURE = { source: "gages", sourceLayer: "gages" };

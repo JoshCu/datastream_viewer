@@ -603,22 +603,25 @@ whole `id` column (~10 MB) into a sorted `cat-N → row` table cached in
 one row group). Found catchments are outlined by `SEARCH_LAYER`, and their
 forcing plot opens if a forcing source is set.
 
-### NEXRAD radar (`src/nexrad/`)
+### NEXRAD radar (`plugins/nexrad/`)
 
-A third independent mode: Level II volume scans from the public
-`unidata-nexrad-level2` bucket, one per chosen station (`nexradState.radars`),
-each drawn as a deck.gl `PointCloudLayer` in NEXRAD's
-`MapboxOverlay` from `map/deck.js` (deck.gl is imported as ES modules from esm.sh on first use —
+A plugin: Level II volume scans from the public
+`unidata-nexrad-level2` bucket, one per chosen station (`nexradState.radars`,
+the plugin's `state.js`), each drawn as a deck.gl `PointCloudLayer` in
+NEXRAD's `MapboxOverlay` through `ctx.deck` (`map/deck.js`; deck.gl is imported as ES modules from esm.sh on first use —
 it's not in `index.html` — and runs on WebGPU when `requestAdapter()` succeeds,
 WebGL2 otherwise; the UMD bundle can't be used because its `window.luma` lacks
 the classes `@luma.gl/webgpu` extends). `source.js` downloads the file and splits it into LDM records
 on the main thread (`splitRecords`), then fans byte-balanced batches across the
-shared parse pool (`runTask({ type: "nexrad" })`); `data/workers/nexrad.js` +
+shared parse pool (`ctx.worker.run("decode")`); `worker/nexrad.js` +
 `bzip2.js` decode them into per-cut x/y (metres from the radar) / z (metres
 MSL) / value columns, and `mergeCuts` joins cuts split across batches and drops
 repeated tilts (split cuts, SAILS). The display arrays are rebuilt only for
 product/threshold/tilt changes; vertical exaggeration is a model-matrix scale,
-so it only re-renders. State is `nexradState` (`state.js`).
+so it only re-renders. The station dots are layers at the `points` /
+`point-labels` slots whose clicks it owns (`ctx.clicks.own`, so no reach
+or catchment panel opens under one); each radar is a `pick` track, all of
+them saving one eye (`saveAs: "radars"`).
 `stations.json` is a static GeoJSON of the sites, imported with
 `with { type: "json" }` so the single-file build inlines it. Its coordinates
 come from each radar's own Level II header rather than HOMR, because the point
@@ -636,7 +639,8 @@ module**: flow's `field` (`flow/fieldtask.js`) and flood's `hand`
 z, x0, y0, w, h, url, encoding, tileSize, deltas, … }`; the worker
 `import()`s the module by URL once and calls `fn(req, dem)`, where `dem`
 gives `mosaic()`, `rowMetres()`, `stale()` and `reply()` (for a preview).
-Every top-level typed array of a result is transferred. The protocol is at the
+Every top-level typed array of a result is transferred (a plugin task's
+are found a few levels into plain objects and arrays). The protocol is at the
 top of `dem.worker.js`. Task modules follow the worker-side rules (pure, no
 DOM/map/`state.js`), and `src/dem/` worker-side modules (`dem.worker.js`,
 `mosaic.js`, `tileio.js`, `route.js`, `deltas.js`) import only each other.

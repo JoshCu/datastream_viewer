@@ -2805,9 +2805,7 @@ body.hydro-open .sim-map-controls {
     cursor: crosshair;
 }
 
-/* ====================================================================
-   NEXRAD point cloud (src/nexrad/, src/ui/nexradpanel.js)
-   ==================================================================== */
+/* A row of controls side by side (NEXRAD's station rows, the flood panel). */
 .nexrad-row {
     display: flex;
     gap: 6px;
@@ -2817,53 +2815,6 @@ body.hydro-open .sim-map-controls {
 .nexrad-row .select {
     flex: 1;
     min-width: 0;
-}
-
-.nexrad-step {
-    flex: 0 0 34px;
-    font-size: 18px;
-    line-height: 1;
-}
-
-/* A station row: station, ‹ scan ›, remove. The left edge marks the row
-   used last, which locked stepping follows. */
-.nexrad-radar {
-    gap: 4px;
-    padding-left: 4px;
-    border-left: 2px solid transparent;
-}
-
-.nexrad-radar .nexrad-step {
-    flex-basis: 28px;
-}
-
-.nexrad-radar.active {
-    border-left-color: var(--accent-primary);
-}
-
-.nexrad-radar .nexrad-station {
-    flex: 0 0 70px;
-}
-
-.nexrad-remove {
-    font-size: 16px;
-}
-
-#nexradStatus {
-    margin-top: 10px;
-}
-
-/* One line per radar in the summary. */
-#nexradStatusText {
-    white-space: pre-line;
-}
-
-#nexradControls {
-    margin-top: var(--space-md);
-}
-
-#nexradDate {
-    color-scheme: dark;
 }
 
 /* A small secondary line under a panel's controls. */

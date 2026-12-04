@@ -6,7 +6,6 @@ import { state, map } from "../state.js";
 import {
   HIDDEN_FILTER,
   GAGE_LAYER,
-  NEXRAD_SITE_LAYER,
   GAGE_FEATURE,
   REACH_SETS,
   reachSetOf,
@@ -253,12 +252,20 @@ export function onFlowpathClick(e) {
 // MapLibre runs every layer's click handler for one click, so the gage
 // handler can't stop the flowpath/divide ones; those layers bail out when a
 // gage dot is under the cursor instead.
-// Gages (the run's and the catalog's) and NEXRAD station dots own their clicks.
+// Gages (the run's and the catalog's) and the layers plugins name through
+// ctx.clicks.own (NEXRAD's station dots) own their clicks.
+const clickOwners = new Set();
+
+// Clicks on `layer` belong to whoever drew it: no reach or catchment panel
+// opens under it. Returns a function that undoes it.
+export function ownClicks(layer) {
+  clickOwners.add(layer);
+  return () => clickOwners.delete(layer);
+}
+
 function clickHitsGage(e) {
-  const layers = [GAGE_LAYER];
-  if (map.getLayer(USGS_SITES_LAYER)) layers.push(USGS_SITES_LAYER);
-  if (map.getLayer(NEXRAD_SITE_LAYER)) layers.push(NEXRAD_SITE_LAYER);
-  return map.queryRenderedFeatures(e.point, { layers }).length > 0;
+  const layers = [GAGE_LAYER, USGS_SITES_LAYER, ...clickOwners].filter((l) => map.getLayer(l));
+  return layers.length > 0 && map.queryRenderedFeatures(e.point, { layers }).length > 0;
 }
 
 // The run's gage dot at a point. It's drawn over the catalog dots and owns

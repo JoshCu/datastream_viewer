@@ -2,19 +2,22 @@
 // The NEXRAD point clouds: one deck.gl PointCloudLayer per radar, in
 // NEXRAD's own MapboxOverlay.
 //
-// deck.gl's loading and the overlay are in map/deck.js. Gate positions are
+// deck.gl's loading and the overlay are the host's (ctx.deck, map/deck.js). Gate positions are
 // metres east/north of the radar (METER_OFFSETS around the site), z metres
 // above sea level; vertical exaggeration is a model-matrix scale on z, so
 // changing it doesn't rebuild anything. A radar's display arrays are rebuilt
 // only when its volume, the product, the threshold or the tilt changes; the
 // fade only rewrites the colours' alpha.
 // ====================================================================
-import { nexradState } from "../state.js";
+import { nexradState } from "./state.js";
 import { PRODUCTS, LUT_SIZE, colorLut } from "./products.js";
-import { loadDeck, setDeckLayers, setDeckTooltip } from "../map/deck.js";
 
-const OWNER = "nexrad";
-setDeckTooltip(OWNER, tooltip);
+let deckApi = null; // ctx.deck
+
+export function setupLayer(ctx) {
+  deckApi = ctx.deck;
+  deckApi.setTooltip(tooltip);
+}
 
 // Floor for faded alpha, so gates just past the threshold stay faintly visible.
 const MIN_FADE_ALPHA = 0.03;
@@ -138,12 +141,12 @@ function layerOf(deck, radar) {
 // (size, opacity, exaggeration). Also how a removed radar disappears.
 export async function renderNexrad() {
   if (nexradState.hidden || !nexradState.radars.some((r) => r.points)) {
-    setDeckLayers(OWNER, []);
+    deckApi.setLayers([]);
     return;
   }
-  const deck = await loadDeck();
+  const deck = await deckApi.load();
   // Re-read: a radar can be removed while deck.gl is loading.
-  setDeckLayers(OWNER, nexradState.radars.filter((r) => r.points).map((r) => layerOf(deck, r)));
+  deckApi.setLayers(nexradState.radars.filter((r) => r.points).map((r) => layerOf(deck, r)));
 }
 
 // Rebuild the points of `radars` (default: all of them) from their volumes

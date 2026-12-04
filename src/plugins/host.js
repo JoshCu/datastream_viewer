@@ -40,7 +40,8 @@ import { variableControl } from "../ui/variablecontrol.js";
 import { addContextMenuItems } from "../ui/contextmenu.js";
 import { capturePointer } from "../map/capture.js";
 import { setMapCredit } from "../map/credits.js";
-import { deckDevice, setDeckLayers, setDeckTooltip } from "../map/deck.js";
+import { deckDevice, loadDeck, setDeckLayers, setDeckTooltip } from "../map/deck.js";
+import { ownClicks } from "../map/interactions.js";
 import { runTask } from "../data/loader.js";
 import { onActiveDatasetChange } from "../data/sources.js";
 import { makeCollapsible, setStatus } from "../ui/panels.js";
@@ -422,10 +423,13 @@ function makeCtx(r) {
   const declaredTracks = new Set();
   const wrapTrack = (t) => {
     const key = `${id}.${t.key}`;
-    if (t.setVisible && t.visible && !declaredTracks.has(key)) {
-      declaredTracks.add(key);
-      layersSetting.declareKey(key, true);
-      const want = layersSetting.has(key);
+    // Where its eye is saved: tracks with one switch between them (a row per
+    // radar) name the same `saveAs`.
+    const saveKey = `${id}.${t.saveAs ?? t.key}`;
+    if (t.setVisible && t.visible && !declaredTracks.has(saveKey)) {
+      declaredTracks.add(saveKey);
+      layersSetting.declareKey(saveKey, true);
+      const want = layersSetting.has(saveKey);
       if (t.visible() !== want) {
         // Not from inside the timeline's own sync.
         queueMicrotask(() => {
@@ -442,7 +446,7 @@ function makeCtx(r) {
         t.setVisible &&
         ((on) => {
           t.setVisible(on);
-          layersSetting.setKey(key, !!on);
+          layersSetting.setKey(saveKey, !!on);
         }),
     };
   };
@@ -580,6 +584,13 @@ function makeCtx(r) {
         own.offs.add(release);
         return release;
       },
+      // Clicks on this layer are the plugin's: no reach or catchment panel
+      // opens under it (map/interactions.js).
+      own(layer) {
+        const off = ownClicks(layer);
+        own.offs.add(off);
+        return off;
+      },
     },
 
     contextMenu: {
@@ -634,6 +645,8 @@ function makeCtx(r) {
         return deckDevice(id, props);
       },
       setTooltip: (fn) => setDeckTooltip(id, fn),
+      // deck.gl's classes (map/deck.js), loaded on first use.
+      load: () => loadDeck(),
     },
 
     worker: {
