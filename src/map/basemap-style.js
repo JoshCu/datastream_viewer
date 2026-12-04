@@ -99,7 +99,7 @@ export function updateIncomingStyle(previousStyle, nextStyle) {
     layers: [
       slot("dem"),
       {
-        // Forcing colours on the catchments (src/forcing/paint.js), under the
+        // Forcing colours on the catchments (plugins/forcing/paint.js), under the
         // rivers. Always rendered — transparent until forcings load — so
         // catchment clicks and viewport queries work with the outlines off.
         id: FORCING_LAYER,

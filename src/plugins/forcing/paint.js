@@ -7,11 +7,12 @@
 // feature-state, for just the catchments on screen (map/statepainter.js).
 // Feature-state is per source, so it can't collide with the flowpaths'.
 // ====================================================================
-import { forcingState, map } from "../state.js";
-import { DIVIDE_FEATURE, FORCING_FILL_OPACITY, FORCING_LAYER, NO_DATA_COLOR } from "../config.js";
-import { resultColorExpression } from "../color/expressions.js";
-import { colormapColors } from "../color/colormaps.js";
-import { createStatePainter } from "../map/statepainter.js";
+import { map } from "../../state.js";
+import { forcingState } from "./state.js";
+import { DIVIDE_FEATURE, FORCING_FILL_OPACITY, FORCING_LAYER, NO_DATA_COLOR } from "../../config.js";
+import { resultColorExpression } from "../../color/expressions.js";
+import { colormapColors } from "../../color/colormaps.js";
+import { createStatePainter } from "../../map/statepainter.js";
 import { emitForcingChange } from "./store.js";
 
 const painter = createStatePainter({

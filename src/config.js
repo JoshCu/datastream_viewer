@@ -282,14 +282,12 @@ export const NWM_CONFIGS = {
     stride: 1,
   },
 };
-// ---- Forcings (src/forcing/) -----------------------------------------
+
+// ---- Catchments and forcings ------------------------------------------
 //
-// ngen forcing files hold one (catchment × time) float64 matrix per
-// variable, painted on the catchment polygons. Rows are fetched on demand
-// with HTTP Range requests (see data/workers/forcing.js).
-export const FORCING_BUCKET = "ciroh-community-ngen-datastream";
-export const FORCING_ROOT = "forcings/";
-export const FORCING_TIME_VAR = "Time"; // per-catchment epoch seconds, (ncat, nt)
+// The catchment fill is core (clicks, viewport queries); the forcing plugin
+// (plugins/forcing/) paints it. Its variables' display metadata below is
+// shared with the variable control.
 export const DIVIDE_FEATURE = { source: "divides", sourceLayer: "divides" };
 // Fill over the catchments carrying the forcing colours. Always rendered
 // (transparent until a run loads) so clicks and viewport queries hit it
@@ -314,13 +312,6 @@ export const FORCING_FILL_OPACITY = 0.75;
 // What one extra range request is worth in transferred bytes, when deciding
 // whether to merge nearby rows into one request (data/workers/ranges.js).
 export const RANGE_REQUEST_COST_BYTES = 64 * 1024;
-// When a scattered fetch would move at least this fraction of the bytes of
-// fetching every remaining row, fetch the whole variable blocks instead.
-export const FORCING_WHOLE_FILE_FRACTION = 0.6;
-// Loads estimated above either of these ask first.
-export const FORCING_CONFIRM_BYTES = 300 * 1024 * 1024;
-export const FORCING_CONFIRM_REQUESTS = 4000;
-export const FORCING_FETCH_CONCURRENCY = 24;
 
 // Display metadata per forcing variable, in panel order. Values stay in the
 // file's units in memory and on the map; `scale`/`offset` convert them for

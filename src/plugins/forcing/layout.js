@@ -7,7 +7,8 @@
 // between forecast cycles of the same VPU, so the URL is the only safe key.
 // Dropped local files are scanned every time (it's a local read).
 // ====================================================================
-import { runTask } from "../data/loader.js";
+let runTask = null; // (task, message) -> Promise: ctx.worker.run, set by plugin.js
+export const setLayoutWorker = (run) => (runTask = run);
 
 const DB_NAME = "datastream-viewer";
 const STORE = "forcing-layouts";
@@ -64,7 +65,7 @@ async function dbPut(url, layout) {
 }
 
 async function scan(source) {
-  const { ids, variables, skipped } = await runTask({ type: "forcingLayout", source });
+  const { ids, variables, skipped } = await runTask("layout", { source });
   if (skipped.length) {
     console.warn("Forcing variables not range-readable (skipped):", skipped);
   }

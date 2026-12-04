@@ -10,10 +10,6 @@
 //   in  { id, type: "parseLocal", buffer, filename }
 //   in  { id, type: "merge", datasets }
 //     -> result { dataset, bounds }
-//   in  { id, type: "forcingLayout", source }
-//     -> result { ids, variables, skipped, stats }        (data/workers/forcing.js)
-//   in  { id, type: "forcingRows", source, variables, rows, withTime }
-//     -> result { rows, nTimes, blocks, time, stats }
 //   in  { id, type: "hfIndex" }
 //     -> result { nums, rows }                          (data/workers/hfindex.js)
 //   in  { id, type: "hfIndexRow", row }
@@ -34,7 +30,6 @@ import { VARIABLE_KEYS } from "../../config.js";
 import { parseNetCDF, parseNetCDFBuffer } from "./parsers/netcdf.js";
 import { parseParquet, parseParquetBuffer } from "./parsers/parquet.js";
 import { mergeDatasets, computeAllBounds } from "./merge.js";
-import { scanForcingLayout, fetchForcingRows } from "./forcing.js";
 import { scanCatchmentIndex, readIndexRow } from "./hfindex.js";
 import { readNwmFeatureIds } from "./nwm.js";
 import { readCrosswalk } from "./crosswalk.js";
@@ -234,16 +229,6 @@ self.onmessage = async (e) => {
     if (type === "plugin") {
       const result = await runPluginTask(e.data);
       self.postMessage({ id, ok: true, result }, transferablesOf(result));
-      return;
-    }
-    if (type === "forcingLayout") {
-      self.postMessage({ id, ok: true, result: await scanForcingLayout(e.data.source) });
-      return;
-    }
-    if (type === "forcingRows") {
-      const result = await fetchForcingRows(e.data);
-      const transfer = Object.values(result.blocks).map((b) => b.buffer);
-      self.postMessage({ id, ok: true, result }, transfer);
       return;
     }
     if (type === "nwmIds") {

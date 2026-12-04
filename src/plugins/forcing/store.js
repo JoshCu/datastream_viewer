@@ -14,8 +14,8 @@
 // seriesAt, derived() and every color/* function work on it unchanged.
 // Unloaded cells are FILL_VALUE, so isValid() already skips them.
 // ====================================================================
-import { FILL_VALUE } from "../config.js";
-import { computeBounds } from "../data/workers/merge.js";
+import { FILL_VALUE } from "../../config.js";
+import { computeBounds } from "../../data/workers/merge.js";
 
 const MIN_CAPACITY = 1024;
 

@@ -41,7 +41,7 @@ import { addContextMenuItems } from "../ui/contextmenu.js";
 import { capturePointer } from "../map/capture.js";
 import { setMapCredit } from "../map/credits.js";
 import { deckDevice, loadDeck, setDeckLayers, setDeckTooltip } from "../map/deck.js";
-import { ownClicks } from "../map/interactions.js";
+import { addClickHandler, ownClicks } from "../map/interactions.js";
 import { addHoverSection, refreshOverlayTooltip } from "../ui/overlaytooltip.js";
 import {
   addHydrographProvider,
@@ -591,6 +591,8 @@ function makeCtx(r) {
       now: () => playheadTime(),
       onChange: (fn) => onTimelineChange(live(fn)),
       redraw: () => redrawTimeline(),
+      // A track's visibility was changed by the plugin itself.
+      visibilityChanged: () => trackVisibilityChanged(),
     },
 
     style: {
@@ -617,6 +619,16 @@ function makeCtx(r) {
         own.offs.add(off);
         return off;
       },
+      // A click on one of `layers` that the core's reach and gage clicks
+      // (priority 90+) didn't take: { layers, priority, enabled, onClick(feature, e) }.
+      add(handler) {
+        const off = addClickHandler({
+          ...handler,
+          enabled: () => r.active && (handler.enabled?.() ?? true),
+        });
+        own.offs.add(off);
+        return off;
+      },
     },
 
     hover: {
@@ -627,8 +639,9 @@ function makeCtx(r) {
         own.offs.add(off);
         return off;
       },
-      // Its data changed under a still cursor (the clock moved).
-      refresh: () => refreshOverlayTooltip(),
+      // Its data changed under a still cursor (the clock moved); `reset`
+      // when the outline's feature-state was wiped.
+      refresh: (opts) => refreshOverlayTooltip(opts),
     },
 
     search: {

@@ -32,8 +32,7 @@ import {
 import { runTask } from "../data/loader.js";
 import { fetchGageMeta } from "../data/usgs.js";
 import { peekPlugin } from "../plugins/host.js";
-import { hasForcingSource } from "../forcing/loader.js";
-import { openCatchmentHydrograph } from "../ui/hydrograph.js";
+import { emitPluginEvent } from "../plugins/host.js";
 import { showGageInfo } from "../ui/gagepanel.js";
 import { iconButton } from "../ui/dom.js";
 import { sidebarFitOffset } from "./paint.js";
@@ -181,12 +180,12 @@ export async function searchCatchment(num, onStatus = () => {}) {
   if (where.bounds) map.fitBounds(where.bounds, { ...FIT_OPTIONS, offset });
   else map.flyTo({ center: where.center, zoom: Math.max(map.getZoom(), POINT_ZOOM), offset });
 
-  // Same as clicking it, once it's on screen (so its VPU is in view for
-  // the forcing fetch).
+  // Once it's on screen (so its VPU is in view for a forcing fetch), tell
+  // the plugins: forcing opens the hydrograph on it, as a click would.
   map.once("moveend", () => {
-    if (seq !== searchSeq || !hasForcingSource()) return;
-    const c = where.bounds ? where.bounds.getCenter() : maplibregl.LngLat.convert(where.center);
-    openCatchmentHydrograph(num, [c.lng, c.lat]);
+    if (seq !== searchSeq) return;
+    const lngLat = where.bounds ? where.bounds.getCenter() : maplibregl.LngLat.convert(where.center);
+    emitPluginEvent("catchment-focus", { id: num, lngLat });
   });
   return true;
 }

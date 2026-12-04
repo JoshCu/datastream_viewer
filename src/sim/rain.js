@@ -6,9 +6,9 @@
 // the NextGen hydrofabric), so a catchment's qlat is its precipitation rate
 // times its area times a runoff fraction — a crude stand-in for a runoff
 // model, but enough to see where the rain goes. The forcings come through
-// the Forcings panel's loader (the latest short-range cycle when no source is
-// picked yet, rows for the catchments in view), and new rows are fetched as
-// the view moves.
+// the forcing plugin's service (peekPlugin("forcing"): the latest short-range
+// cycle when no source is picked yet, rows for the catchments in view), and
+// new rows are fetched as the view moves. Without the plugin, rain mode says so.
 //
 // The table is per catchment and per forcing interval (hourly); the sim
 // worker holds each reach's qlat at its interval's value before every 5-min
@@ -18,14 +18,15 @@
 // Like sim/brush.js this imports network.js, never the reverse, and listens
 // through onSimUpdate.
 // ====================================================================
-import { state, forcingState, map } from "../state.js";
+import { state, map } from "../state.js";
 import { DIVIDE_FEATURE, isValid } from "../config.js";
 import { setSimForcing, simForcingPosition, onSimUpdate } from "./network.js";
-import { onForcingChange } from "../forcing/store.js";
-import { hasForcingSource } from "../forcing/loader.js";
-import { setForcingTimeIndex } from "../forcing/paint.js";
 import { MIN_CATCHMENT_ZOOM } from "../map/divides.js";
-import { loadLatestShortRange, loadViewportForcings } from "../ui/forcingpanel.js";
+import { onPluginsChange, peekPlugin } from "../plugins/host.js";
+
+// The forcing plugin's service, or null while it's off.
+const forcing = () => peekPlugin("forcing");
+const forcingRun = () => forcing()?.state.run ?? null;
 
 // Precipitation variables, in order of preference; both are kg m⁻² s⁻¹,
 // i.e. mm/s of water.
@@ -96,7 +97,7 @@ function measureAreas() {
 // loaded catchment whose area is known.
 function sendTable(restart = false) {
   if (!driving) return;
-  const run = forcingState.run;
+  const run = forcingRun();
   const variable = precipVariable(run);
   if (!variable) {
     setSimForcing(null);
@@ -138,9 +139,10 @@ function scheduleRefresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(async () => {
     if (!driving) return;
-    if (hasForcingSource() && !forcingState.busy && map.getZoom() >= MIN_CATCHMENT_ZOOM) {
-      // A load that adds rows rebuilds the table through onForcingChange.
-      await loadViewportForcings({ ask: false });
+    const f = forcing();
+    if (f?.hasSource() && !f.state.busy && map.getZoom() >= MIN_CATCHMENT_ZOOM) {
+      // A load that adds rows rebuilds the table through the plugin's onChange.
+      await f.loadViewport({ ask: false });
     }
     // Catchment tiles that landed since the last table add to the areas.
     sendTable();
@@ -153,10 +155,16 @@ async function startRain() {
   driving = true;
   shownIndex = null;
   syncControls();
-  if (!hasForcingSource()) {
+  const f = forcing();
+  if (!f) {
+    note = "Rain mode needs the Forcings plugin (panel menu)";
+    updateReadout();
+    return;
+  }
+  if (!f.hasSource()) {
     note = "Finding the latest short-range forcings…";
     updateReadout();
-    if (!(await loadLatestShortRange())) {
+    if (!(await f.loadLatestShortRange())) {
       note = "Couldn't find a forcing cycle (see the Forcings panel)";
       updateReadout();
       return;
@@ -170,7 +178,7 @@ async function startRain() {
   }
   note = "Fetching forcings for the catchments in view…";
   updateReadout();
-  await loadViewportForcings({ ask: true });
+  await f.loadViewport({ ask: true });
   if (driving) sendTable(true);
 }
 
@@ -198,7 +206,7 @@ function updateReadout() {
   const el = $("simRainInfo");
   if (!driving) return;
   const pos = simForcingPosition();
-  const run = forcingState.run;
+  const run = forcingRun();
   if (note || !pos || !run) {
     el.textContent = note || "Starting…";
     return;
@@ -209,7 +217,7 @@ function updateReadout() {
   // The catchment colours follow the interval being routed.
   if (pos.index !== shownIndex) {
     shownIndex = pos.index;
-    setForcingTimeIndex(pos.index);
+    forcing()?.setTimeIndex(pos.index);
   }
 }
 
@@ -227,12 +235,22 @@ export function setupSimRain() {
   slider.addEventListener("change", () => sendTable());
   applyRunoff();
 
-  onForcingChange(({ kind }) => {
-    if (!driving) return;
-    // A new run (another cycle) starts its series over.
-    if (kind === "run" || kind === "sources") sendTable(true);
-    else if (kind === "rows") sendTable();
-  });
+  // The plugin's changes, resubscribed when it's turned on (its listener
+  // set lives as long as the page, so one subscription per service).
+  const subscribed = new WeakSet();
+  const subscribe = () => {
+    const f = forcing();
+    if (!f || subscribed.has(f)) return;
+    subscribed.add(f);
+    f.onChange(({ kind }) => {
+      if (!driving) return;
+      // A new run (another cycle) starts its series over.
+      if (kind === "run" || kind === "sources") sendTable(true);
+      else if (kind === "rows") sendTable();
+    });
+  };
+  subscribe();
+  onPluginsChange(subscribe);
   map.on("moveend", scheduleRefresh);
   map.on("sourcedata", (e) => {
     if (e.sourceId === DIVIDE_FEATURE.source && e.tile) scheduleRefresh();

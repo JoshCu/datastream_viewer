@@ -9,15 +9,18 @@
 // DOM-free: callers own status reporting. Changes are announced through
 // onForcingChange (forcing/store.js); the panel, plot and paint subscribe.
 // ====================================================================
-import { forcingState } from "../state.js";
-import { FORCING_TIME_VAR, FORCING_VARIABLES, FORCING_WHOLE_FILE_FRACTION } from "../config.js";
-import { runTask } from "../data/loader.js";
-import { planRuns } from "../data/workers/ranges.js";
+import { forcingState } from "./state.js";
+import { FORCING_VARIABLES } from "../../config.js";
+import { planRuns } from "../../data/workers/ranges.js";
+import { FORCING_TIME_VAR, FORCING_WHOLE_FILE_FRACTION } from "./constants.js";
 import { ensureLayout } from "./layout.js";
 import { addRows, checkCompatible, createForcingRun, emitForcingChange } from "./store.js";
-import { catchmentsInView } from "../map/divides.js";
+import { catchmentsInView } from "../../map/divides.js";
 import { vpusInView, vpusNear } from "./viewport.js";
 import { applyForcingPaint, clearForcingPaint } from "./paint.js";
+
+let runTask = null; // ctx.worker.run, set by plugin.js
+export const setLoaderWorker = (run) => (runTask = run);
 
 const NOT_LOADED = 0;
 const IN_FLIGHT = 1;
@@ -148,8 +151,7 @@ function loadRows(entry, rows) {
 
 async function fetchAndAdd(entry, todo, variables) {
   try {
-    const result = await runTask({
-      type: "forcingRows",
+    const result = await runTask("rows", {
       source: entry.source,
       variables: entry.layout.variables,
       rows: Int32Array.from(todo),
