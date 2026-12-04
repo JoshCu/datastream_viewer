@@ -1,20 +1,21 @@
 // ====================================================================
-// Winds aloft panel: Open-Meteo's hourly pressure-level winds for one point
-// over one UTC day, drawn as a time–height grid of arrows (pointing where the
-// air goes, coloured by speed). Hover a cell for its values; click a column
-// for that hour's table. The point is the map centre, or wherever "Winds
-// aloft here" was picked in the right-click menu (ui/contextmenu.js).
+// Winds aloft: Open-Meteo's hourly pressure-level winds for one point over
+// one UTC day, drawn in the panel as a time–height grid of arrows (pointing
+// where the air goes, coloured by speed). Hover a cell for its values; click
+// a column for that hour's table. The point is the map centre, or wherever
+// "Winds aloft here" was picked in the right-click menu; its marker is the
+// plugin's one layer entry (`winds.marker`, not in links: the point isn't).
+//
+// Service: showAt(lat, lon, time?), fetch (fetchWinds), windAt.
 // ====================================================================
-import { map } from "../state.js";
-import { layerEntry, layerGroup } from "../map/layers.js";
-import { setStatus } from "./panels.js";
-import { fetchWinds, EARLIEST_DATE } from "../winds/openmeteo.js";
-import { compass } from "../winds/compass.js";
+import { fetchWinds, windAt, EARLIEST_DATE } from "./openmeteo.js";
+import { compass } from "./compass.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
-const $ = (id) => document.getElementById(id);
+let ctx;
+const $ = (id) => ctx.$(id);
 const SVG = "http://www.w3.org/2000/svg";
-const status = (kind, text) => setStatus(kind, text, "winds");
+const status = (kind, text) => ctx.status(kind, text);
 const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10);
 const hourOf = (ms) => new Date(ms).getUTCHours();
 
@@ -44,7 +45,7 @@ let profile = null; // fetchWinds() result for the picked day
 let hour = 0; // the selected column
 let seq = 0;
 let marker = null;
-let markerEntry = null; // the marker's layer entry (setupWindsPanel)
+let markerEntry = null; // the marker's layer entry
 
 const meanKm = (level) => {
   const zs = level.height.filter((z) => z != null);
@@ -74,6 +75,7 @@ function describe(level, i) {
 // the bottom, evenly spaced, labelled with pressure and mean height).
 function drawChart() {
   const svg = $("windsChart");
+  if (!svg?.isConnected) return; // the plugin was turned off
   const { levels, times } = profile;
   const left = 64;
   const top = 4;
@@ -180,7 +182,7 @@ function showMarker() {
     return;
   }
   marker ??= new maplibregl.Marker({ color: "#00d4ff", scale: 0.6 });
-  marker.setLngLat([point.lon, point.lat]).addTo(map);
+  marker.setLngLat([point.lon, point.lat]).addTo(ctx.map);
 }
 
 async function load() {
@@ -206,35 +208,33 @@ async function load() {
 
 // Point the panel at (lat, lon), open it, and load the picked day. `time`
 // (epoch ms), if given, sets the day and selects that hour.
-export function showWindsAt(lat, lon, time) {
+function showAt(lat, lon, time) {
   point = { lat, lon };
   if (time != null) {
     $("windsDate").value = isoDate(time);
     hour = hourOf(time);
   }
-  const panel = $("windsPanel");
-  if (panel.classList.contains("collapsed")) panel.querySelector(".panel-title").click();
+  ctx.open();
   markerEntry.set(true);
   load();
 }
 
-export function setupWindsPanel() {
+export default function setup(c) {
+  ctx = c;
   const today = isoDate(Date.now());
   $("windsDate").value = today;
   $("windsDate").min = EARLIEST_DATE;
   $("windsDate").max = isoDate(Date.now() + 7 * 86400000); // the forecast runs a week ahead
   $("windsDate").addEventListener("change", load);
   $("windsCentreBtn").addEventListener("click", () => {
-    const c = map.getCenter();
-    showWindsAt(c.lat, c.lng);
+    const c = ctx.map.getCenter();
+    showAt(c.lat, c.lng);
   });
-  // The point's marker: a layer entry, shown when a point is picked. The
-  // point isn't in a link, so neither is the marker.
-  layerGroup({ id: "winds", label: "Winds aloft", order: 60 });
-  markerEntry = layerEntry({
-    key: "winds.marker",
+  // The point's marker: shown when a point is picked. The point isn't in a
+  // link, so neither is the marker.
+  markerEntry = ctx.layers.entry({
+    id: "marker",
     label: "Profile point",
-    group: "winds",
     persist: false,
     available: () => !!point,
     hint: "Pick a point in the Winds Aloft panel first",
@@ -244,4 +244,11 @@ export function setupWindsPanel() {
   new ResizeObserver(() => profile && drawChart()).observe($("windsChart"));
   $("windsLegendGradient").style.background =
     `linear-gradient(to right, ${RAMP.map(([v, c]) => `rgb(${c.join(",")}) ${(v / MAX_SPEED) * 100}%`).join(", ")})`;
+
+  ctx.contextMenu.add({
+    order: 100,
+    items: ({ lngLat }) => [{ label: "Winds aloft here", action: () => showAt(lngLat.lat, lngLat.lng) }],
+  });
+
+  return { service: { showAt, fetch: fetchWinds, windAt } };
 }

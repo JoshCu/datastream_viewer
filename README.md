@@ -283,7 +283,6 @@ src/
     forcingplot.js            per-catchment forcing small multiples (dock)
     contextmenu.js            map right-click menu
     nexradpanel.js            NEXRAD panel: date, per-station scan rows + lock, display controls
-    windspanel.js             winds aloft panel: time–height arrow grid + hour table
     rainpanel.js              rainfall panel: product, dates, load, credit
     flowpanel.js              flow particles panel: count, speed, trail, colour, detail, GPU/CPU
     floodpanel.js             flood mapping panel: flat level, or flooding from the NWM run
@@ -293,7 +292,10 @@ src/
     annotatepanel.js          Annotate panel: tools, style of the selected / next mark, undo, GeoJSON
   plugins/
     host.js                   the plugin host: boot, panels, ctx (docs/plugins.md)
-    index.js                  the plugins the app knows, in sidebar order (none yet)
+    index.js                  the plugins the app knows, in sidebar order
+    winds/                    winds aloft: manifest, panel.html/css, plugin.js (panel, marker,
+                              right-click item, service), openmeteo.js (fetch + cache,
+                              interpolation), compass.js
   annotate/
     store.js                  annotations as GeoJSON features, selection, undo/redo, saved in localStorage
     layers.js                 the annotation source + layers, arrowheads, picking
@@ -336,9 +338,6 @@ src/
     products.js               moment labels, ranges, colour ramps
     sites.js                  station dots/labels, click to pick
     stations.json             station table (GeoJSON), see its `source` field
-  winds/
-    openmeteo.js              Open-Meteo pressure-level fetch + cache, wind interpolation
-    compass.js                bearing → compass point
   sim/
     network.js                live routing: reach collection, step loop, paint + panel
     sim.worker.js             owns the wasm Network; steps it off the main thread

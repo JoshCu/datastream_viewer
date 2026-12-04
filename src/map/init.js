@@ -63,7 +63,6 @@ import { setupForcingPlot } from "../ui/forcingplot.js";
 import { setupNwmPanel } from "../ui/nwmpanel.js";
 import { setupContextMenu } from "../ui/contextmenu.js";
 import { setupNexradPanel } from "../ui/nexradpanel.js";
-import { setupWindsPanel } from "../ui/windspanel.js";
 import { setupFloodPanel } from "../ui/floodpanel.js";
 import { syncGridToDataset } from "./grid.js";
 import { setupFlowPanel } from "../ui/flowpanel.js";
@@ -261,7 +260,6 @@ export function init() {
   setupForcingPlot();
   setupContextMenu();
   setupNexradPanel();
-  setupWindsPanel();
   setupFloodPanel();
   setupFlowPanel();
   setupErosionPanel();

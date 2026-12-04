@@ -156,7 +156,11 @@ export function layerEntry(opts) {
       own.add(fn);
     },
     remove() {
-      if (visible) hide();
+      // Not visible from here on, so a hide() that reads `visible` hides.
+      if (visible) {
+        visible = false;
+        if (ready) hide();
+      }
       entries.delete(key);
       changed();
     },

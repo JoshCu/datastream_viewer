@@ -5,6 +5,9 @@
 // `enabled` is whether it's on for someone who never chose, and `after` is
 // the id of the sidebar panel its panel goes after (default: the end).
 // The ids are known before any manifest loads, so the `plugins` setting can
-// resolve at boot.
+// resolve at boot. A manifest's panel / css / workerTasks paths are relative
+// to its folder (see pluginUrl in host.js).
 // ====================================================================
-export default [];
+export default [
+  { id: "winds", load: () => import("./winds/index.js"), enabled: true, after: "hucPanel" },
+];

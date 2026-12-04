@@ -225,8 +225,12 @@ lines). Track visibility isn't saved yet.
 ### The plugin host (`plugins/host.js`)
 
 The migration in `docs/plugins.md` moves each mode into `src/plugins/<id>/`.
-`plugins/index.js` lists the known plugins (`{ id, load, enabled, after? }`,
-none yet); `bootPlugins()` runs last in `init()`. The `plugins` setting
+`plugins/index.js` lists the known plugins (`{ id, load, enabled, after? }`;
+`after` is the panel id it follows); `bootPlugins()` runs last in `init()`.
+A manifest's `panel`, `css` and `workerTasks` are paths relative to its
+folder (`"panel.html"`), resolved by the host (`pluginUrl`), so the
+single-file build only has to copy them to `dist/<id>/` (`build.sh` does;
+worker tasks under `<id>/worker/` are built there). The `plugins` setting
 (`merge: "keys"`) says which are on: `plugins=a,b` is exactly those,
 `plugins=+a,-b` edits the receiver's set (settings' `decode(s, base)`), and a
 link's `layers=<id>.x` / `open=<id>` turns a plugin on for that visit
@@ -254,7 +258,10 @@ drop host, which gpkg uses too); `ctx.legends.add` is `addLegend`
 `ctx.worker.run(task, msg)` sends `{ type: "plugin", module, task }` to the
 parse pool, which `import()`s the manifest's `workerTasks[task]` once and calls
 it as `fn(msg, { lib })` (`lib("hyparquet")` etc. are the lazy CDN loaders);
-`ctx.onMap("settled", fn)` is `onSettled` (`map/settled.js`). Services:
+`ctx.onMap("settled", fn)` is `onSettled` (`map/settled.js`);
+`ctx.contextMenu.add({ order, items })` is `addContextMenuItems`
+(`ui/contextmenu.js`: providers get `{ point, lngLat, catchment, reach }`;
+the core's items are 10–30). Services:
 `setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
 `peekPlugin(id)`.
 
@@ -266,7 +273,7 @@ the old `panelLayout` cookie). It moves the real
 DOM nodes, so panels stay direct children of `.sidebar-content` and each needs an
 `id` and a `.panel-title`. A new panel needs nothing else: one missing from the
 saved layout takes its `index.html` place. `.panel-hidden` only applies to a collapsed
-panel, so code that opens a panel (`open=`, `showWindsAt`) still reveals it.
+panel, so code that opens a panel (`open=`, `ctx.open()`) still reveals it.
 
 `ui/overlaytooltip.js` is the forcing/rain/HUC hover tooltip: a section shows
 while its data does, whatever the panel is doing. The catchment outline is a line layer on `divides`
@@ -774,13 +781,14 @@ via `play(); pause()`). The flooded-area readout is counted on the CPU only
 once the clock stops (`AREA_DELAY_MS`). The HAND field doesn't depend on the
 run.
 
-### Winds aloft (`src/winds/`, `ui/windspanel.js`)
+### Winds aloft (`plugins/winds/`)
 
-Open-Meteo hourly pressure-level winds for one point, fetched straight from
-the browser (forecast API for recent days, historical-forecast API back to
-2021) and cached per point and days. `windAt()` interpolates in time and
-height. The panel is opened at a point by `showWindsAt()` (the right-click
-menu).
+The first plugin. Open-Meteo hourly pressure-level winds for one point,
+fetched straight from the browser (forecast API for recent days,
+historical-forecast API back to 2021) and cached per point and days.
+`windAt()` interpolates in time and height. Its right-click item ("Winds
+aloft here") and the panel's map-centre button call its `showAt()`, which is
+also its service (`peekPlugin("winds")`), with `fetch` and `windAt`.
 
 ### Annotations (`src/annotate/`, `ui/annotatepanel.js`)
 

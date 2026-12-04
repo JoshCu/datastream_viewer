@@ -14,6 +14,12 @@
 # import.meta.url) pattern, so each is its own entrypoint too, named as its
 # source file.
 #
+# Plugins (src/plugins/<id>/) name their panel.html, panel.css and worker task
+# modules relative to their own folder; the host resolves them against its own
+# import.meta.url, which in this build is the page. So each plugin's files go
+# to dist/<id>/, and each worker task module under its worker/ folder is built
+# as its own entrypoint there.
+#
 # The live-routing wasm (src/vendor/mc_route) is the same story: the glue's
 # `new URL("mc_route_bg.wasm", import.meta.url)` is left as-is, so it resolves
 # next to the html file and the binary is copied there. That glue is built by
@@ -34,6 +40,17 @@ rm -rf dist/datastream_viewer.html dist/workers dist/flow.worker.js dist/terrain
 "${BUN[@]}" build ./src/fim/handtask.js --target=browser --format=esm --outfile=dist/handtask.js
 "${BUN[@]}" build ./src/sim/sim.worker.js --target=browser --format=esm --outfile=dist/sim.worker.js
 cp src/vendor/mc_route/mc_route_bg.wasm dist/mc_route_bg.wasm
+for dir in src/plugins/*/; do
+  id=$(basename "$dir")
+  rm -rf "dist/$id"
+  for f in panel.html panel.css; do
+    if [ -f "$dir$f" ]; then mkdir -p "dist/$id" && cp "$dir$f" "dist/$id/$f"; fi
+  done
+  for task in "$dir"worker/*.js; do
+    [ -f "$task" ] || continue
+    "${BUN[@]}" build "$task" --target=browser --format=esm --outfile="dist/$id/worker/$(basename "$task")"
+  done
+done
 
 test -s dist/datastream_viewer.html || { echo "bun produced no dist/datastream_viewer.html" >&2; exit 1; }
-echo "Built dist/datastream_viewer.html + dist/workers/parse.worker.js + dist/{dem,sim}.worker.js + dist/{field,hand}task.js + dist/mc_route_bg.wasm"
+echo "Built dist/datastream_viewer.html + dist/workers/parse.worker.js + dist/{dem,sim}.worker.js + dist/{field,hand}task.js + dist/mc_route_bg.wasm + dist/<plugin>/"

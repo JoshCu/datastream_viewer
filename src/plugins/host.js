@@ -36,6 +36,7 @@ import { onSettled } from "../map/settled.js";
 import { STYLE_TARGETS, registerStyleTarget } from "../map/mapstyles.js";
 import { acceptFiles } from "../ui/files.js";
 import { addLegend } from "../ui/legends.js";
+import { addContextMenuItems } from "../ui/contextmenu.js";
 import { setMapCredit } from "../map/credits.js";
 import { deckDevice, setDeckLayers, setDeckTooltip } from "../map/deck.js";
 import { runTask } from "../data/loader.js";
@@ -55,6 +56,12 @@ import {
 import { redrawTimeline } from "../ui/timelinedock.js";
 
 const KNOWN = new Map(PLUGINS.map((p, i) => [p.id, { ...p, index: i }]));
+
+// A manifest's file: a URL as given, or a path relative to the plugin's
+// folder ("panel.html" → plugins/<id>/panel.html). The relative form also
+// holds in the single-file build, where import.meta.url is the page and
+// build.sh copies each plugin's files to <id>/ next to it.
+const pluginUrl = (id, ref) => (ref instanceof URL ? ref : new URL(`./${id}/${ref}`, import.meta.url));
 
 // ---- The `plugins` component ---------------------------------------------
 
@@ -181,14 +188,15 @@ const COLLAPSE_ICON =
 
 async function fetchPanel(m) {
   if (!m.panel) return null;
-  const res = await fetch(m.panel);
-  if (!res.ok) throw new Error(`${m.panel}: HTTP ${res.status}`);
+  const url = pluginUrl(m.id, m.panel);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return res.text();
 }
 
 function linkCss(m) {
   if (!m.css) return;
-  const href = String(m.css);
+  const href = String(pluginUrl(m.id, m.css));
   if (document.querySelector(`link[data-plugin-css="${m.id}"]`)) return;
   const link = document.createElement("link");
   link.rel = "stylesheet";
@@ -372,7 +380,7 @@ function makeCtx(r) {
     entries: new Set(),
     styles: new Set(),
     legends: new Set(),
-    files: new Set(),
+    offs: new Set(), // removers: file acceptors, context menu items
     layerIds: new Set(),
     bindings: [],
     tracks: [], // the last raw tracks the provider gave
@@ -546,10 +554,19 @@ function makeCtx(r) {
       },
     },
 
+    contextMenu: {
+      // Right-click menu items: items({ point, lngLat, catchment, reach }).
+      add({ order = 100, items }) {
+        const off = addContextMenuItems({ order, items: (at) => (r.active ? items(at) : []) });
+        own.offs.add(off);
+        return off;
+      },
+    },
+
     files: {
       accept(spec) {
         const off = acceptFiles({ ...spec, onDrop: live(spec.onDrop) });
-        own.files.add(off);
+        own.offs.add(off);
         return off;
       },
     },
@@ -584,9 +601,9 @@ function makeCtx(r) {
     worker: {
       // A task in the shared parse pool, from the manifest's workerTasks.
       run(task, message = {}, transfer = []) {
-        const url = m.workerTasks?.[task];
-        if (!url) return Promise.reject(new Error(`Plugin ${id} has no worker task ${task}`));
-        return runTask({ ...message, type: "plugin", module: String(url), task }, transfer);
+        const ref = m.workerTasks?.[task];
+        if (!ref) return Promise.reject(new Error(`Plugin ${id} has no worker task ${task}`));
+        return runTask({ ...message, type: "plugin", module: String(pluginUrl(id, ref)), task }, transfer);
       },
     },
 
@@ -653,7 +670,7 @@ function deactivate(r) {
   for (const e of [...own.entries]) e.remove();
   for (const h of own.styles) h.remove();
   for (const h of own.legends) h.remove();
-  for (const off of own.files) off();
+  for (const off of own.offs) off();
   for (const lid of [...own.layerIds]) removeRuntime(lid);
   for (const b of own.bindings) b.detach();
   if (own.deck) setDeckLayers(r.id, []);

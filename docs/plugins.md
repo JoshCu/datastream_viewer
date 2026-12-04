@@ -202,12 +202,16 @@ export default {
   icon: `<svg …>…</svg>`,    // the panel title and the layers-menu group (decoration only)
   requires: [],              // plugin ids that must be enabled; set up first
   optional: [],              // used if enabled; set up first if present
-  panel: new URL("./panel.html", import.meta.url),   // or null for no sidebar panel
-  css: new URL("./panel.css", import.meta.url),      // optional
+  panel: "panel.html",       // relative to the plugin's folder; null for no sidebar panel
+  css: "panel.css",          // optional
   setup: () => import("./plugin.js"),                 // module whose default is setup(ctx)
-  workerTasks: { rainTile: new URL("./worker/rain.js", import.meta.url) },  // optional
+  workerTasks: { rainTile: "worker/rain.js" },  // optional
 };
 ```
+
+Paths are relative to the plugin's folder and resolved by the host, so the
+single-file build only copies them next to the page (`dist/<id>/`); a
+`URL` object is taken as is.
 
 `setup(ctx)` runs once at boot, after its `requires`/`optional` plugins
 have been set up. It registers the plugin's layers, tracks and providers,
@@ -400,7 +404,7 @@ zarrita, zstddec) become a shared `lib(name)` the task modules ask for:
 
 ```js
 // manifest
-workerTasks: { rainTile: new URL("./worker/rain.js", import.meta.url) },
+workerTasks: { rainTile: "worker/rain.js" },
 
 // plugin
 const result = await ctx.worker.run("rainTile", message, transfer);
@@ -1442,11 +1446,19 @@ Each step leaves the app working. Commit per step.
        through a style target's `apply`).
      - Track visibility is saved for plugin tracks (`<id>.<key>` in
        `layers=`); the core's tracks still aren't.
-6. **Pilot: `winds`.** Self-contained after step 0. Proves out the panel
+6. **Pilot: `winds`.** Self-contained after step 0. *(winds done)* Proves out the panel
    shell, an entry (its marker), `ctx.contextMenu` and a service.
    **`export`** and **`gpkg`** follow. Both are self-contained apart from
    the extension points above: export needs legends and a capture for its
    box; gpkg needs dynamic entries, file drops and session style targets.
+   - Winds, as built: `src/plugins/winds/` (manifest, `panel.html`,
+     `panel.css`, `plugin.js`, `openmeteo.js`, `compass.js`); its panel goes
+     after HUC's (`after` in `plugins/index.js`). `ctx.contextMenu` is
+     `addContextMenuItems` in `ui/contextmenu.js`, whose own items moved
+     onto it. Manifest paths became folder-relative strings so `build.sh`
+     can copy them. The flood panel's borrowed `.winds-meta` became the
+     core `.meta-line`. Removing an entry now marks it hidden before its
+     `hide()` runs.
 7. **Variable control.** Extract it from the Display Variable panel and
    build the Run panel on it. Then use it in the legend-only panels as each
    one migrates.

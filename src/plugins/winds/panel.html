@@ -1,0 +1,26 @@
+<!-- Winds aloft (plugin.js): Open-Meteo hourly pressure-level winds for one
+     point, as a time–height arrow grid. -->
+<div class="nexrad-row">
+  <input type="date" id="windsDate" class="select" title="Date (UTC)" />
+  <button class="btn secondary" id="windsCentreBtn" title="Winds over the map centre">Map centre</button>
+</div>
+<div class="status" id="windsStatus">
+  <span class="status-dot" id="windsStatusDot"></span>
+  <span id="windsStatusText">Pick a point: map centre, or right-click the map</span>
+</div>
+<div id="windsResult" style="display: none">
+  <div class="winds-meta">Point <span id="windsPoint">-</span></div>
+  <svg id="windsChart" role="img" aria-label="Wind by hour and pressure level"></svg>
+  <div class="winds-meta" id="windsReadout">Hover for values · click for an hour's table</div>
+  <div class="legend">
+    <div class="legend-title">Wind speed (m/s)</div>
+    <div class="legend-gradient" id="windsLegendGradient"></div>
+    <div class="legend-labels"><span>0</span><span>40+</span></div>
+  </div>
+  <div class="winds-meta" id="windsHour">-</div>
+  <table id="windsTable" class="winds-table"></table>
+</div>
+<p class="info-text">
+  Hourly winds on pressure levels from Open-Meteo (forecast models;
+  archived back to 2021-03-23). Arrows point where the air is going.
+</p>
