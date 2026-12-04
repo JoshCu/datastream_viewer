@@ -1,0 +1,94 @@
+<div class="status" id="flowStatus">
+  <span class="status-dot" id="flowStatusDot"></span>
+  <span id="flowStatusText">Open to start</span>
+</div>
+<div class="speed-control" title="How many particles are on screen at once">
+  <label for="flowCount">Particles</label>
+  <input type="range" id="flowCount" min="1000" max="60000" step="1000" value="15000" />
+  <span class="speed-value" id="flowCountValue">15k</span>
+</div>
+<div class="speed-control" title="Screen speed of a typical particle">
+  <label for="flowSpeed">Speed</label>
+  <input type="range" id="flowSpeed" min="0.1" max="5" step="0.1" value="1.5" />
+  <span class="speed-value" id="flowSpeedValue">1.5</span>
+</div>
+<div class="speed-control" title="How much of its heading a particle keeps from one frame to the next: higher carries it wider round bends">
+  <label for="flowMomentum">Momentum</label>
+  <input type="range" id="flowMomentum" min="0" max="0.95" step="0.05" value="0" />
+  <span class="speed-value" id="flowMomentumValue">0.00</span>
+</div>
+<div class="speed-control" title="Positions kept per particle">
+  <label for="flowTrail">Trail</label>
+  <input type="range" id="flowTrail" min="2" max="100" step="2" value="50" />
+  <span class="speed-value" id="flowTrailValue">50</span>
+</div>
+<div class="speed-control">
+  <label for="flowWidth">Width</label>
+  <input type="range" id="flowWidth" min="0.5" max="5" step="0.25" value="2.25" />
+  <span class="speed-value" id="flowWidthValue">2.25px</span>
+</div>
+<div class="speed-control">
+  <label for="flowOpacity">Opacity</label>
+  <input type="range" id="flowOpacity" min="0.05" max="1" step="0.05" value="0.35" />
+  <span class="speed-value" id="flowOpacityValue">0.35</span>
+</div>
+<div class="scale-select-wrap">
+  <label class="scale-label" for="flowSpeedModel">Speed</label>
+  <select id="flowSpeedModel" class="select scale-select">
+    <option value="manning">Slope + river size</option>
+    <option value="slope">Slope only (√S)</option>
+  </select>
+</div>
+<div class="scale-select-wrap">
+  <label class="scale-label" for="flowColorBy">Colour by</label>
+  <select id="flowColorBy" class="select scale-select">
+    <option value="acc">Upstream area</option>
+    <option value="speed">Speed</option>
+  </select>
+</div>
+<div class="scale-select-wrap">
+  <label class="scale-label" for="flowColormap">Colours</label>
+  <select id="flowColormap" class="select scale-select"></select>
+</div>
+<div class="scale-select-wrap" title="DEM resolution the flow is routed at, relative to the map zoom">
+  <label class="scale-label" for="flowDetail">Detail</label>
+  <select id="flowDetail" class="select scale-select">
+    <option value="-2">Coarse (4 px per cell)</option>
+    <option value="-1">Normal (2 px per cell)</option>
+    <option value="0">Fine (1 px per cell)</option>
+  </select>
+</div>
+<div
+  class="scale-select-wrap"
+  title="DEM tiles: the raw elevation tiles the flow is routed from. Flow direction: the routed field, one pixel per cell; hue is the downhill direction (red east, lime north, cyan west, violet south), brightness the upstream area"
+>
+  <label class="scale-label" for="flowDebug">Debug</label>
+  <select id="flowDebug" class="select scale-select">
+    <option value="off">Off</option>
+    <option value="rgb">DEM tiles (RGB)</option>
+    <option value="dir">Flow direction</option>
+  </select>
+</div>
+<div
+  class="scale-select-wrap"
+  title="Where the particles are stepped: a WebGPU compute shader (when the browser has WebGPU) or JavaScript on the CPU"
+>
+  <label class="scale-label" for="flowCompute">Compute</label>
+  <select id="flowCompute" class="select scale-select">
+    <option value="gpu">GPU (WebGPU)</option>
+    <option value="cpu">CPU</option>
+  </select>
+</div>
+<div class="legend">
+  <div class="legend-gradient" id="flowLegendGradient"></div>
+  <div class="legend-labels"><span id="flowLegendMin">-</span><span id="flowLegendMax">-</span></div>
+</div>
+<p class="info-text">
+  Rain falls evenly over the view and runs downhill over the map's own
+  elevation tiles. Pits and flats are filled so water always finds a way
+  out, and the particles collect into the drainage network, so the rivers
+  draw themselves. Particles move faster on steeper ground (√slope); in
+  Manning mode bigger rivers move faster too. The field is rebuilt for the
+  view after each move, and areas where the elevation data is coarser use
+  its nearest coarser tiles.
+</p>

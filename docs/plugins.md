@@ -140,8 +140,8 @@ The host is the run viewer:
 | `huc` | ✅ `plugins/huc/` (was `map/huc.js`, `ui/hucpanel.js`, `data/hucindex.js`, `workers/hucindex.js`) | — | Layers: one per HUC level; hover section; search provider; style targets (one per level, moving out of `mapstyles.js`). |
 | `winds` | `src/winds/`, `ui/windspanel.js` | — | Layer: the point marker. `compass()` is `winds/compass.js` (moved from `nexrad/birds.js` in Migration 0). |
 | `flood` | ✅ `plugins/flood/` (was `ui/floodpanel.js`, `src/fim/`, FLOOD_LAYER) | — | Layers: flat water level; flood map from the loaded run (uses the DEM service, the NWM network and the crosswalk, all core). |
-| `flow` | `src/flow/` (minus what moves to the DEM service), `ui/flowpanel.js` | — | Layers: particles, debug overlay. Owns `flowState` **and** `erosionState` (particles.js reads both). |
-| `erosion` | `ui/erosionpanel.js` | requires `flow` | Layer: brush footprint. A panel otherwise, driving `flow`'s service. |
+| `flow` | ✅ `plugins/flow/` (was `src/flow/` minus the DEM service, `ui/flowpanel.js`) | — | Layers: particles, debug overlay. Owns `flowState` **and** `erosionState` (particles.js reads both). |
+| `erosion` | ✅ `plugins/erosion/` (was `ui/erosionpanel.js`, `flow/brush.js`) | requires `flow` | Layer: brush footprint. A panel otherwise, driving `flow`'s service. |
 | `nexrad` | ✅ `plugins/nexrad/` (was `src/nexrad/`, `ui/nexradpanel.js`, `workers/nexrad.js`, `bzip2.js`) | — | Layer: station dots (an ordinary entry, off by default); one track per radar (`pick`, not `seek`). No cross-plugin deps (bird mode was removed in Migration 0). |
 | `sim` | `src/sim/`, `sim.worker.js`, `vendor/mc_route` | optional `forcing` | Layer: simulated flow (not a track: its clock has no dates). Rain mode turns off without `forcing`. Claims the flowpaths paint. |
 | `gpkg` | ✅ `plugins/gpkg/` (was `map/gpkg.js`, `ui/gpkgpanel.js`, `workers/gpkg.js`) | — | Dynamic layers: one group per uploaded package, one entry per feature table; style targets per table (this session only); accepts `.gpkg` drops. |
@@ -1276,7 +1276,8 @@ few services remain:
 **`flow`**
 - `particles` (the entry handle; erosion calls `particles.set(true)`)
 - `state`, `erosionState` (settings objects, for shared sliders)
-- `rebuildField()`, `commitErosion()`, `setBrushTool(tool)`
+- `rebuildField()`, `commitErosion()`, `fieldZoom(dem)` (as built: the
+  brushes moved to erosion, so `setBrushTool` is erosion's own)
 - Used by: erosion. Terrain edits are in the core DEM service now.
 
 **`usgs`**
@@ -1546,6 +1547,19 @@ Each step leaves the app working. Commit per step.
        `basemap-style.js`.
    - Flow/erosion: `requires`, the shared sliders, and the brushes via
      capture.
+     - As built: `src/plugins/flow/` (`plugin.js`, `field.js`, `cells.js`,
+       `particles.js`, `gpusim.js`, `debug.js`, `state.js` with both
+       settings objects, `constants.js` with the `FLOW_*` constants from
+       `config.js`), its field task at `worker/fieldtask.js` (by
+       `ctx.url`, so `build.sh` lost its line); `src/plugins/erosion/`
+       (`plugin.js`, `brush.js`, `panel.css` with the `flow-brush-on`
+       rules). Erosion `requires: ["flow"]` and binds the shared speed and
+       momentum sliders to flow's `state` with `ctx.slider`. The brushes
+       don't use `ctx.clicks.capture` (mouse-only; they stroke with one
+       finger and leave two for the pinch): their pointer listeners go
+       through `ctx.on`, so turning erosion off drops them, and its
+       `ctx.onOff` commits the erosion and releases the tool.
+       `setupTerrainEdits()` moved to the core's `init()`.
 10. **Hydrograph plots.** The plot stack, providers and sections. Port
     runs and USGS observations to providers first, with no visible change.
     Then the rain and forcing strips and the NWM retrospective section,

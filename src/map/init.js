@@ -48,8 +48,7 @@ import { setupForcingPlot } from "../ui/forcingplot.js";
 import { setupNwmPanel } from "../ui/nwmpanel.js";
 import { setupContextMenu } from "../ui/contextmenu.js";
 import { syncGridToDataset } from "./grid.js";
-import { setupFlowPanel } from "../ui/flowpanel.js";
-import { setupErosionPanel } from "../ui/erosionpanel.js";
+import { setupTerrainEdits } from "../dem/terrain.js";
 import { initialMapView, syncMapView } from "../ui/url.js";
 import { setupPanelSettings } from "../ui/panelsettings.js";
 import { setupSharePanel } from "../ui/sharepanel.js";
@@ -235,8 +234,9 @@ export function init() {
   setupForcingPanel();
   setupForcingPlot();
   setupContextMenu();
-  setupFlowPanel();
-  setupErosionPanel();
+  // Terrain edits are the core's (the erosion plugin and its brushes make
+  // them; flood and the particles read them).
+  setupTerrainEdits();
   setupAnnotatePanel();
   setupStylePanel();
   setupSimPanel();

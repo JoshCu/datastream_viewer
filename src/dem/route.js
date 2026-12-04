@@ -1,6 +1,6 @@
 // ====================================================================
 // Surface-flow routing over a DEM grid: routeFlow for the flow particles
-// (src/flow/), drainageTree for flood's HAND (plugins/flood/).
+// (plugins/flow/), drainageTree for flood's HAND (plugins/flood/).
 //
 // Pure: no DOM, no map. Runs in the DEM worker's tasks on one mosaic of DEM
 // tiles (row-major, `w` × `h` cells, metres). Steps:

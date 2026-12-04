@@ -17,9 +17,9 @@
 // cached out of view are remembered with the edit version they were served
 // at and refreshed when the map stops moving over them again.
 //
-// Mosaics: every DEM task request carries deltasFor() its box (flow/field.js,
-// plugins/flood/fim.js); the callers that edit ask the flow field to rebuild
-// (rebuildFlowField).
+// Mosaics: every DEM task request carries deltasFor() its box
+// (plugins/flow/field.js, plugins/flood/fim.js); the callers that edit ask
+// the flow field to rebuild (the flow plugin's rebuildField).
 // ====================================================================
 import { map } from "../state.js";
 import { DEM_EDIT_SOURCES } from "../config.js";
@@ -45,6 +45,7 @@ const listeners = new Set();
 
 export function onTerrainChange(fn) {
   listeners.add(fn);
+  return () => listeners.delete(fn);
 }
 
 // { tiles, version }: how much is edited.

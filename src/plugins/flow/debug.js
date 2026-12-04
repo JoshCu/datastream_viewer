@@ -8,10 +8,11 @@
 //   "dir"  the routed field's direction grid, one pixel per field cell:
 //          hue is the downhill direction (red east, lime north, cyan west,
 //          violet south), brightness the upstream area (log), outlets clear.
-//          Redrawn whenever a field lands (flow/field.js).
+//          Redrawn whenever a field lands (field.js).
 // ====================================================================
-import { map, flowState } from "../state.js";
-import { demSource } from "../dem/source.js";
+import { map } from "../../state.js";
+import { flowState } from "./state.js";
+import { demSource } from "../../dem/source.js";
 import { onFlowField } from "./field.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 

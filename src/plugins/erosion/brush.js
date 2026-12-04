@@ -1,5 +1,5 @@
 // ====================================================================
-// Terrain brushes (the erosion panel): raise or lower the ground under a
+// Terrain brushes (the erosion plugin): raise or lower the ground under a
 // disc, or rain flow particles into it, while the left button (or one
 // finger) is held. erosionState.tool picks which; "none" gives drags back
 // to the map.
@@ -10,11 +10,13 @@
 // map's tiles refresh as it goes; the field is rerouted when the stroke
 // ends. Rain sets erosionState.rain, which the particles spawn into.
 // ====================================================================
-import { map, flowState, erosionState } from "../state.js";
-import { addTerrainDelta } from "../dem/terrain.js";
-import { demSource } from "../dem/source.js";
-import { fieldZoom, rebuildFlowField } from "./field.js";
+import { map } from "../../state.js";
+import { addTerrainDelta } from "../../dem/terrain.js";
+import { demSource } from "../../dem/source.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
+
+let flow = null; // the flow plugin's service (setupBrush)
+let erosionState = null; // flow.erosionState
 
 const SOURCE = "flow-brush";
 const COLORS = { raise: "#d9a441", lower: "#4f8cff", rain: "#00d4ff" };
@@ -73,7 +75,7 @@ function editAt(fp, seconds) {
   const dem = demSource();
   if (!dem) return;
   const T = dem.tileSize;
-  let z = flowState.field?.z ?? fieldZoom(dem);
+  let z = flow.state.field?.z ?? flow.fieldZoom(dem);
   while (z > 0 && fp.r * T * 2 ** z > MAX_RADIUS_PX) z--;
   const scale = T * 2 ** z;
   const cx = fp.x * scale, cy = fp.y * scale, rp = fp.r * scale;
@@ -108,7 +110,7 @@ function stopPainting() {
   erosionState.rain = null;
   if (edited) {
     edited = false;
-    rebuildFlowField();
+    flow.rebuildField();
   }
 }
 
@@ -130,19 +132,25 @@ export function setBrushTool(tool) {
   show();
 }
 
-export function setupFlowBrush() {
+// Its pointer listeners go through ctx.on / ctx.onMap, so they're dropped
+// when the plugin is turned off. Not ctx.clicks.capture: that's the mouse's
+// left button, and a brush also strokes with one finger and lets a second
+// pinch.
+export function setupBrush(ctx, flowService) {
+  flow = flowService;
+  erosionState = flow.erosionState;
   const container = map.getCanvasContainer();
   const pointOf = (e) => {
     const r = container.getBoundingClientRect();
     return new maplibregl.Point(e.clientX - r.left, e.clientY - r.top);
   };
   const active = () => erosionState.active && erosionState.tool !== "none";
-  container.addEventListener("pointermove", (e) => {
+  ctx.on(container, "pointermove", (e) => {
     if (painting && e.pointerId !== pointerId) return;
     cursor = pointOf(e);
     if (active()) show();
   });
-  container.addEventListener("pointerdown", (e) => {
+  ctx.on(container, "pointerdown", (e) => {
     if (e.pointerType === "touch") {
       touches.add(e.pointerId);
       // A second finger: a pinch, not a stroke.
@@ -165,14 +173,22 @@ export function setupFlowBrush() {
     if (painting && e.pointerId === pointerId) stopPainting();
     show();
   };
-  window.addEventListener("pointerup", release);
-  window.addEventListener("pointercancel", release);
-  container.addEventListener("pointerleave", (e) => {
+  ctx.on(window, "pointerup", release);
+  ctx.on(window, "pointercancel", release);
+  ctx.on(container, "pointerleave", (e) => {
     if (e.pointerType !== "mouse") return;
     cursor = null;
     stopPainting();
     show();
   });
   // The camera moving under a still cursor moves the disc.
-  map.on("move", () => active() && show());
+  ctx.onMap("move", () => active() && show());
+}
+
+// Turned off: the tool goes (giving drags back to the map) with its disc.
+export function teardownBrush() {
+  if (!erosionState) return;
+  setBrushTool("none");
+  for (const id of [`${SOURCE}-fill`, `${SOURCE}-line`]) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource(SOURCE)) map.removeSource(SOURCE);
 }

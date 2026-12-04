@@ -1,7 +1,7 @@
 // ====================================================================
 // A routed flow field (dem/route.js) packed for the particles
-// (flow/particles.js). Pure, so the DEM worker runs it (the
-// `field` task, flow/fieldtask.js) when a field is
+// (particles.js). Pure, so the DEM worker runs it (the
+// `field` task, worker/fieldtask.js) when a field is
 // built and the main thread reruns it only when the speed model or the
 // colour-by changes.
 //
@@ -9,7 +9,7 @@
 // scaled so the 90th percentile of the land cells (sampled) is 1, and
 // clamped. Colour is a LUT index: upstream area (log) or speed.
 // ====================================================================
-import { FLOW_MANNING_EXP } from "../config.js";
+import { FLOW_MANNING_EXP } from "./constants.js";
 
 export const FLOW_LUT_SIZE = 256;
 // Normalised speed range (1 = the field's 90th percentile).

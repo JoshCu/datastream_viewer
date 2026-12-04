@@ -668,7 +668,7 @@ DEM tiles → mosaics → routing, and terrain edits. Each user starts **its own
 instance** of `dem/dem.worker.js` (`newDemWorker()` in `dem/worker.js`), so
 flood's multi-second HAND never holds up the particle field or the map's
 edited tiles. What to compute over a mosaic lives with its owner as a **task
-module**: flow's `field` (`flow/fieldtask.js`) and flood's `hand`
+module**: flow's `field` (`plugins/flow/worker/fieldtask.js`) and flood's `hand`
 (`plugins/flood/worker/handtask.js`, passed by `ctx.url(...)`). A request is `{ type: "task", module, task, epoch, id,
 z, x0, y0, w, h, url, encoding, tileSize, deltas, … }`; the worker
 `import()`s the module by URL once and calls `fn(req, dem)`, where `dem`
@@ -724,26 +724,30 @@ named by `ctx.url("worker/<name>.js")`.
   on `moveend`. Every task request carries `deltasFor()` its box. Erosion and
   the brushes write edits (`addTerrainDelta()`); flood reads them.
 
-### Flow particles (`src/flow/`, `ui/flowpanel.js`)
+### Flow particles (`plugins/flow/`)
 
-A fourth independent mode: wind-map-style particles running down the DEM.
-The "Particles" layer entry starts and stops it; settings are `flowState`
-(`state.js`). On the DEM service:
+A plugin: wind-map-style particles running down the DEM. Its "Particles"
+entry (`flow.particles`) starts and stops it; settings are `flowState` in
+the plugin's `state.js`, next to the erosion plugin's `erosionState` (the
+particles read both every frame), and its constants are its
+`constants.js`. Its service (`particles`, `state`, `erosionState`,
+`fieldZoom`, `rebuildField`, `commitErosion`) is what erosion drives. On
+the DEM service:
 
-- **`flow/field.js`** decides what to route: one mosaic over the view plus a
+- **`field.js`** decides what to route: one mosaic over the view plus a
   margin, in global pixels of the DEM source's tiles at a zoom tied to the
   map's (`flowState.detail` below it), stepped down until it fits
   `FLOW_MAX_CELLS`. Pitched far ground is clipped a few screen-widths out. A
   view the current field doesn't mostly cover gets a coarse field (two zooms
   down) first, then the fine one. Requests carry an epoch, and the higher id wins.
-- **`flow/fieldtask.js`** is the DEM worker task that builds the field:
-  `routeFlow()` over the mosaic, then `flow/cells.js` packs it for the
-  particles.
+- **`worker/fieldtask.js`** is the DEM worker task that builds the field
+  (named by `ctx.url`, handed to `field.js` in setup): `routeFlow()` over
+  the mosaic, then `cells.js` packs it for the particles.
 
-`flow/particles.js` simulates on the CPU (positions in Mercator [0, 1], so
+`particles.js` simulates on the CPU (positions in Mercator [0, 1], so
 they survive a field swap). Its `step()` is the hot loop, with sampling
 inlined over one interleaved `[dirX, dirY, ±speed, elev]` record per cell
-(`flow/cells.js`, packed in the DEM worker for the settings
+(`cells.js`, packed in the DEM worker for the settings
 the field was requested with; outlets carry negated speed). Keep it free of
 per-sample property lookups and module-global writes: those, not memory
 traffic, were most of its cost. Trails are a **ring of `LineLayer`s**, one per
@@ -757,7 +761,7 @@ field cell, so on-screen speed doesn't depend on zoom. Positions switch to
 `LNGLAT_OFFSETS` around the field centre when it's small, for float32
 precision. z is the DEM × the terrain exaggeration (0 with terrain off).
 
-When the flow overlay's device is WebGPU, **`flow/gpusim.js`** runs the
+When the flow overlay's device is WebGPU, **`gpusim.js`** runs the
 same step as a compute shader on deck's own device (`deckDevice()`), and
 particles.js keeps the CPU step as the fallback (WebGL2, or a pipeline that
 fails to build). Keep the two steps in sync. On the GPU:
@@ -787,10 +791,19 @@ pinned one and deck refuses to run.
 It also gives the map a small `map.transform` with just `elevation`, which
 `@deck.gl/mapbox` reads while terrain is on and MapLibre 6 removed.
 
-### Particle erosion (`flow/brush.js`, `ui/erosionpanel.js`)
+### Particle erosion (`plugins/erosion/`)
 
-Settings are `erosionState` (`state.js`) and apply while the erosion panel's
-"Erode the terrain" box is ticked and the particles show (ticking it shows
+A plugin that `requires: ["flow"]`: a panel driving flow's service, which
+holds its settings (`erosionState`). The speed and momentum sliders are
+bound to flow's `state` too, through `ctx.slider`, which keeps both panels'
+sliders in step. The terrain brushes (`brush.js`) take their pointer
+events through `ctx.on`, not `ctx.clicks.capture`: they also stroke with
+one finger and leave a second for the pinch, and capture is the mouse's
+left button. Turned off, erosion commits what it has and the brush gives
+the map its drags back. Terrain edits stay: they're the core's
+(`setupTerrainEdits()` runs in `init()`).
+
+Its settings apply while the panel's "Erode the terrain" box is ticked and the particles show (ticking it shows
 them). Both particle steps carry a
 per-particle speed and sediment (the GPU's in a `motion` vec4) as well as
 the heading:

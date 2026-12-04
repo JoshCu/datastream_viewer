@@ -1,6 +1,6 @@
 // ====================================================================
 // Flow particles: rain dropped evenly over the screen, running down the
-// routed DEM (flow/field.js), drawn as fading trails with deck.gl.
+// routed DEM (field.js), drawn as fading trails with deck.gl.
 //
 // Like a wind map, but the vector field is surface-flow direction, so the
 // particles gather into the drainage network and the rivers draw themselves.
@@ -33,18 +33,19 @@
 // degree or two across, positions are offsets from its centre
 // (LNGLAT_OFFSETS), so float32 keeps sub-metre precision at high zoom.
 //
-// On WebGPU the step runs as a compute shader instead (flow/gpusim.js),
+// On WebGPU the step runs as a compute shader instead (gpusim.js),
 // writing the trail buffers deck draws; this module still owns the
 // settings, the field, the spawn grid and the ring's drawing.
 // ====================================================================
-import { map, flowState, erosionState } from "../state.js";
-import { FLOW_LIFE_FRAMES, FLOW_LIFT_M } from "../config.js";
+import { map } from "../../state.js";
+import { flowState, erosionState } from "./state.js";
+import { FLOW_LIFE_FRAMES, FLOW_LIFT_M } from "./constants.js";
 import { packFlowCells, FLOW_LUT_SIZE as LUT_SIZE } from "./cells.js";
-import { colormapColors } from "../color/colormaps.js";
-import { loadDeck, setDeckLayers, deckDevice } from "../map/deck.js";
+import { colormapColors } from "../../color/colormaps.js";
+import { loadDeck, setDeckLayers, deckDevice } from "../../map/deck.js";
 import { onFlowField, rebuildFlowField } from "./field.js";
 import { createFlowGpu, GPU_NO_QUAD, GPU_MIN_BIN } from "./gpusim.js";
-import { addTerrainDelta } from "../dem/terrain.js";
+import { addTerrainDelta } from "../../dem/terrain.js";
 
 const OWNER = "flow";
 const OVERLAY_PROPS = { useDevicePixels: 1 };

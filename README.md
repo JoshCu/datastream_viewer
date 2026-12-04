@@ -277,8 +277,6 @@ src/
     forcingplot.js            per-catchment forcing small multiples (dock)
     contextmenu.js            map right-click menu
     rainpanel.js              rainfall panel: product, dates, load, credit
-    flowpanel.js              flow particles panel: count, speed, trail, colour, detail, GPU/CPU
-    erosionpanel.js           particle erosion panel: interaction, erosion, brushes, terrain reset
     sliders.js                range inputs bound to settings keys, kept in step across panels
     annotatepanel.js          Annotate panel: tools, style of the selected / next mark, undo, GeoJSON
   plugins/
@@ -301,6 +299,14 @@ src/
                               info.js (station panel), search.js (river groups + sites),
                               dams.js + usgsdams.json, networkgages.js + .json, constants.js,
                               worker/usgscatalog.js (the catalog fetch, a parse-pool task)
+    flow/                     flow particles: plugin.js (panel, the Particles entry, the service
+                              erosion drives), state.js (flowState + erosionState), field.js
+                              (which DEM box/zoom to route; coarse → fine), cells.js (per-cell
+                              record + colour, pure), particles.js (sim + deck.gl trails; CPU
+                              step), gpusim.js (the step as a WebGPU compute shader), debug.js,
+                              worker/fieldtask.js (DEM task: route + pack)
+    erosion/                  particle erosion: plugin.js (panel, on flow's service), brush.js
+                              (raise / lower / rain brushes)
     flood/                    flood mapping: plugin.js (panel, flat water level, reference pick,
                               hover readout), fim.js (the run's flood map: HAND per view, depth
                               image per timestep), hand.js (burn-in + HAND, pure), stage.js,
@@ -335,13 +341,6 @@ src/
     route.js                  DEM routing: Priority-Flood fill, accumulation, flow direction (pure)
     deltas.js                 terrain-edit deltas: resampling onto a grid, DEM + PNG encoding (pure)
     terrain.js                terrain-edit store, flowdem:// protocol, map tile refresh
-  flow/
-    field.js                  which DEM box/zoom to route for the view; coarse → fine requests
-    fieldtask.js              DEM worker task: route the mosaic, pack it for the particles
-    cells.js                  routed field packed for the particles: per-cell record + colour (pure)
-    particles.js              particle sim + trails, drawn as a deck.gl LineLayer; CPU step
-    gpusim.js                 the same step as a WebGPU compute shader
-    brush.js                  raise / lower / rain brushes
   sim/
     network.js                live routing: reach collection, step loop, paint + panel
     sim.worker.js             owns the wasm Network; steps it off the main thread

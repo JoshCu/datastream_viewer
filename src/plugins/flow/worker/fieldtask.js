@@ -9,8 +9,8 @@
 //   transferred; `fallback` tiles came from an ancestor, `failed` ones
 //   because a fetch failed (worth retrying).
 // ====================================================================
-import { routeFlow } from "../dem/route.js";
-import { packFlowCells } from "./cells.js";
+import { routeFlow } from "../../../dem/route.js";
+import { packFlowCells } from "../cells.js";
 
 export async function field(req, dem) {
   const t0 = performance.now();

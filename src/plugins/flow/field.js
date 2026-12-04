@@ -6,7 +6,7 @@
 // default), stepped down until it fits FLOW_MAX_CELLS. With the camera
 // pitched, the far ground is clipped a few screen-widths out, since it's
 // sub-pixel anyway. A DEM worker (src/dem/) fetches and mosaics; the `field`
-// task (fieldtask.js) routes and packs.
+// task (worker/fieldtask.js) routes and packs.
 //
 // A new view first gets a coarse field (two zooms down: a sixteenth of the
 // cells, mostly ancestor tiles that are already cached) when the current one
@@ -17,15 +17,18 @@
 // for the field it's on to be rebuilt (rebuildFlowField), from the same
 // (cached) tiles.
 // ====================================================================
-import { map, flowState } from "../state.js";
-import { FLOW_MAX_CELLS } from "../config.js";
-import { deltasFor } from "../dem/terrain.js";
-import { demSource, visibleBox, boxAt } from "../dem/source.js";
-import { newDemWorker } from "../dem/worker.js";
+import { map } from "../../state.js";
+import { flowState } from "./state.js";
+import { FLOW_MAX_CELLS } from "./constants.js";
+import { deltasFor } from "../../dem/terrain.js";
+import { demSource, visibleBox, boxAt } from "../../dem/source.js";
+import { newDemWorker } from "../../dem/worker.js";
 
 const COARSE_STEP = 2;
-// The DEM worker task that routes a field.
-const FIELD_TASK = new URL("./fieldtask.js", import.meta.url).href;
+// The DEM worker task that routes a field (worker/fieldtask.js), by URL:
+// the plugin resolves it (ctx.url) and hands it over in setup.
+let FIELD_TASK = null;
+export const setFieldTask = (url) => void (FIELD_TASK = url);
 const DEBOUNCE_MS = 300;
 
 let worker = null;
@@ -44,6 +47,7 @@ export function onFlowField(fn) {
 // fn({ kind: "loading" | "loaded" | "error" | "idle", text })
 export function onFlowStatus(fn) {
   statusListeners.add(fn);
+  return () => statusListeners.delete(fn);
 }
 
 function status(kind, text) {
