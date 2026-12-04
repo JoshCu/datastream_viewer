@@ -7,7 +7,7 @@
 // Everything flow-side goes through the flow plugin's service.
 // ====================================================================
 import { onTerrainChange, terrainEdits, resetTerrain } from "../../dem/terrain.js";
-import { setBrushTool, setupBrush, teardownBrush } from "./brush.js";
+import { setBrushTool, setupBrush, syncBrush, teardownBrush } from "./brush.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -37,7 +37,8 @@ function setErosionActive(on) {
   $("eroActive").checked = on;
   if (on === state.active) return;
   state.active = on;
-  if (!on) {
+  if (on) syncBrush();
+  else {
     flow.commitErosion();
     selectTool("none");
   }

@@ -10,23 +10,34 @@
 //   const release = capturePointer({
 //     down(p), move(p, dragging), up(p), click(p),  // all optional
 //     cursor: "crosshair",
+//     touch: false,  // true: one-finger drags too (down / move / up, no click)
 //   });
 // where p = { x, y, lngLat, originalEvent }. The most recent capture wins;
-// release() hands the pointer back (to the one before, if any).
+// release() hands the pointer back (to the one before, if any). With
+// `touch`, a second finger ends the stroke and is left to MapLibre, so a
+// pinch still zooms.
 // ====================================================================
 import { map } from "../state.js";
 
 const stack = [];
 let installed = false;
 let dragging = false;
+let touchDrag = null; // { owner, last } while a capture holds a one-finger drag
 
 const top = () => stack[stack.length - 1] ?? null;
 
-function pointOf(e) {
+function pointOf(e, at = e) {
   const r = map.getCanvasContainer().getBoundingClientRect();
-  const x = e.clientX - r.left;
-  const y = e.clientY - r.top;
+  const x = at.clientX - r.left;
+  const y = at.clientY - r.top;
   return { x, y, lngLat: map.unproject([x, y]), originalEvent: e };
+}
+
+function endTouch() {
+  if (!touchDrag) return;
+  const { owner, last } = touchDrag;
+  touchDrag = null;
+  if (stack.includes(owner)) owner.up?.(last);
 }
 
 const onCanvas = (e) => map.getCanvasContainer().contains(e.target);
@@ -74,6 +85,32 @@ function install() {
     dragging = false;
     top()?.up?.(pointOf(e));
   });
+
+  el.addEventListener(
+    "touchstart",
+    (e) => {
+      const c = top();
+      if (!c?.touch || !onCanvas(e)) return;
+      if (e.touches.length > 1) return endTouch(); // a pinch: MapLibre's
+      swallow(e);
+      const p = pointOf(e, e.touches[0]);
+      touchDrag = { owner: c, last: p };
+      c.down?.(p);
+    },
+    { capture: true, passive: false },
+  );
+  el.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!touchDrag || e.touches.length > 1) return;
+      swallow(e);
+      touchDrag.last = pointOf(e, e.touches[0]);
+      touchDrag.owner.move?.(touchDrag.last, true);
+    },
+    { capture: true, passive: false },
+  );
+  el.addEventListener("touchend", endTouch, true);
+  el.addEventListener("touchcancel", endTouch, true);
 }
 
 export function capturePointer(handlers) {
@@ -86,6 +123,7 @@ export function capturePointer(handlers) {
     if (i < 0) return;
     stack.splice(i, 1);
     if (i === stack.length) dragging = false;
+    if (touchDrag?.owner === c) touchDrag = null;
     syncCursor();
   };
 }

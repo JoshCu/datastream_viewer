@@ -1552,13 +1552,16 @@ Each step leaves the app working. Commit per step.
        settings objects, `constants.js` with the `FLOW_*` constants from
        `config.js`), its field task at `worker/fieldtask.js` (by
        `ctx.url`, so `build.sh` lost its line); `src/plugins/erosion/`
-       (`plugin.js`, `brush.js`, `panel.css` with the `flow-brush-on`
+       (`plugin.js`, `brush.js`, `panel.css` with the `erosion-brush-on`
        rules). Erosion `requires: ["flow"]` and binds the shared speed and
        momentum sliders to flow's `state` with `ctx.slider`. The brushes
-       don't use `ctx.clicks.capture` (mouse-only; they stroke with one
-       finger and leave two for the pinch): their pointer listeners go
-       through `ctx.on`, so turning erosion off drops them, and its
-       `ctx.onOff` commits the erosion and releases the tool.
+       hold the map's left button through `ctx.clicks.capture` while a
+       tool is on and erosion is ticked, so a stroke neither pans nor
+       clicks through. Capture gained `touch: true`: a one-finger drag is
+       down / move / up, and a second finger ends the stroke and is left
+       to MapLibre's pinch. The footprint is a plugin source + layers
+       (`erosion-brush`, `top` slot). Its `ctx.onOff` commits the erosion
+       and releases the tool.
        `setupTerrainEdits()` moved to the core's `init()`.
 10. **Hydrograph plots.** The plot stack, providers and sections. Port
     runs and USGS observations to providers first, with no visible change.

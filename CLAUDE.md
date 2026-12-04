@@ -271,7 +271,7 @@ it as `fn(msg, { lib })` (`lib("hyparquet")` etc. are the lazy CDN loaders);
 `ctx.contextMenu.add({ order, items })` is `addContextMenuItems`
 (`ui/contextmenu.js`: providers get `{ point, lngLat, catchment, reach }`;
 the core's items are 10–30); `ctx.clicks.capture({ down, move, up, click,
-cursor })` is `capturePointer` (`map/capture.js`: the map's left button
+cursor, touch })` is `capturePointer` (`map/capture.js`: the map's left button
 for one owner until released, taken in the capture phase like the
 annotation tools); `ctx.hover.section({ order, enabled, rows })` is
 `addHoverSection` (`ui/overlaytooltip.js`: `rows(point)` gives `{ title,
@@ -796,10 +796,11 @@ It also gives the map a small `map.transform` with just `elevation`, which
 A plugin that `requires: ["flow"]`: a panel driving flow's service, which
 holds its settings (`erosionState`). The speed and momentum sliders are
 bound to flow's `state` too, through `ctx.slider`, which keeps both panels'
-sliders in step. The terrain brushes (`brush.js`) take their pointer
-events through `ctx.on`, not `ctx.clicks.capture`: they also stroke with
-one finger and leave a second for the pinch, and capture is the mouse's
-left button. Turned off, erosion commits what it has and the brush gives
+sliders in step. The terrain brushes (`brush.js`) hold the map's left
+button through `ctx.clicks.capture({ touch: true })` while a tool is on,
+so a stroke neither pans nor clicks through, one finger included (a
+second finger ends the stroke and is MapLibre's pinch); the footprint is
+a plugin layer at the `top` slot. Turned off, erosion commits what it has and the brush gives
 the map its drags back. Terrain edits stay: they're the core's
 (`setupTerrainEdits()` runs in `init()`).
 
