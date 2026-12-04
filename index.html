@@ -354,15 +354,25 @@
                   <span class="style-label">Label</span>
                   <textarea id="annotLabel" class="select" rows="2" placeholder="Type a label"></textarea>
                 </label>
-                <label class="style-row" data-for="marker">
-                  <span class="style-label">Icon size</span>
-                  <input type="range" id="annotSize" min="0.5" max="2.5" step="0.1" />
-                  <span class="style-value" id="annotSizeValue"></span>
+                <label class="style-row annot-size-row" data-for="all">
+                  <span class="style-label">Sizes in</span>
+                  <select id="annotUnit" class="select annot-select" title="Pixels stay the same on screen; a ground distance grows and shrinks with the map">
+                    <option value="px">Pixels (on screen)</option>
+                    <option value="m">Metres (on the ground)</option>
+                    <option value="km">Kilometres</option>
+                    <option value="ft">Feet</option>
+                    <option value="mi">Miles</option>
+                  </select>
                 </label>
-                <label class="style-row" data-for="marker text">
+                <label class="style-row annot-size-row" data-for="marker">
+                  <span class="style-label">Icon size</span>
+                  <input type="range" id="annotSize" min="10" max="90" step="1" />
+                  <input type="number" id="annotSizeNum" class="select annot-num" min="0" step="any" />
+                </label>
+                <label class="style-row annot-size-row" data-for="marker text">
                   <span class="style-label">Text size</span>
                   <input type="range" id="annotTextSize" min="9" max="40" step="1" />
-                  <span class="style-value" id="annotTextSizeValue"></span>
+                  <input type="number" id="annotTextSizeNum" class="select annot-num" min="0" step="any" />
                 </label>
                 <label class="style-row" data-for="text">
                   <span class="style-label">Background</span>
@@ -373,11 +383,25 @@
                   </select>
                   <span></span>
                 </label>
-                <label class="style-row" data-for="freehand line arrow rect circle polygon">
+                <label class="style-row annot-size-row" data-for="freehand line arrow rect circle polygon">
                   <span class="style-label">Line width</span>
                   <input type="range" id="annotWidth" min="1" max="12" step="0.5" />
-                  <span class="style-value" id="annotWidthValue"></span>
+                  <input type="number" id="annotWidthNum" class="select annot-num" min="0" step="any" />
                 </label>
+                <div class="style-row annot-dims" id="annotDims" data-for="rect circle">
+                  <span class="style-label" id="annotDimsLabel">Radius</span>
+                  <div class="annot-dim-inputs">
+                    <input type="number" id="annotDimA" class="select annot-num" min="0" step="any" />
+                    <span id="annotDimX">×</span>
+                    <input type="number" id="annotDimB" class="select annot-num" min="0" step="any" />
+                  </div>
+                  <select id="annotDimUnit" class="select annot-select" aria-label="Dimension units">
+                    <option value="m">m</option>
+                    <option value="km">km</option>
+                    <option value="ft">ft</option>
+                    <option value="mi">mi</option>
+                  </select>
+                </div>
                 <label class="style-row" data-for="rect circle polygon">
                   <span class="style-label">Fill</span>
                   <input type="range" id="annotFill" min="0" max="1" step="0.05" />

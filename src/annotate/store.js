@@ -33,11 +33,57 @@ export const ANNOT_DEFAULTS = {
   dashed: false,
   fillOpacity: 0.15, // shapes
   icon: "pin", // markers
-  size: 1, // marker scale
+  iconSize: 30, // marker badge size (a pin is a little taller)
   label: "", // markers (under the icon) and text
-  textSize: 14, // px, text and marker labels
+  textSize: 14, // text and marker labels
   box: "light", // text background: none | light | dark
+  unit: "px", // what width / iconSize / textSize are in: px, or a SIZE_UNITS ground unit
 };
+
+// A marker's iconSize at 1× of its image (the badge icons are 30 px).
+export const ICON_BASE_PX = 30;
+
+// ---- Units ---------------------------------------------------------------
+//
+// A mark's sizes are screen pixels, or a distance on the ground (so it
+// grows and shrinks with the map). Ground sizes become pixels per zoom
+// level in annotate/layers.js.
+
+export const SIZE_UNITS = { px: "px", m: "m", km: "km", ft: "ft", mi: "mi" };
+export const UNIT_METRES = { m: 1, km: 1000, ft: 0.3048, mi: 1609.344 };
+const MERC_R = 6378137;
+
+// Ground metres per css pixel at zoom 0 (512 px tiles) at a latitude.
+export const metresPerPx0 = (lat) => (2 * Math.PI * MERC_R * Math.cos((lat * Math.PI) / 180)) / 512;
+
+// A size in `unit` as css px at `zoom`, at latitude `lat`.
+export function sizeToPx(v, unit, lat, zoom) {
+  if (!UNIT_METRES[unit]) return v;
+  return (v * UNIT_METRES[unit] * 2 ** zoom) / metresPerPx0(lat);
+}
+
+export function pxToSize(px, unit, lat, zoom) {
+  if (!UNIT_METRES[unit]) return px;
+  return (px * metresPerPx0(lat)) / 2 ** zoom / UNIT_METRES[unit];
+}
+
+// Round a size to something typeable (3 significant figures).
+export const roundSize = (v) => (v ? Number(v.toPrecision(3)) : 0);
+
+// The latitude a mark's ground sizes are measured at (its middle).
+export function annotLat(f) {
+  const g = f?.geometry;
+  if (!g) return 0;
+  if (g.type === "Point") return g.coordinates[1];
+  const pts = g.type === "LineString" ? g.coordinates : g.coordinates[0];
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const p of pts) {
+    if (p[1] < lo) lo = p[1];
+    if (p[1] > hi) hi = p[1];
+  }
+  return Number.isFinite(lo) ? (lo + hi) / 2 : 0;
+}
 
 let features = [];
 let draft = null;
@@ -149,13 +195,14 @@ export function clearAnnots() {
 // Style or label changes to one annotation. Typing in the label box makes
 // many small changes; `coalesce` folds a run of them into one undo step.
 let lastEdit = null;
-export function updateAnnot(aid, props, { coalesce = null } = {}) {
+export function updateAnnot(aid, props, { coalesce = null, geometry = null } = {}) {
   const f = annotById(aid);
   if (!f) return;
   const key = coalesce && `${aid}:${coalesce}`;
   if (!key || key !== lastEdit) checkpoint();
   lastEdit = key;
   Object.assign(f.properties, props);
+  if (geometry) f.geometry = geometry;
   save();
   emit("data");
 }
@@ -211,8 +258,16 @@ function normalize(f) {
   for (const k of Object.keys(ANNOT_DEFAULTS)) {
     if (p[k] !== undefined && typeof p[k] === typeof ANNOT_DEFAULTS[k]) props[k] = p[k];
   }
+  migrateStyle(p, props);
   if (!props.label && typeof (p.name ?? p.title) === "string") props.label = p.name ?? p.title;
   return { type: "Feature", geometry: { type, coordinates: f.geometry.coordinates }, properties: props };
+}
+
+// Older saves had `size`, a multiplier of the icon, and no unit.
+export function migrateStyle(saved, out) {
+  if (typeof saved.iconSize !== "number" && typeof saved.size === "number") out.iconSize = saved.size * ICON_BASE_PX;
+  if (!SIZE_UNITS[out.unit]) out.unit = "px";
+  return out;
 }
 
 export const annotsGeoJSON = () => ({ type: "FeatureCollection", features });
@@ -224,8 +279,8 @@ const EARTH_R = 6371008.8;
 
 export const mercX = (lng) => (lng + 180) / 360;
 export const mercY = (lat) => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * DEG) / 2)) / Math.PI) / 2;
-const lngOf = (x) => x * 360 - 180;
-const latOf = (y) => (2 * Math.atan(Math.exp((1 - 2 * y) * Math.PI)) - Math.PI / 2) / DEG;
+export const lngOf = (x) => x * 360 - 180;
+export const latOf = (y) => (2 * Math.atan(Math.exp((1 - 2 * y) * Math.PI)) - Math.PI / 2) / DEG;
 
 const mapCoords = (g, fn) => {
   if (g.type === "Point") return { ...g, coordinates: fn(g.coordinates) };
@@ -270,6 +325,50 @@ export function circleRing([lng, lat], radius, steps = 72) {
     ring.push([lo2 / DEG, la2 / DEG]);
   }
   return ring;
+}
+
+// A circle mark's centre and radius (m), from its ring: the ring starts due
+// north of the centre and is halfway round due south.
+export function circleOf(f) {
+  const ring = f.geometry.coordinates[0];
+  const n = ring.length - 1;
+  let center;
+  if (n >= 4 && n % 2 === 0) {
+    const [N, S] = [ring[0], ring[n / 2]];
+    center = [(N[0] + S[0]) / 2, (N[1] + S[1]) / 2];
+  } else {
+    const pts = ring.slice(0, n);
+    center = [0, 1].map((k) => pts.reduce((s, p) => s + p[k], 0) / pts.length);
+  }
+  return { center, radius: haversine(center, ring[0]) };
+}
+
+// A rectangle mark's corners in Mercator [x, y] (4, not closed).
+export const rectCorners = (f) => f.geometry.coordinates[0].slice(0, 4).map(([lng, lat]) => [mercX(lng), mercY(lat)]);
+
+// A closed lon/lat polygon from Mercator corners.
+export const rectFromCorners = (cs) => ({
+  type: "Polygon",
+  coordinates: [[...cs, cs[0]].map(([x, y]) => [lngOf(x), latOf(y)])],
+});
+
+// { width, height } (m) of a rectangle mark: its first and second sides.
+export function rectSize(f) {
+  const r = f.geometry.coordinates[0];
+  return { width: haversine(r[0], r[1]), height: haversine(r[1], r[2]) };
+}
+
+// The same rectangle with sides `width` × `height` m about its centre.
+export function resizeRect(f, width, height) {
+  const cs = rectCorners(f);
+  const cur = rectSize(f);
+  const m = [0, 1].map((k) => cs.reduce((s, c) => s + c[k], 0) / 4);
+  const a = [cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]];
+  const b = [cs[3][0] - cs[0][0], cs[3][1] - cs[0][1]];
+  const sa = cur.width ? width / cur.width : 1;
+  const sb = cur.height ? height / cur.height : 1;
+  const corner = (i, j) => [m[0] + (i * a[0] * sa + j * b[0] * sb) / 2, m[1] + (i * a[1] * sa + j * b[1] * sb) / 2];
+  return rectFromCorners([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]);
 }
 
 // { length } for lines, { area, perimeter } for shapes, in metres; null for points.

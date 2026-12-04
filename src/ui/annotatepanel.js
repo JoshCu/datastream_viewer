@@ -9,13 +9,18 @@
 // ====================================================================
 import { ICONS, iconPreview } from "../annotate/icons.js";
 import { annotVisible, setAnnotVisible, setupAnnotLayers } from "../annotate/layers.js";
+import { setupAnnotHandles, refreshAnnotHandles } from "../annotate/handles.js";
 import {
   ANNOT_DEFAULTS,
   KINDS,
+  UNIT_METRES,
+  annotLat,
   annotations,
   annotsGeoJSON,
   canRedo,
   canUndo,
+  circleOf,
+  circleRing,
   clearAnnots,
   endEdit,
   fmtArea,
@@ -23,16 +28,23 @@ import {
   importAnnots,
   loadSavedAnnotations,
   measure,
+  migrateStyle,
   onAnnotChange,
+  pxToSize,
+  rectSize,
   redo,
   removeAnnot,
+  resizeRect,
+  roundSize,
   selectedAnnot,
+  sizeToPx,
   undo,
   updateAnnot,
 } from "../annotate/store.js";
 import { annotTool, cancelDrawing, onEditRequest, onPlaced, onToolChange, setAnnotTool, setupAnnotTools } from "../annotate/tools.js";
 import { setStatus } from "./panels.js";
 import { layerEntry, layerGroup } from "../map/layers.js";
+import { map } from "../state.js";
 
 let annotEntry = null; // the annotations' layer entry (setupAnnotatePanel)
 
@@ -40,6 +52,9 @@ const $ = (id) => document.getElementById(id);
 const status = (kind, text) => setStatus(kind, text, "annot");
 
 const STYLE_KEY = "annotStyle";
+const DIM_UNIT_KEY = "annotDimUnit";
+// The sizes a mark's `unit` applies to.
+const SIZE_PROPS = ["width", "iconSize", "textSize"];
 const SWATCHES = ["#e11d48", "#f97316", "#facc15", "#22c55e", "#0ea5e9", "#2563eb", "#a855f7", "#111827", "#ffffff"];
 
 const svg = (d) =>
@@ -47,7 +62,7 @@ const svg = (d) =>
 
 const TOOLS = [
   { key: "select", label: "Select / move", icon: svg('<path d="M5 3l6.5 17 2.4-7.1L21 10.5z" />'),
-    hint: "Click a mark to select it; drag to move it. Double-click a label to edit it." },
+    hint: "Click a mark to select it; drag it to move it, or its handles to resize it. Double-click a label to edit it." },
   { key: "marker", label: "Marker", icon: svg('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" />'),
     hint: "Click to place a marker, then type its label." },
   { key: "text", label: "Text box", icon: svg('<path d="M5 7V5h14v2M12 5v14M9 19h6" />'),
@@ -73,6 +88,7 @@ function loadStyle() {
     const saved = JSON.parse(localStorage.getItem(STYLE_KEY)) ?? {};
     const out = { ...ANNOT_DEFAULTS };
     for (const k of Object.keys(out)) if (typeof saved[k] === typeof out[k]) out[k] = saved[k];
+    migrateStyle(saved, out);
     out.label = "";
     return out;
   } catch {
@@ -103,14 +119,75 @@ function context() {
   return null;
 }
 
-function apply(prop, value, { coalesce = false } = {}) {
-  if (prop !== "label") {
-    newStyle[prop] = value;
+function apply(prop, value, opts) {
+  applyProps({ [prop]: value }, opts);
+}
+
+// `coalesce`: a name for a run of edits that make one undo step (true = the prop).
+function applyProps(props, { coalesce = false } = {}) {
+  const style = { ...props };
+  delete style.label;
+  if (Object.keys(style).length) {
+    Object.assign(newStyle, style);
     saveStyle();
   }
   const f = selectedAnnot();
-  if (f) updateAnnot(f.properties.aid, { [prop]: value }, { coalesce: coalesce ? prop : null });
+  const key = coalesce === true ? Object.keys(props).join(",") : coalesce || null;
+  if (f) updateAnnot(f.properties.aid, props, { coalesce: key });
   else render();
+}
+
+// A new size unit, with the sizes converted so the mark looks the same at
+// the current zoom.
+function setUnit(unit) {
+  const ctx = context();
+  if (!ctx) return;
+  const { props, selected } = ctx;
+  const lat = selected ? annotLat(selected) : map.getCenter().lat;
+  const zoom = map.getZoom();
+  const out = { unit };
+  for (const k of SIZE_PROPS) {
+    const px = sizeToPx(props[k], props.unit, lat, zoom);
+    out[k] = unit === "px" ? Math.max(1, Math.round(px * 2) / 2) : roundSize(pxToSize(px, unit, lat, zoom));
+  }
+  applyProps(out);
+}
+
+// ---- Dimensions of a selected circle or rectangle ---------------------------------
+
+const dimUnit = () => (UNIT_METRES[localStorage.getItem(DIM_UNIT_KEY)] ? localStorage.getItem(DIM_UNIT_KEY) : "km");
+
+function setDim() {
+  const f = selectedAnnot();
+  if (!f) return;
+  const k = UNIT_METRES[dimUnit()];
+  const a = Number($("annotDimA").value) * k;
+  const b = Number($("annotDimB").value) * k;
+  const { aid, kind } = f.properties;
+  if (kind === "circle" && a > 0) {
+    updateAnnot(aid, {}, { coalesce: "dims", geometry: { type: "Polygon", coordinates: [circleRing(circleOf(f).center, a)] } });
+  } else if (kind === "rect" && a > 0 && b > 0) {
+    updateAnnot(aid, {}, { coalesce: "dims", geometry: resizeRect(f, a, b) });
+  }
+}
+
+function renderDims(f) {
+  const row = $("annotDims");
+  const kind = f?.properties.kind;
+  if (kind !== "circle" && kind !== "rect") {
+    row.hidden = true;
+    return;
+  }
+  const u = dimUnit();
+  const k = UNIT_METRES[u];
+  $("annotDimUnit").value = u;
+  const circle = kind === "circle";
+  $("annotDimsLabel").textContent = circle ? "Radius" : "Width × height";
+  $("annotDimX").hidden = $("annotDimB").hidden = circle;
+  const [a, b] = circle ? [circleOf(f).radius, 0] : Object.values(rectSize(f));
+  for (const [id, v] of [["annotDimA", a], ["annotDimB", b]]) {
+    if (document.activeElement !== $(id)) $(id).value = roundSize(v / k);
+  }
 }
 
 // ---- Rendering ----------------------------------------------------------------
@@ -174,6 +251,30 @@ function buildIcons(color) {
   );
 }
 
+// A size: a slider (pixels only) and a typed value, in the mark's unit.
+function bindSize(id, prop) {
+  const range = $(id);
+  const num = $(`${id}Num`);
+  range.addEventListener("input", () => {
+    num.value = range.value;
+    apply(prop, Number(range.value), { coalesce: true });
+  });
+  range.addEventListener("change", endEdit);
+  num.addEventListener("input", () => {
+    const v = Number(num.value);
+    if (num.value !== "" && v > 0) apply(prop, v, { coalesce: true });
+  });
+  num.addEventListener("change", endEdit);
+}
+
+function setSize(id, value, unit) {
+  $(id).value = value;
+  const num = $(`${id}Num`);
+  if (document.activeElement !== num) num.value = value;
+  num.title = unit === "px" ? "pixels" : unit;
+  $(id).closest(".annot-size-row").classList.toggle("ground", unit !== "px");
+}
+
 function bindRange(id, prop, fmt = (v) => v) {
   const input = $(id);
   input.addEventListener("input", () => {
@@ -218,9 +319,11 @@ function render() {
     label.disabled = !selected;
     label.placeholder = selected ? "Type a label" : "Place one, then type its label";
     if (document.activeElement !== label) label.value = selected ? props.label : "";
-    setRange("annotSize", props.size, (v) => `${v}×`);
-    setRange("annotTextSize", props.textSize);
-    setRange("annotWidth", props.width);
+    $("annotUnit").value = props.unit;
+    setSize("annotSize", props.iconSize, props.unit);
+    setSize("annotTextSize", props.textSize, props.unit);
+    setSize("annotWidth", props.width, props.unit);
+    renderDims(selected);
     setRange("annotFill", props.fillOpacity, pct);
     $("annotBox").value = props.box;
     $("annotDashed").checked = props.dashed;
@@ -282,9 +385,23 @@ export function setupAnnotatePanel() {
     if (!open() && annotTool()) setAnnotTool(null);
   }).observe(panel, { attributes: true, attributeFilter: ["class"] });
 
-  bindRange("annotSize", "size", (v) => `${v}×`);
-  bindRange("annotTextSize", "textSize");
-  bindRange("annotWidth", "width");
+  setupAnnotHandles();
+  $("annotUnit").addEventListener("change", () => setUnit($("annotUnit").value));
+  bindSize("annotSize", "iconSize");
+  bindSize("annotTextSize", "textSize");
+  bindSize("annotWidth", "width");
+  for (const id of ["annotDimA", "annotDimB"]) {
+    $(id).addEventListener("input", setDim);
+    $(id).addEventListener("change", endEdit);
+  }
+  $("annotDimUnit").addEventListener("change", () => {
+    try {
+      localStorage.setItem(DIM_UNIT_KEY, $("annotDimUnit").value);
+    } catch {
+      // Blocked storage: it applies until the next render.
+    }
+    render();
+  });
   bindRange("annotFill", "fillOpacity", pct);
   $("annotBox").addEventListener("change", () => apply("box", $("annotBox").value));
   $("annotDashed").addEventListener("change", () => apply("dashed", $("annotDashed").checked));
@@ -340,7 +457,10 @@ export function setupAnnotatePanel() {
     show: () => setAnnotVisible(true),
     hide: () => setAnnotVisible(false),
   });
-  annotEntry.onChange(render);
+  annotEntry.onChange(() => {
+    render();
+    refreshAnnotHandles();
+  });
 
   loadSavedAnnotations();
   render();

@@ -3218,6 +3218,72 @@ body.hydro-open .layers-menu {
     white-space: pre-line;
 }
 
+/* Size rows: slider + typed value; a ground unit has no sensible slider range. */
+.annot-size-row {
+    grid-template-columns: 84px 1fr 64px;
+}
+
+.annot-size-row select {
+    grid-column: 2 / 4;
+}
+
+.annot-size-row.ground input[type="range"] {
+    display: none;
+}
+
+.annot-size-row.ground .annot-num {
+    grid-column: 2 / 4;
+    width: 96px;
+}
+
+.annot-num {
+    width: 100%;
+    padding: 3px 6px;
+    font: 11px "IBM Plex Mono", monospace;
+}
+
+.annot-dims {
+    grid-template-columns: 84px 1fr 52px;
+}
+
+.annot-dim-inputs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.annot-dim-inputs .annot-num {
+    flex: 1;
+    min-width: 0;
+}
+
+/* Resize handles on the selected mark (annotate/handles.js). */
+.annot-handles {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.annot-handle {
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    width: 12px;
+    height: 12px;
+    background: #fff;
+    border: 2px solid #00d4ff;
+    border-radius: 3px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.annot-handle:hover {
+    background: #00d4ff;
+}
+
 /* While an annotation tool is on, the map's cursor is the tool's. */
 #map.annot-drawing .maplibregl-canvas-container canvas {
     cursor: crosshair !important;
