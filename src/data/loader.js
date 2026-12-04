@@ -7,7 +7,8 @@
 // from here on (feature-state painting reads them synchronously per frame).
 // ====================================================================
 import { state, s3State } from "../state.js";
-import { VARIABLE_KEYS } from "../config.js";
+import { VARIABLE_KEYS, reachSetOf } from "../config.js";
+import { claim } from "../map/claims.js";
 import { listTrouteFileUrls } from "../s3/client.js";
 import { setStatus } from "../ui/panels.js";
 import { registerSource, emitActiveDatasetChange } from "./sources.js";
@@ -131,7 +132,13 @@ export function formatLabel(name) {
 // `fitView` controls whether the camera moves to frame the data; callers
 // that swap datasets in place (the upload panel after its first load) pass
 // false so the user's current view is left alone.
+// The run's claim on its reach network (map/claims.js): taking it stops a
+// live sim on the same network, and another owner taking it clears the run.
+let releaseRun = null;
+
 function promote(data, { fitView = true } = {}) {
+  releaseRun?.();
+  releaseRun = claim(reachSetOf(data).feature.source, "run", { onRevoke: clearData });
   state.data = data;
   state.timeIndex = 0;
   emitActiveDatasetChange({ data, fitView });
@@ -186,6 +193,8 @@ export function showDiff(diffData, options) {
 // Called when the file backing the currently displayed data is removed from
 // the upload list.
 export function clearData() {
+  releaseRun?.();
+  releaseRun = null;
   if (!state.data) return;
   state.data = null;
   state.timeIndex = 0;

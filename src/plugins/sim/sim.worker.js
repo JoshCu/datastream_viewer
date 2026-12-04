@@ -26,14 +26,14 @@
 // `forcing` out (on every result) is { index, loop } — the forcing interval
 // the last step used and how many times the series has wrapped — or null.
 // ====================================================================
-import init, { Network } from "../vendor/mc_route/mc_route.js";
+import init, { Network } from "../../vendor/mc_route/mc_route.js";
 import {
   SIM_DT,
   SIM_QLAT_DECAY,
   SIM_WET_Q,
   SIM_DIRTY_EPS,
   SIM_FRAME_BUDGET_MS,
-} from "../config.js";
+} from "./constants.js";
 
 let wasm = null;
 let net = null;

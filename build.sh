@@ -37,7 +37,7 @@ rm -rf dist/datastream_viewer.html dist/workers dist/flow.worker.js dist/terrain
 "${BUN[@]}" build ./index.html --compile --target=browser --outfile=dist/datastream_viewer.html
 "${BUN[@]}" build ./src/data/workers/parse.worker.js --target=browser --format=esm --outfile=dist/workers/parse.worker.js
 "${BUN[@]}" build ./src/dem/dem.worker.js --target=browser --format=esm --outfile=dist/dem.worker.js
-"${BUN[@]}" build ./src/sim/sim.worker.js --target=browser --format=esm --outfile=dist/sim.worker.js
+"${BUN[@]}" build ./src/plugins/sim/sim.worker.js --target=browser --format=esm --outfile=dist/sim.worker.js
 cp src/vendor/mc_route/mc_route_bg.wasm dist/mc_route_bg.wasm
 for dir in src/plugins/*/; do
   id=$(basename "$dir")

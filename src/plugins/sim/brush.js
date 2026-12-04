@@ -9,20 +9,22 @@
 // the button keeps qlat at the slider value on the reaches under the brush;
 // releasing lets it decay (SIM_QLAT_DECAY per routing step).
 //
-// Input goes through pointer events on the canvas container so mouse, pen and
-// touch share one path. One finger paints; a second finger hands the gesture
-// back to MapLibre's pinch zoom.
+// While on, the brush holds the map's left button (ctx.clicks.capture, touch
+// included), so a stroke neither pans nor clicks through; one finger paints
+// and a second hands the gesture back to MapLibre's pinch zoom. The hover
+// readout follows the pointer whether the brush is on or not.
 // ====================================================================
-import { state, map } from "../state.js";
-import { depositQlat, reachState, onSimUpdate } from "./network.js";
+import { map } from "../../state.js";
+import { depositQlat, reachState, onSimUpdate, simRunning } from "./network.js";
+
+let ctx = null;
+let release = null; // the capture's, while the brush is on
 
 let diameterPx = 60;
 let qlat = 1;
 let painting = false;
-let paintPointer = null; // pointerId of the pointer doing the painting
 let paintRaf = null;
 let cursor = null; // last map-relative pointer point (maplibregl.Point)
-const touches = new Set(); // pointerIds of fingers currently down
 let cursorIsTouch = false; // a touch cursor only shows the ring while held
 let hitCache = null; // { x, y, ids } for the last picked point
 
@@ -140,7 +142,6 @@ function paintFrame() {
 
 function stopPainting() {
   painting = false;
-  paintPointer = null;
   if (paintRaf !== null) cancelAnimationFrame(paintRaf);
   paintRaf = null;
 }
@@ -152,54 +153,54 @@ const BRUSH_COLOR = "#00d4ff";
 const EMPTY = { type: "FeatureCollection", features: [] };
 let shownPainting = null; // the painting look currently applied to the fill
 
-// A fill + outline over everything else, added on first use (the style is
-// loaded by the time the brush can be switched on).
-function brushSource() {
-  if (!map.getSource(BRUSH_SOURCE)) {
-    map.addSource(BRUSH_SOURCE, { type: "geojson", data: EMPTY });
-    map.addLayer({
-      id: "sim-brush-fill",
-      type: "fill",
-      source: BRUSH_SOURCE,
-      paint: { "fill-color": BRUSH_COLOR, "fill-opacity": 0.08 },
-    });
-    map.addLayer({
-      id: "sim-brush-line",
-      type: "line",
-      source: BRUSH_SOURCE,
-      paint: { "line-color": BRUSH_COLOR, "line-width": 2 },
-    });
-    shownPainting = false;
-  }
-  return map.getSource(BRUSH_SOURCE);
-}
-
 function positionBrush() {
   const fp =
-    cursor && state.brushActive && !(cursorIsTouch && !touches.size) ? footprint(cursor) : null;
+    cursor && release && !(cursorIsTouch && !painting) ? footprint(cursor) : null;
+  const src = map.getSource(BRUSH_SOURCE);
+  if (!src) return;
   if (!fp) {
-    map.getSource(BRUSH_SOURCE)?.setData(EMPTY);
+    src.setData(EMPTY);
     return;
   }
-  brushSource().setData({ type: "Polygon", coordinates: [fp.rim] });
-  if (shownPainting !== painting) {
+  src.setData({ type: "Polygon", coordinates: [fp.rim] });
+  if (shownPainting !== painting && map.getLayer("sim-brush-fill")) {
     map.setPaintProperty("sim-brush-fill", "fill-opacity", painting ? 0.25 : 0.08);
     shownPainting = painting;
   }
 }
 
 export function setBrushActive(on) {
-  on = on && state.simActive;
-  state.brushActive = on;
+  on = on && simRunning();
   stopPainting();
   // Left-drag / one-finger drag deposits water while the brush is on; wheel
   // and pinch zoom still work, and right-drag still rotates. Double-tap zoom
   // is off so quick dabs don't zoom the map.
-  if (on) {
-    map.dragPan.disable();
+  if (on && !release) {
+    release = ctx.clicks.capture({
+      touch: true,
+      cursor: "crosshair",
+      down(p) {
+        cursor = new maplibregl.Point(p.x, p.y);
+        cursorIsTouch = !!p.originalEvent.touches;
+        updateReadout(cursor); // a tap is the only "hover" a touch screen has
+        painting = true;
+        positionBrush();
+        paintFrame();
+      },
+      move(p) {
+        cursor = new maplibregl.Point(p.x, p.y);
+        positionBrush();
+        updateReadout(cursor);
+      },
+      up() {
+        stopPainting();
+        positionBrush();
+      },
+    });
     map.doubleClickZoom.disable();
-  } else {
-    map.dragPan.enable();
+  } else if (!on && release) {
+    release();
+    release = null;
     map.doubleClickZoom.enable();
   }
   map.getContainer().classList.toggle("sim-brush-on", on);
@@ -213,7 +214,7 @@ export function setBrushActive(on) {
 
 function updateReadout(point) {
   const el = document.getElementById("simHover");
-  if (!state.simActive || !point) {
+  if (!simRunning() || !point) {
     el.textContent = "Hover a reach to see its flow.";
     return;
   }
@@ -237,7 +238,22 @@ function updateReadout(point) {
 
 // ---- Wiring --------------------------------------------------------------
 
-export function setupBrush() {
+export function setupBrush(c) {
+  ctx = c;
+  ctx.layers.addSource(BRUSH_SOURCE, { type: "geojson", data: EMPTY });
+  ctx.layers.add({
+    id: "sim-brush-fill",
+    type: "fill",
+    source: BRUSH_SOURCE,
+    paint: { "fill-color": BRUSH_COLOR, "fill-opacity": 0.08 },
+  });
+  ctx.layers.add({
+    id: "sim-brush-line",
+    type: "line",
+    source: BRUSH_SOURCE,
+    paint: { "line-color": BRUSH_COLOR, "line-width": 2 },
+  });
+
   const diameter = document.getElementById("simDiameter");
   const diameterValue = document.getElementById("simDiameterValue");
   const applyDiameter = () => {
@@ -259,76 +275,38 @@ export function setupBrush() {
   applyQlat();
 
   for (const id of ["simBrushBtn", "simMapBrushBtn"]) {
-    document
-      .getElementById(id)
-      .addEventListener("click", () => setBrushActive(!state.brushActive));
+    document.getElementById(id).addEventListener("click", () => setBrushActive(!release));
   }
 
+  // The mouse's hover, brush on or off (the capture only sees the canvas
+  // while it holds the button).
   const container = map.getCanvasContainer();
-  const pointOf = (e) => {
+  ctx.on(container, "pointermove", (e) => {
+    if (e.pointerType === "touch" || painting) return;
     const r = container.getBoundingClientRect();
-    return new maplibregl.Point(e.clientX - r.left, e.clientY - r.top);
-  };
-
-  container.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "touch" && !touches.has(e.pointerId)) return;
-    // Only the painting finger steers the brush during a touch.
-    if (painting && e.pointerId !== paintPointer) return;
-    cursor = pointOf(e);
-    cursorIsTouch = e.pointerType === "touch";
-    if (state.brushActive) positionBrush();
-    if (state.simActive) updateReadout(cursor);
+    cursor = new maplibregl.Point(e.clientX - r.left, e.clientY - r.top);
+    cursorIsTouch = false;
+    if (release) positionBrush();
+    if (simRunning()) updateReadout(cursor);
   });
-  container.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "touch") {
-      touches.add(e.pointerId);
-      // Second finger: this is a pinch, not a stroke.
-      if (touches.size > 1) {
-        stopPainting();
-        positionBrush();
-        return;
-      }
-    }
-    // A tap is the only "hover" a touch screen has, so it moves the readout.
-    cursor = pointOf(e);
-    cursorIsTouch = e.pointerType === "touch";
-    if (state.simActive) updateReadout(cursor);
-    if (!state.brushActive || e.button !== 0) return;
-    painting = true;
-    paintPointer = e.pointerId;
-    positionBrush();
-    paintFrame();
-  });
-  // Released anywhere, including off the map; cancel covers the browser
-  // taking over a touch (e.g. the page scrolling).
-  const release = (e) => {
-    touches.delete(e.pointerId);
-    if (painting && e.pointerId === paintPointer) stopPainting();
-    // The ring hides once the last finger lifts (positionBrush), but the
-    // cursor stays so the readout keeps showing the reach last touched.
-    positionBrush();
-  };
-  window.addEventListener("pointerup", release);
-  window.addEventListener("pointercancel", release);
-  container.addEventListener("pointerleave", (e) => {
-    if (e.pointerType !== "mouse") return;
+  ctx.on(container, "pointerleave", (e) => {
+    if (e.pointerType !== "mouse" || painting) return;
     cursor = null;
-    stopPainting();
     positionBrush();
   });
   // The brush comes on with the sim and drops out when it stops.
-  let wasActive = state.simActive;
+  let wasActive = simRunning();
   onSimUpdate(() => {
-    if (state.simActive !== wasActive) {
-      wasActive = state.simActive;
+    if (simRunning() !== wasActive) {
+      wasActive = simRunning();
       setBrushActive(wasActive);
     }
     updateReadout(cursor);
   });
   // The camera moving under a still cursor changes what's beneath it, and
   // tilts the disk.
-  map.on("move", () => {
+  ctx.onMap("move", () => {
     hitCache = footprintCache = null;
-    if (state.brushActive) positionBrush();
+    if (release) positionBrush();
   });
 }
