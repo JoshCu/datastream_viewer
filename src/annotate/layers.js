@@ -7,11 +7,28 @@
 // layers' expressions, so changing a colour is a setData, not a restyle.
 // Arrowheads are extra point features made here from each arrow's last
 // segment. Images come from annotate/icons.js on demand.
+//
+// A mark's sizes may be ground distances (`unit`), which are pixels that
+// double per zoom level. sourceData() gives every feature each size as a
+// pair: `_<s>p`, px whatever the zoom, and `_<s>g`, px at zoom 0, and
+// zsize() makes px = p + g·2^zoom from them, with a stop per integer zoom
+// (symbol sizes are packed per tile zoom, so one 0–24 span would overflow).
 // ====================================================================
 import { map } from "../state.js";
 import { addImageResolver } from "../map/images.js";
 import { annotImage } from "./icons.js";
-import { annotations, annotDraft, mercX, mercY, onAnnotChange, selectedId } from "./store.js";
+import {
+  ICON_BASE_PX,
+  UNIT_METRES,
+  annotLat,
+  annotations,
+  annotDraft,
+  mercX,
+  mercY,
+  metresPerPx0,
+  onAnnotChange,
+  selectedId,
+} from "./store.js";
 
 const SOURCE = "annot";
 export const ANNOT_FILL = "annot-fill";
@@ -51,11 +68,41 @@ function arrowhead(f) {
   };
 }
 
+// px = p + g·2^zoom, for the `_<key>p` / `_<key>g` pair.
+const zsize = (key) => {
+  const stops = [];
+  for (let z = 0; z <= 24; z++) stops.push(z, ["+", ["get", `_${key}p`], ["*", ["get", `_${key}g`], 2 ** z]]);
+  return ["interpolate", ["exponential", 2], ["zoom"], ...stops];
+};
+
+// The drawn sizes of a mark, as zsize() pairs.
+function sized(f) {
+  const p = f.properties;
+  const ground = UNIT_METRES[p.unit];
+  const k = ground ? ground / metresPerPx0(annotLat(f)) : 1;
+  const pair = (key, v, add = 0) => (ground ? { [`_${key}p`]: add, [`_${key}g`]: v * k } : { [`_${key}p`]: v + add, [`_${key}g`]: 0 });
+  return {
+    ...p,
+    ...pair("w", p.width),
+    ...pair("t", p.textSize),
+    ...pair("i", p.iconSize / ICON_BASE_PX),
+    // Arrowhead: a third of the line width, at least 0.6× in px.
+    ...pair("a", ground ? p.width / 3 : Math.max(0.6, p.width / 3)),
+    // The selection outline: 1 px clear of the line on each side.
+    ...pair("o", p.width, 2),
+    // The selection ring round a point.
+    ...(p.kind === "text" ? { _rp: 6, _rg: 0 } : pair("r", (0.6 * p.iconSize))),
+  };
+}
+
 function sourceData() {
   const draft = annotDraft();
   const list = draft ? [...annotations(), { ...draft, properties: { ...draft.properties, aid: DRAFT_AID } }] : annotations();
   const heads = list.filter((f) => f.properties.kind === "arrow" && f.geometry.coordinates.length > 1).map(arrowhead);
-  return { type: "FeatureCollection", features: [...list, ...heads.filter(Boolean)] };
+  return {
+    type: "FeatureCollection",
+    features: [...list, ...heads.filter(Boolean)].map((f) => ({ ...f, properties: sized(f) })),
+  };
 }
 
 const LAYOUT = (extra = {}) => ({ visibility: visible ? "visible" : "none", ...extra });
@@ -72,7 +119,7 @@ function addLayers() {
     layout: LAYOUT({ "line-join": "round", "line-cap": dashed ? "butt" : "round" }),
     paint: {
       "line-color": ["get", "color"],
-      "line-width": ["get", "width"],
+      "line-width": zsize("w"),
       ...(dashed ? { "line-dasharray": [2.5, 2] } : {}),
     },
   });
@@ -98,7 +145,7 @@ function addLayers() {
         // The image's width at depth d below its tip is d (icons.js), so
         // pushing the tip 6 image px past the line's end hides the line's
         // (round) end inside the head.
-        "icon-size": ["max", 0.6, ["/", ["get", "width"], 3]],
+        "icon-size": zsize("a"),
         "icon-rotate": ["get", "rotate"],
         "icon-rotation-alignment": "map",
         "icon-anchor": "top",
@@ -116,7 +163,7 @@ function addLayers() {
       paint: {
         "line-color": SELECT_COLOR,
         "line-width": 1.5,
-        "line-gap-width": ["+", ["get", "width"], 2],
+        "line-gap-width": zsize("o"),
         "line-dasharray": [3, 2],
       },
     },
@@ -127,19 +174,20 @@ function addLayers() {
       filter: kind("marker"),
       layout: LAYOUT({
         "icon-image": ["concat", "annot-icon:", ["get", "icon"], ":", ["get", "color"]],
-        "icon-size": ["get", "size"],
+        "icon-size": zsize("i"),
         "icon-anchor": ["match", ["get", "icon"], "pin", "bottom", "center"],
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
         "text-field": ["get", "label"],
         "text-font": FONT,
-        "text-size": ["get", "textSize"],
+        "text-size": zsize("t"),
         "text-variable-anchor": ["top"],
         // Below the icon: a pin stands on its point; a badge is centred on it.
         "text-radial-offset": [
           "match", ["get", "icon"],
           "pin", 0.3,
-          ["+", 0.3, ["/", ["*", ["match", ["get", "icon"], "dot", 8, 15], ["get", "size"]], ["get", "textSize"]]],
+          // (icon and text sizes share a unit, so their ratio holds at any zoom)
+          ["+", 0.3, ["/", ["*", ["match", ["get", "icon"], "dot", 8, 15], ["get", "iconSize"]], ["*", ICON_BASE_PX, ["get", "textSize"]]]],
         ],
         "text-max-width": 14,
         "text-allow-overlap": true,
@@ -155,7 +203,7 @@ function addLayers() {
       layout: LAYOUT({
         "text-field": ["get", "label"],
         "text-font": FONT,
-        "text-size": ["get", "textSize"],
+        "text-size": zsize("t"),
         "text-max-width": 24,
         "text-allow-overlap": true,
         "text-ignore-placement": true,
@@ -178,7 +226,7 @@ function addLayers() {
       filter: ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "kind"], "arrowhead"], sel],
       layout: LAYOUT(),
       paint: {
-        "circle-radius": ["match", ["get", "kind"], "text", 6, ["*", 18, ["get", "size"]]],
+        "circle-radius": zsize("r"),
         "circle-color": "rgba(0,0,0,0)",
         "circle-stroke-color": SELECT_COLOR,
         "circle-stroke-width": 2,

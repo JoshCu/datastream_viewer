@@ -944,7 +944,12 @@ for a drag); the list and the new-mark style are in localStorage. Images
 on demand from their id (`annotate/icons.js`) through `map/images.js`:
 MapLibre 6 takes **one** `setMissingStyleImageResolver`, so anything else
 drawing images on demand registers there with `addImageResolver` rather
-than replacing the resolver. While a tool is on, `annotate/tools.js` takes
+than replacing the resolver. A mark's `width` / `iconSize` / `textSize`
+are in its `unit`: px, or a ground distance (m, km, ft, mi) that
+`layers.js` turns into px per zoom (`zsize`: a stop per integer zoom, since
+symbol sizes are packed per tile zoom). The selected mark gets resize
+handles (`annotate/handles.js`, DOM over the map, outside the canvas
+container) while a tool is on. While a tool is on, `annotate/tools.js` takes
 left mousedown / click / dblclick on the canvas in the **capture phase on the
 map container**, before MapLibre's handlers, so no other click handler fires
 (drag tools also stop the pan). Collapsing the panel turns the tool off.
