@@ -34,8 +34,6 @@ import { setupUsgsSites } from "./usgssites.js";
 import { setupUsgsDensity } from "./usgsdensity.js";
 import { loadUsgsCatalog } from "../data/usgscatalog.js";
 import { setupUsgsPanel } from "../ui/usgspanel.js";
-import { setupHuc } from "./huc.js";
-import { setupHucPanel } from "../ui/hucpanel.js";
 import { setupAnnotatePanel } from "../ui/annotatepanel.js";
 import { addImageResolver, resolveImage } from "./images.js";
 import { setupStylePanel } from "../ui/stylepanel.js";
@@ -237,7 +235,6 @@ export function init() {
   // visit, ~6 MB from the API (in a worker) when missing or a day old.
   setupUsgsSites();
   setupUsgsDensity();
-  setupHuc();
   map.once("idle", () => loadUsgsCatalog());
 
   setupEventListeners();
@@ -257,7 +254,6 @@ export function init() {
   setupFlowPanel();
   setupErosionPanel();
   setupUsgsPanel();
-  setupHucPanel();
   setupAnnotatePanel();
   setupStylePanel();
   setupSimPanel();

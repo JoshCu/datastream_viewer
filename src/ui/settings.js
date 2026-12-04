@@ -280,6 +280,23 @@ export function setting(opts) {
       if (on) value.add(k);
       else value.delete(k);
     },
+    // Merge components: a key renamed (an entry that moved into a plugin,
+    // huc2 → huc.huc2). Whatever the URL or the store says of the old key
+    // goes to the new one, before the new one is declared.
+    renameKey(from, to) {
+      if (!isSet || from === to) return;
+      if (value.has(from)) {
+        value.delete(from);
+        value.add(to);
+      }
+      const saved = readStore()[key];
+      if (saved && typeof saved === "object" && from in saved) {
+        const next = { ...saved };
+        if (!(to in next)) next[to] = next[from];
+        delete next[from];
+        writeStored(key, next);
+      }
+    },
     // Forget what's saved (the panel layout's Reset).
     clearSaved() {
       writeStored(key, undefined);

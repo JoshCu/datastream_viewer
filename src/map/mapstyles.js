@@ -6,15 +6,15 @@
 // The core's targets are STYLE_TARGETS' first entries; plugins add theirs at
 // runtime through ctx.style.target (plugins/host.js → registerStyleTarget),
 // keyed "<plugin>.<key>". A `session: true` target isn't saved (a
-// GeoPackage table, whose package only exists while it's loaded).
-// (GeoPackage tables are session targets, registered by the gpkg plugin.)
+// GeoPackage table, whose package only exists while it's loaded). A
+// `legacy` key is where its values were saved before (the HUC levels, before
+// their plugin): they move to the target's key when it registers.
 //
 // A target with a `group` is listed under that group's heading in the panel
-// (the HUC levels), as the plugin spec lists targets by owner.
+// (a plugin's title), as the plugin spec lists targets by owner.
 // ====================================================================
 import { map } from "../state.js";
 import { setting } from "../ui/settings.js";
-import { HUC_LEVELS, hucLineLayer } from "../config.js";
 import { BASE_FLOWPATH_PAINT, BASE_NWM_PAINT, mapWidthStops, setFlowpathCustom } from "./flowpathstyle.js";
 import { ORDER_FADE_OPACITY } from "./basemap-style.js";
 
@@ -72,18 +72,6 @@ export const STYLE_TARGETS = [
         14, rgba(v.color, v.opacity),
       ]),
   },
-  ...HUC_LEVELS.map(({ key, label, name, color: c, width }) => ({
-    key,
-    group: "HUC boundaries",
-    label: `${label} · ${name}`,
-    props: { color: color(c), width: range("Width", width, 0.25, 8, 0.25), opacity: opacity(0.85) },
-    apply: (v) => {
-      const layer = hucLineLayer(key);
-      setPaint(layer, "line-color", v.color);
-      setPaint(layer, "line-width", v.width);
-      setPaint(layer, "line-opacity", v.opacity);
-    },
-  })),
 ];
 
 const defaults = (t) => Object.fromEntries(Object.entries(t.props).map(([k, p]) => [k, p.def]));
@@ -155,6 +143,11 @@ const targetsChanged = () => listeners.forEach((fn) => fn());
 export function registerStyleTarget(t) {
   if (STYLE_TARGETS.some((x) => x.key === t.key)) throw new Error(`Style target ${t.key} registered twice`);
   STYLE_TARGETS.push(t);
+  if (!t.session && t.legacy && saved[t.legacy] && !saved[t.key]) {
+    const { [t.legacy]: moved, ...rest } = saved;
+    saved = { ...rest, [t.key]: moved };
+    styles.set(saved);
+  }
   values[t.key] = { ...defaults(t), ...(t.session ? {} : saved[t.key]) };
   if (map?.style?._loaded) t.apply(values[t.key]);
   targetsChanged();

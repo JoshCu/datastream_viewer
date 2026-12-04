@@ -216,7 +216,6 @@ src/
     search.js                 search box + suggestions: gages, river groups, catchments
     divides.js                catchments by place: under a point, in view (core divides query)
     usgssites.js              always-on USGS catalog gage layer, filtered/coloured by type
-    huc.js                    HUC boundary layers per level, and the units under a point
     images.js                 the map's one missing-image resolver, shared by gages and annotations (leaf)
   color/
     colormaps.js              shared colour maps (sequential, diverging)
@@ -234,7 +233,6 @@ src/
     usgscatalog.js            USGS site catalog: IndexedDB cache, river groups, fuzzy search
     namematch.js              name normalization + match scoring for search (USGS, HUC; pure leaf)
     usgsdams.js               gages just below a dam / with no dams upstream (usgsdams.json)
-    hucindex.js               hydrologic units by name or code, for search
     diff.js                   A − B diff of two loaded runs
     networks.js               core network facts: NWM file names, COMID table, NextGen crosswalk (IndexedDB)
     nwm.js                    NWM newest cycle, load plan + run
@@ -278,7 +276,6 @@ src/
     infopanel.js              reach click info panel
     gagepanel.js              gage click info panel (USGS station details)
     usgspanel.js              USGS Gages panel: catalog status, per-type show/hide
-    hucpanel.js               HUC Boundaries panel: per-level show/hide
     hydrograph.js             D3 hydrograph dock: runs vs obs, zoom, metrics
     nwmpanel.js               NWM Forecast panel: run, cycle, member; load viewport or CONUS
     forcingpanel.js           forcings sidebar panel: source, load buttons, controls
@@ -304,6 +301,10 @@ src/
                               tilt merge), layer.js (a deck.gl PointCloudLayer per radar),
                               products.js, sites.js (station dots, click to pick), stations.json,
                               state.js, worker/nexrad.js + bzip2.js (Level II records → gates)
+    huc/                      HUC boundaries: huc.js (per-level layers + entries + style targets,
+                              the units under a point, the searched-for outline), plugin.js
+                              (panel, hover section, search provider), hucindex.js (units by
+                              name or code), worker/hucindex.js (names + bounds tasks)
     gpkg/                     GeoPackages: plugin.js (panel, drops, menu sub-group per package,
                               session style target per table), gpkg.js (packages on the map),
                               worker/gpkg.js (sql.js + proj4 reader, a parse-pool task)

@@ -2,11 +2,17 @@
 // Hydrologic units by code or name, for the search box. huc.pmtiles can only be
 // read by place, so scripts/huc-index.js builds a list offline into
 // hucindex.parquet on S3, read through the parse pool the first time search
-// opens (data/workers/hucindex.js). A unit's bounds are read when it's picked.
+// opens (the plugin's worker tasks, worker/hucindex.js). A unit's bounds are
+// read when it's picked.
 // ====================================================================
-import { HUC_LEVELS } from "../config.js";
-import { runTask } from "./loader.js";
-import { compact, matchScore, nameWords } from "./namematch.js";
+import { HUC_LEVELS } from "./huc.js";
+import { compact, matchScore, nameWords } from "../../data/namematch.js";
+
+let run = null; // ctx.worker.run
+
+export function setupHucIndex(ctx) {
+  run = ctx.worker.run;
+}
 
 const LEVEL_BY_LENGTH = new Map(HUC_LEVELS.map((level) => [Number(level.key.slice(3)), level]));
 const MAX_RESULTS = 6;
@@ -33,7 +39,7 @@ function makeUnit(huc, name, row) {
 export function loadHucIndex() {
   if (loading) return loading;
   loadError = null;
-  loading = runTask({ type: "hucIndex" })
+  loading = run("names")
     .then(async ({ huc, name }) => {
       const parsed = [];
       for (let i = 0; i < huc.length; i += PARSE_SLICE) {
@@ -56,7 +62,7 @@ export const hucIndexError = () => loadError;
 
 // A unit's [west, south, east, north], read once.
 export async function hucBounds(unit) {
-  unit.bounds ??= await runTask({ type: "hucIndexRow", row: unit.row });
+  unit.bounds ??= await run("bounds", { row: unit.row });
   return unit.bounds;
 }
 

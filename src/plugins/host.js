@@ -42,6 +42,8 @@ import { capturePointer } from "../map/capture.js";
 import { setMapCredit } from "../map/credits.js";
 import { deckDevice, loadDeck, setDeckLayers, setDeckTooltip } from "../map/deck.js";
 import { ownClicks } from "../map/interactions.js";
+import { addHoverSection } from "../ui/overlaytooltip.js";
+import { addSearchProvider } from "../map/search.js";
 import { runTask } from "../data/loader.js";
 import { onActiveDatasetChange } from "../data/sources.js";
 import { makeCollapsible, setStatus } from "../ui/panels.js";
@@ -400,8 +402,18 @@ function makeCtx(r) {
   };
 
   let groupMade = false;
+  // The manifest's `layerGroup` ({ label, order, eye, defaults }, defaults
+  // naming entry ids) shapes the plugin's group in the layers menu.
   const pluginGroup = () => {
-    if (!groupMade) layerGroup({ id, label: m.title, order: 100 + r.index });
+    const g = m.layerGroup ?? {};
+    if (!groupMade)
+      layerGroup({
+        id,
+        label: g.label ?? m.title,
+        order: g.order ?? 100 + r.index,
+        eye: !!g.eye,
+        defaults: g.defaults?.map((k) => `${id}.${k}`) ?? null,
+      });
     groupMade = true;
     own.groups.add(id);
     return id;
@@ -588,6 +600,26 @@ function makeCtx(r) {
       // opens under it (map/interactions.js).
       own(layer) {
         const off = ownClicks(layer);
+        own.offs.add(off);
+        return off;
+      },
+    },
+
+    hover: {
+      // A section of the hover tooltip (ui/overlaytooltip.js): { order,
+      // enabled(), rows(point, lngLat) -> { title, rows: [[label, value]] } | null }.
+      section(spec) {
+        const off = addHoverSection({ ...spec, enabled: () => r.active && spec.enabled() });
+        own.offs.add(off);
+        return off;
+      },
+    },
+
+    search: {
+      // A search provider (map/search.js): { order, prefix?, suggest(text),
+      // open?(refresh), clear?() }.
+      add(provider) {
+        const off = addSearchProvider({ ...provider, suggest: (text) => (r.active ? provider.suggest(text) : []) });
         own.offs.add(off);
         return off;
       },

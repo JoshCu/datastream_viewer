@@ -7,7 +7,8 @@
 // those two columns are read whole (~1 MB, ZSTD); a unit's bounds are read when
 // it's picked, which costs one row group's chunks (~50 kB). All Range requests.
 //
-// `hyparquet` and `zstd` (zstddec) are injected by the worker.
+// `hyparquet` and `zstd` (zstddec) come from the worker's lib(); the
+// plugin's tasks are `names` and `bounds`, at the bottom.
 // ====================================================================
 
 export const HUC_INDEX_URL =
@@ -60,4 +61,17 @@ export async function readHucBounds(hyparquet, zstd, row) {
   });
   if (!hit) throw new Error(`HUC index row ${row} is missing`);
   return [hit.west, hit.south, hit.east, hit.north].map(Number);
+}
+
+// The plugin's worker tasks (ctx.worker.run).
+const libs = (lib) => Promise.all([lib("hyparquet"), lib("zstd")]);
+
+export async function names(_msg, { lib }) {
+  const [hyparquet, zstd] = await libs(lib);
+  return readHucNames(hyparquet, zstd);
+}
+
+export async function bounds({ row }, { lib }) {
+  const [hyparquet, zstd] = await libs(lib);
+  return readHucBounds(hyparquet, zstd, row);
 }

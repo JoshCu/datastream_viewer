@@ -11,4 +11,6 @@ export default {
   css: "panel.css",
   setup: () => import("./plugin.js"),
   workerTasks: { decode: "worker/nexrad.js" },
+  // Where the core group sat, between Flow and Annotations.
+  layerGroup: { label: "NEXRAD", order: 45 },
 };

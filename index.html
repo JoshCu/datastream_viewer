@@ -832,32 +832,6 @@
             </div>
           </div>
 
-          <!-- Hydrologic unit boundaries (src/map/huc.js, src/ui/hucpanel.js). -->
-          <div class="panel collapsed" id="hucPanel" data-url-key="huc">
-            <h3 class="panel-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-                <path d="M4 7l6-3 9 2 2 8-5 6-8-1-5-5z" />
-                <path d="M10 4l1 8-8 1M11 12l6 2 4 0M11 12l-1 7" />
-              </svg>
-              HUC Boundaries
-              <button class="panel-collapse-toggle" aria-label="Toggle panel">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-            </h3>
-
-            <div class="panel-body">
-              <!-- One row per level, built by hucpanel.js. -->
-              <div class="usgs-types" id="hucLevels"></div>
-              <p class="info-text">
-                Hydrologic unit boundaries. A level appears once the map is zoomed in
-                to the zoom beside it. While this panel is open, hover the map for the
-                code and name of each shown level's unit.
-              </p>
-            </div>
-          </div>
-
           <!-- Flood mapping (src/ui/floodpanel.js): a water level raised and
                lowered over the 3D terrain, as a color-relief layer on the DEM. -->
           <div class="panel collapsed" id="floodPanel" data-url-key="flood">

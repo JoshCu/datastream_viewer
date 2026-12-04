@@ -248,14 +248,18 @@ tracks, layers, style targets, legends, drop acceptors, deck layers and
 credit (with what requires it), and it's gone at the next reload.
 
 What `ctx` maps to: entries are `layerEntry` keyed `<id>.<key>` in a group
-per plugin, with `whileShown.onMap/on` (attached on show, detached on hide);
+per plugin (the manifest's `layerGroup` `{ label, order, eye, defaults }`
+shapes it; `defaults` name entry ids), with `whileShown.onMap/on` (attached
+on show, detached on hide) and a `legacyKey` that renames what was saved or
+linked under an older key (`layers=huc8` before the plugin);
 `ctx.layers.add(spec, slot)` puts a layer just under a **slot layer**
 (`SLOTS` in `map/basemap-style.js`: empty `background` layers marking dem,
 under-rivers, over-catchments, boundaries, points, point-labels, top), and
 every plugin layer and source is re-added from its spec on `style.load`;
 tracks are keyed `<id>.<key>` and their eye is saved in `layers=`;
 `ctx.style.target` is `registerStyleTarget` (`map/mapstyles.js`, keyed
-`<id>.<key>`; saved values of targets not registered are kept);
+`<id>.<key>`; saved values of targets not registered are kept, and a
+target's `legacy` key moves values saved under an older key to it);
 `ctx.files.accept` is `acceptFiles` (`ui/files.js`, the window's capture-phase
 drop host); `ctx.legends.add` is `addLegend`
 (`ui/legends.js`; the run registers one, and Export draws every visible one);
@@ -268,7 +272,12 @@ it as `fn(msg, { lib })` (`lib("hyparquet")` etc. are the lazy CDN loaders);
 the core's items are 10–30); `ctx.clicks.capture({ down, move, up, click,
 cursor })` is `capturePointer` (`map/capture.js`: the map's left button
 for one owner until released, taken in the capture phase like the
-annotation tools); `ctx.on(target, type, fn)` is a DOM listener dropped when
+annotation tools); `ctx.hover.section({ order, enabled, rows })` is
+`addHoverSection` (`ui/overlaytooltip.js`: `rows(point)` gives `{ title,
+rows }` or nothing); `ctx.search.add({ order, prefix, open, suggest, clear })`
+is `addSearchProvider` (`map/search.js`: rows `{ text, sub, title, color,
+run(search) }`, sorted among the core's by `order`; a provider whose
+`prefix(text)` claims the query gets it alone); `ctx.on(target, type, fn)` is a DOM listener dropped when
 the plugin is turned off. Services:
 `setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
 `peekPlugin(id)`.
@@ -303,8 +312,9 @@ DOM nodes, so panels stay direct children of `.sidebar-content` and each needs a
 saved layout takes its `index.html` place. `.panel-hidden` only applies to a collapsed
 panel, so code that opens a panel (`open=`, `ctx.open()`) still reveals it.
 
-`ui/overlaytooltip.js` is the forcing/rain/HUC hover tooltip: a section shows
-while its data does, whatever the panel is doing. The catchment outline is a line layer on `divides`
+`ui/overlaytooltip.js` is the forcing/rain hover tooltip, plus the sections
+plugins add (HUC's): a section shows while its data does, whatever the panel
+is doing. The catchment outline is a line layer on `divides`
 driven by feature-state, because a `setFilter` per hover would reload its tiles.
 
 ### Module dependency notes
@@ -561,16 +571,20 @@ of 15-min data each), fetched three at a time with a timeout and retries for
 timeouts / 429 / 5xx, each memoised and Cache-API cached on its own; a window
 that still fails is counted in `failed` instead of sinking the rest.
 
-### HUC boundaries (`map/huc.js`, `ui/hucpanel.js`)
+### HUC boundaries (`plugins/huc/`)
 
-`huc.pmtiles` has one source-layer per level, each with `huc` (string, keeps
-leading zeros) and `name`. A level starts at its own zoom (`HUC_LEVELS` in
-`config.js`) and runs to the tiles' z12. Each level is a line layer plus an
-invisible fill, the fill being what the tooltip queries, and is its own key in
-`layers=`. The source fetches no tiles while every level is off. The title icon
-hides all levels and restores the same set.
+A plugin. `huc.pmtiles` has one source-layer per level, each with `huc`
+(string, keeps leading zeros) and `name`. A level starts at its own zoom
+(`HUC_LEVELS` in `huc.js`) and runs to the tiles' z12. Each level is a line
+layer plus an invisible fill at the `under-rivers` slot, the fill being what
+its hover section queries, and is its own entry (`huc.huc8` in `layers=`; the
+bare `huc8` of older links and saves is renamed through `legacyKey`, and its
+style through the target's `legacy`). The source fetches no tiles while every
+level is off. The group's eye hides all levels and restores the same set
+(HUC 2/4/8 if none was on).
 
-Search (`data/hucindex.js`, `data/workers/hucindex.js`) can't use the tiles,
+Search is a provider (`hucindex.js`, worker tasks `names` / `bounds` in
+`worker/hucindex.js`). It can't use the tiles,
 which can only be read by place, and USGS's WBD service is too unreliable to
 query live. So `scripts/huc-index.js` builds `hucindex.parquet` offline from the
 z8 tiles (~56 MB of range reads; z8 is the first zoom holding every level), to be
@@ -578,16 +592,17 @@ uploaded by hand to `map/index/hucindex.parquet`. Rebuild it if `huc.pmtiles`
 changes. Name search needs every name in the browser, so opening search reads the
 `huc` and `name` columns (~1 MB) through the parse pool; a unit's bounds are one row
 group (~50 kB), read when it's picked. A found unit is outlined by its level's
-`hucSearchLayer`, kept separate from the toggles.
+`huc*-search` layer (the `boundaries` slot), kept separate from the toggles.
 
 ### Search (`map/search.js`)
 
 The magnifier button at the top right pops out a box with a suggestion
 dropdown: the best-matching river group with its gages listed under it,
-hydrologic units, other groups, then sites (fuzzy on normalized names, `data/namematch.js` —
+plugins' rows (hydrologic units), other groups, then sites (fuzzy on normalized names, `data/namematch.js` —
 abbreviations expanded, spaces ignored, trigram fallback for typos — or by
 site-number prefix), and the catchment for `cat-N` / `wb-N` / a short bare number.
-`huc 1027` / `huc8 kansas` lists only hydrologic units. Enter takes the
+`huc 1027` / `huc8 kansas` lists only hydrologic units (the HUC provider's
+`prefix` claims it). Enter takes the
 highlighted row, else the first; a group frames and rings all its gages.
 A gage is placed from the catalog, else loaded gage tiles, else the USGS
 station metadata (`fetchGageMeta(site).lonLat`), and ringed by

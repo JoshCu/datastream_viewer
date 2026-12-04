@@ -110,9 +110,12 @@ export function layerEntry(opts) {
     hint = "",
     style,
     persist = true,
+    legacyKey,
   } = opts;
   if (entries.has(key)) throw new Error(`Layer entry ${key} registered twice`);
   let visible;
+  // Saved or linked under an older key (`layers=huc2` before the plugin).
+  if (persist && legacyKey) layers.renameKey(legacyKey, key);
   if (persist) {
     layers.declareKey(key, !!opts.default);
     visible = layers.has(key);

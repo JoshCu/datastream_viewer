@@ -1491,7 +1491,7 @@ Each step leaves the app working. Commit per step.
      (`stepTotals()` in `data/access.js`, shared with the run's clip).
      `ui/runpanel.js` is the Run panel; `panels.js` keeps collapsing and
      status lines. Forcing keeps its own controls until it migrates.
-8. **`nexrad`, `huc`, `usgs`.** *(nexrad done)*
+8. **`nexrad`, `huc`, `usgs`.** *(nexrad, huc done)*
    - Nexrad: `ctx.deck`, `ctx.worker`, the stations entry, its `pick`
      tracks.
      - As built: `src/plugins/nexrad/`, its decoder a worker task
@@ -1501,9 +1501,21 @@ Each step leaves the app working. Commit per step.
        in `interactions.js`), and a track's `saveAs`, the key its eye is
        saved under, so the per-radar tracks save one `nexrad.radars`.
        `nexradState` left `state.js`. `.nexrad-row` stays core CSS (the
-       flood panel uses it).
+       flood panel uses it). The manifest's `layerGroup` keeps its group
+       "NEXRAD" at order 45, where the core one was.
    - HUC: grouped entries, a hover section, a search provider, its style
      targets out of `mapstyles.js`.
+     - As built: `src/plugins/huc/`, the index reads as worker tasks
+       (`names`, `bounds`). New on the host: the manifest's `layerGroup`
+       (`{ label, order, eye, defaults }`), `ctx.hover.section` (a
+       `rows(point)` giving `{ title, rows }`; the outline isn't needed
+       yet), `ctx.search.add` (`{ order, prefix, open, suggest, clear }`,
+       `prefix` a function; a row's `run(search)` gets `setText`,
+       `setStatus`, `begin` and `frame(bounds)`), an entry's `legacyKey`
+       and a style target's `legacy`, which move `layers=huc8` and saved
+       `huc8` styles to `huc.huc8`. The core's search rows are ordered
+       around providers: catchment 0, the top river group and exact site
+       10, providers 20+, other groups and sites 30, lookups 40.
    - USGS: entries, a search provider, a core consumer via `host.peek`.
 9. **`flood`, `flow` + `erosion`.** On the DEM service.
    - Flood: two entries, the reference pick via `ctx.clicks.capture`, and

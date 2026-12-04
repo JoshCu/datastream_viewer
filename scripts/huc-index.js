@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Builds hucindex.parquet: every hydrologic unit's code, name and bounds, so the
-// search box can find one (data/hucindex.js). Run with:
+// search box can find one (src/plugins/huc/hucindex.js). Run with:
 //   bun scripts/huc-index.js [--zoom 8] [--cache <dir>] [--out <file>]
 // then upload it:
 //   aws s3 cp dist/hucindex.parquet s3://communityhydrofabric/map/index/hucindex.parquet
