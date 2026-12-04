@@ -8,7 +8,6 @@ import {
   activeReachSource,
   applyResultsPaint,
   invalidateResultsView,
-  scheduleFeatureStateUpdate,
   scheduleTilePaint,
   syncPaintToDataset,
 } from "./paint.js";
@@ -28,7 +27,7 @@ import {
   watchTerrain,
   refreshTooltip,
 } from "./interactions.js";
-import { flowUnits, onFlowUnitsChange, setFlowUnits } from "../units.js";
+import { onFlowUnitsChange } from "../units.js";
 import { updateGageFilter, addGageIcon, scheduleNwmGageHarvest } from "./gages.js";
 import { SearchControl } from "./search.js";
 import { setupUsgsSites } from "./usgssites.js";
@@ -44,13 +43,10 @@ import { setupS3Browser } from "../s3/browser.js";
 import { setupUploadPanel } from "../ui/upload.js";
 import { loadConus, preloadParquetWasm } from "../data/loader.js";
 import { onActiveDatasetChange } from "../data/sources.js";
-import {
-  updateLegend,
-  initCollapsiblePanels,
-  syncPanelsToDataset,
-} from "../ui/panels.js";
+import { initCollapsiblePanels } from "../ui/panels.js";
+import { refreshRunPanel, setupRunPanel, syncRunPanel } from "../ui/runpanel.js";
 import { setupRunTimeline, syncTimeToDataset } from "../ui/time.js";
-import { setupTimeline, redrawTimeline } from "../ui/timelinedock.js";
+import { setupTimeline } from "../ui/timelinedock.js";
 import { setupHydrograph, closeHydrograph } from "../ui/hydrograph.js";
 import { setupSimPanel, scheduleSimRebuild, stopSimForDataset } from "../sim/network.js";
 import { setupBrush } from "../sim/brush.js";
@@ -65,7 +61,6 @@ import { setupFloodPanel } from "../ui/floodpanel.js";
 import { syncGridToDataset } from "./grid.js";
 import { setupFlowPanel } from "../ui/flowpanel.js";
 import { setupErosionPanel } from "../ui/erosionpanel.js";
-import { setRunColormapId } from "../ui/colormap.js";
 import { initialMapView, syncMapView } from "../ui/url.js";
 import { setupPanelSettings } from "../ui/panelsettings.js";
 import { setupSharePanel } from "../ui/sharepanel.js";
@@ -95,7 +90,7 @@ let rangeStale = false;
 function refitColorRange() {
   if (!measureView()) return;
   applyResultsPaint();
-  updateLegend();
+  refreshRunPanel();
 }
 
 export function init() {
@@ -103,13 +98,15 @@ export function init() {
   // the panels (panel-layout-pending).
   setupPanelSettings();
   setupSharePanel();
+  // Before any run is announced: its `run` setting sets what's painted.
+  setupRunPanel();
 
   // Each module owns its own reaction to the active run changing; the loader
   // just announces it. Order matters only in that a live sim must hand the
   // flowpaths paint back before syncPaintToDataset saves it as the original,
   // and the timeline may seek the new run, so it goes after the paint.
   onActiveDatasetChange(stopSimForDataset);
-  onActiveDatasetChange(syncPanelsToDataset);
+  onActiveDatasetChange(syncRunPanel);
   onActiveDatasetChange(syncGridToDataset); // before paint: it adds the layer painted
   onActiveDatasetChange(syncPaintToDataset);
   onActiveDatasetChange(updateGageFilter);
@@ -276,50 +273,9 @@ export function init() {
 }
 
 function setupEventListeners() {
-  // Scoped to the variable picker: other panels (erosion tools) reuse the
-  // .var-btn look for their own buttons.
-  document.querySelectorAll("#varSelector .var-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (btn.disabled) return;
-      document
-        .querySelectorAll("#varSelector .var-btn")
-        .forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.variable = btn.dataset.var;
-      updateLegend();
-      applyResultsPaint();
-      // scheduleFeatureStateUpdate() ends in refreshTooltip(), so the tooltip
-      // picks up the new variable without a second call here.
-      scheduleFeatureStateUpdate();
-      redrawTimeline(); // the run's clip draws this variable's total
-    });
-  });
-
-  // The color scale only changes the paint expression (which reads
-  // feature-state), so no feature-state re-apply is needed.
-  document.getElementById("scaleSelect").addEventListener("change", (e) => {
-    state.scale = e.target.value;
-    applyResultsPaint();
-    updateLegend();
-  });
-  document.getElementById("rangeSelect").addEventListener("change", (e) => {
-    state.colorRange = e.target.value;
-    measureView();
-    applyResultsPaint();
-    updateLegend();
-  });
-  document.getElementById("colormapSelect").addEventListener("change", (e) => {
-    setRunColormapId(e.target.value);
-    applyResultsPaint();
-    updateLegend();
-  });
-
   // Flow units only change what's shown; the data and paint stay in m³/s.
-  const unitsSelect = document.getElementById("flowUnitsSelect");
-  unitsSelect.value = flowUnits();
-  unitsSelect.addEventListener("change", (e) => setFlowUnits(e.target.value));
+  // The picker is the Run panel's (ui/variablecontrol.js).
   onFlowUnitsChange(() => {
-    updateLegend();
     refreshTooltip();
   });
 

@@ -1478,7 +1478,19 @@ Each step leaves the app working. Commit per step.
      throwing `hide()` rather than stopping halfway.
 7. **Variable control.** Extract it from the Display Variable panel and
    build the Run panel on it. Then use it in the legend-only panels as each
-   one migrates.
+   one migrates. *(control and Run panel done)*
+   - As built: `ui/variablecontrol.js` as specified, plus `show.units` (the
+     flow-units picker, a core setting, shown in the Run panel),
+     `colorDataset` (the view stand-in, for the legend and the
+     distribution stats) and `idPrefix`. `refresh()` returns the value
+     rather than calling `onChange`, so the owner paints the new run once.
+     The `run` component is `variable,scale,colormap,range` and holds the
+     user's choice; a diff's colour map is kept apart and not saved.
+     Stats: min / median / p95 / max over the colour range's data, and
+     this step's mean, total and count over every feature
+     (`stepTotals()` in `data/access.js`, shared with the run's clip).
+     `ui/runpanel.js` is the Run panel; `panels.js` keeps collapsing and
+     status lines. Forcing keeps its own controls until it migrates.
 8. **`nexrad`, `huc`, `usgs`.**
    - Nexrad: `ctx.deck`, `ctx.worker`, the stations entry, its `pick`
      tracks.

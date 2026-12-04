@@ -124,6 +124,8 @@ export const DEFAULT_DIFF_COLORMAP = "rdbu";
 
 const BY_ID = new Map(COLORMAPS.map((c) => [c.id, c]));
 
+export const isColormap = (id) => BY_ID.has(id);
+
 // Stops of colour map `id`, falling back to the default for the data kind.
 export function colormapColors(id, isDiff = false) {
   return (

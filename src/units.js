@@ -44,7 +44,11 @@ export function setFlowUnits(next) {
   units.set(next === "cfs" ? "cfs" : "cms");
 }
 
-export const onFlowUnitsChange = (fn) => listeners.add(fn);
+// Returns a function that unsubscribes.
+export const onFlowUnitsChange = (fn) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
 
 const converts = (units) => current === "cfs" && units === CMS;
 

@@ -41,7 +41,10 @@ velocity / depth on the hydrofabric flowpaths over time.
   frame it. The flowpaths recolor via MapLibre feature-state as reaches stream
   into view.
 - **Color scales** — linear, log, sqrt, cbrt, symlog, plus quantile / quantile-class
-  / Jenks natural-breaks classifications.
+  / Jenks natural-breaks classifications. The Run panel holds the variable,
+  scale, colour range, colour map and flow units, the legend, and the run's
+  min / median / p95 / max and this step's mean and total; its choices are
+  remembered and go in a link (`run=velocity,log,viridis,view`).
 - **Inspection** — hover tooltip, per-reach click panel, a basin-total
   curve in the run's timeline clip, and a right-click menu (forcings, hydrograph, highlight upstream
   catchments).
@@ -261,7 +264,9 @@ src/
     playback.js               the timeline's play/pause loop
     timeline.js               every layer's clock on one axis: tracks, playhead, seek, step
     timelinedock.js           the timeline dock: clips, ruler, zoom, scrubbing
-    panels.js                 data-info summary, legend, status lines
+    panels.js                 collapsing panels, a link's highlight, status lines
+    runpanel.js               the Run panel: features / steps / reference, and the run's variable control
+    variablecontrol.js        variable buttons, scale, range, colour map, units, legend, stats (any owner)
     settings.js               the settings store: URL → saved → default, per-component set/note
     sharepanel.js             Share popover: pick settings, copy a link to this view
     layersmenu.js             the layers menu at the map's bottom left: an eye per layer entry

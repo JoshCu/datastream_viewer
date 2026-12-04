@@ -1,15 +1,7 @@
 // ====================================================================
-// Sidebar panels: data info summary, legend, scale picker, status lines
+// Sidebar panels: collapsing, the link's highlight, status lines
 // ====================================================================
-import { state } from "../state.js";
-import { SCALE_LABELS } from "../config.js";
-import { colormapGradient } from "../color/colormaps.js";
-import { hasVariable, variableInfo } from "../data/access.js";
-import { fillColormapSelect, runColormapId, runColors } from "./colormap.js";
 import { initialOpenPanels, openFromLink, savePanelOpen, syncUrl } from "./url.js";
-import { displayUnits, toDisplay } from "../units.js";
-import { colorDataset } from "../map/viewrange.js";
-import { addLegend } from "./legends.js";
 
 // Makes the whole title bar of every panel that has a `.panel-collapse-toggle`
 // button collapse/expand its ancestor `.panel` (data-source panels like S3
@@ -78,100 +70,4 @@ export function setStatus(kind, text, prefix = "") {
   const label = document.getElementById(id("Text"));
   if (dot) dot.className = `status-dot ${STATUS_DOT_CLASS[kind] ?? ""}`.trim();
   if (label) label.textContent = text;
-}
-
-// ---- Panel visibility ------------------------------------------------
-
-const DATA_PANEL_IDS = ["dataPanel", "varPanel"];
-
-export function setDataPanels(on) {
-  for (const id of DATA_PANEL_IDS) {
-    document.getElementById(id).style.display = on ? "block" : "none";
-  }
-}
-
-// ---- Readouts --------------------------------------------------------
-
-export function updateDataInfo() {
-  const refTime = state.data.refTime || "N/A";
-  document.getElementById("featureCount").textContent =
-    state.data.featureIds.length;
-  document.getElementById("timeSteps").textContent = state.data.nTimes;
-  document.getElementById("refTime").textContent =
-    typeof refTime === "string" ? refTime.substring(0, 10) : "N/A";
-}
-
-// The run's legend in the map's key (ui/legends.js), read off the panel's
-// own legend so the two always agree.
-const legendText = (id) => document.getElementById(id)?.textContent ?? "";
-addLegend({
-  id: "run",
-  get title() {
-    return legendText("legendTitle");
-  },
-  get min() {
-    return legendText("legendMin");
-  },
-  get max() {
-    return legendText("legendMax");
-  },
-  get colors() {
-    return runColors();
-  },
-  visible: () => !!state.data,
-});
-
-export function updateLegend() {
-  if (!state.data) return;
-  const bounds = colorDataset().bounds[state.variable];
-  const info = variableInfo(state.variable);
-  const { label } = info;
-  const units = displayUnits(info.units);
-
-  document.getElementById("legendGradient").style.background =
-    colormapGradient(runColors());
-
-  const scaleNote =
-    state.scale === "linear" ? "" : ` · ${SCALE_LABELS[state.scale]}`;
-  document.getElementById("legendTitle").textContent = state.data.isDiff
-    ? `${label} diff (${units})${scaleNote} — ${state.data.diffLabel}`
-    : `${label} (${units})${scaleNote}`;
-  document.getElementById("legendMin").textContent = toDisplay(bounds.min, info.units).toFixed(2);
-  document.getElementById("legendMax").textContent = toDisplay(bounds.max, info.units).toFixed(2);
-}
-
-// Every colour map is offered to every run; a diff lists the diverging ones
-// first and keeps its own choice (state.diffColormap).
-function syncColormapSelect(data) {
-  fillColormapSelect(
-    document.getElementById("colormapSelect"),
-    !!data?.isDiff,
-    runColormapId(data),
-  );
-}
-
-// Offer only the variables the run has (NWM output has no depth). If the
-// current one is missing, switch to the first that isn't; this runs before
-// the paint subscriber, so the new run is painted with it.
-function syncVariableButtons(data) {
-  const buttons = [...document.querySelectorAll("#varSelector .var-btn")];
-  for (const btn of buttons) {
-    btn.disabled = !hasVariable(btn.dataset.var, data);
-    btn.textContent = variableInfo(btn.dataset.var, data).label;
-  }
-  if (!hasVariable(state.variable, data)) {
-    const first = buttons.find((b) => !b.disabled);
-    if (first) state.variable = first.dataset.var;
-  }
-  for (const btn of buttons) btn.classList.toggle("active", btn.dataset.var === state.variable);
-}
-
-// Reaction to the active run changing. Registered in map/init.js.
-export function syncPanelsToDataset({ data }) {
-  syncColormapSelect(data);
-  setDataPanels(!!data);
-  if (!data) return;
-  syncVariableButtons(data);
-  updateDataInfo();
-  updateLegend();
 }

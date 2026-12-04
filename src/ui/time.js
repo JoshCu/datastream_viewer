@@ -2,8 +2,8 @@
 // The current timestep: the one place that changes it, and its readout.
 // ====================================================================
 import { state } from "../state.js";
-import { TIMELINE_COLORS, isValid } from "../config.js";
-import { derived } from "../data/access.js";
+import { TIMELINE_COLORS } from "../config.js";
+import { derived, stepTotals } from "../data/access.js";
 import { listSources } from "../data/sources.js";
 import { scheduleFeatureStateUpdate, runColouringShown, setRunColouring } from "../map/paint.js";
 import { updateHydrographCursor } from "./hydrograph.js";
@@ -38,16 +38,7 @@ function runWave() {
   const dataset = state.data;
   const cache = derived(dataset, state.variable);
   if (cache.wave) return cache.wave;
-  const { featureIds, nTimes } = dataset;
-  const m = dataset.matrices[state.variable];
-  const values = new Float64Array(nTimes);
-  for (let f = 0; f < featureIds.length; f++) {
-    const base = f * nTimes;
-    for (let t = 0; t < nTimes; t++) {
-      const v = m[base + t];
-      if (isValid(v)) values[t] += v;
-    }
-  }
+  const values = stepTotals(dataset, state.variable).sum;
   let min = Infinity;
   let max = -Infinity;
   for (const v of values) {

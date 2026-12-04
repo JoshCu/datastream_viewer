@@ -3,7 +3,7 @@
 //
 // The layout is the `panels` setting (ui/settings.js; saved, never in a
 // URL): the panel ids in display order, hidden ones prefixed with "-"
-// (dataPanel.-varPanel.s3Panel...). Nothing saved means the order in
+// (runPanel.-s3Panel.nwmPanel...). Nothing saved means the order in
 // index.html, all shown. It used to be the `panelLayout` cookie, which is read
 // once into the store and deleted. The DOM is the live state: the menu's rows
 // are rebuilt from it on opening, and saving reads it back.
@@ -82,10 +82,30 @@ function applyOrder(ids) {
   }
 }
 
+// Panels merged into another: their place (and hiding) goes to it, the
+// first one listed winning.
+const RENAMED = { dataPanel: "runPanel", varPanel: "runPanel" };
+
+function renamed(tokens) {
+  const seen = new Set();
+  return tokens
+    .map((t) => {
+      const hidden = t.startsWith("-");
+      const id = t.replace(/^-/, "");
+      return (hidden ? "-" : "") + (RENAMED[id] ?? id);
+    })
+    .filter((t) => {
+      const id = t.replace(/^-/, "");
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+}
+
 function applySavedLayout() {
   const raw = layoutSetting.value;
   if (!raw) return;
-  const tokens = raw.split(".");
+  const tokens = renamed(raw.split("."));
   applyOrder(savedOrder(tokens));
   for (const token of tokens) {
     if (token.startsWith("-")) $(token.slice(1))?.classList.add(HIDDEN);

@@ -674,6 +674,33 @@ input[type="range"]::-webkit-slider-thumb {
     font-family: "IBM Plex Mono", monospace;
 }
 
+/* The variable control's statistics (ui/variablecontrol.js) */
+.vc-stats {
+    margin-top: var(--space-sm);
+    display: grid;
+    gap: 2px;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.vc-stats-row {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: baseline;
+}
+
+.vc-stats-label {
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.vc-stats-values {
+    font-family: "IBM Plex Mono", monospace;
+    font-variant-numeric: tabular-nums;
+}
+
 /* Main content */
 .main-content {
     flex: 1;

@@ -67,14 +67,17 @@ seconds and sets `timeAbsolute: false`.
 A run may leave variables out (NWM output has no depth): its `matrices` then
 lacks the key — parsers, merge and diff only build what's there — and anything
 listing variables for a run goes through `hasVariable` / `datasetVariables`
-(`data/access.js`). The variable picker disables the missing ones and switches
-off a missing current variable before the run is painted.
+(`data/access.js`). The Run panel's variable buttons disable the missing ones,
+and a run without the chosen variable is painted with the first it has (the
+choice is kept for the next run that has it).
 
 Bounds, distribution samples, class breaks and per-timestep totals are derived
 from these matrices and cached per (dataset, variable) through
 **`derived(dataset, variable)`** in `data/access.js` — not bolted onto
 `state.data` ad hoc. The `color/*` functions are pure and take
 `(dataset, variable, scale, palette)` parameters, so they work for any loaded run.
+`stepTotals(dataset, variable)` (per-step sum and count) feeds the run's
+timeline clip and the variable control's stats.
 Every colour map lives in `color/colormaps.js` (sequential, then diverging),
 shared by runs, diffs and forcings; `ui/colormap.js` builds the pickers, which
 list diverging maps first for a diff. A diff (`isDiff`, bounds symmetric about
@@ -172,7 +175,8 @@ changed or if it came in the URL, so a plain visit's URL stays plain.
 unless a link brought it; `url: false` (`panels`) is never in a URL.
 
 Core components: `layers` (`map/layers.js`), `open`, `s3`
-(`bucket`+`path`) and `map` (`ui/url.js`), `units` (`units.js`), `styles`
+(`bucket`+`path`) and `map` (`ui/url.js`), `units` (`units.js`), `run`
+(`ui/runpanel.js`: variable, scale, colour map, range), `styles`
 (`map/mapstyles.js`), `panels` (`ui/panelsettings.js`) and `nwm`
 (`ui/nwmpanel.js`). A title click remembers that one panel open or closed
 (`savePanelOpen`); only a link's `open=` gets the highlight. `map`, `s3` and
@@ -268,6 +272,26 @@ annotation tools); `ctx.on(target, type, fn)` is a DOM listener dropped when
 the plugin is turned off. Services:
 `setup` returns `{ service }`, `ctx.use(id)` (listed deps only) and the core's
 `peekPlugin(id)`.
+
+### The variable control (`ui/variablecontrol.js`, `ui/runpanel.js`)
+
+A component, not a plugin: one instance per owner, bound to that owner's
+data. `variableControl({ mount, dataset, colorDataset, variables, show,
+value, legend, setting, onChange })` renders the variable buttons, scale,
+range, colour map, flow units, legend and stats, and reports changes; the
+owner sets state and paints (expression = per-variable stays the owner's).
+Legend and stats come from `derived()` and `color/*`, so any
+dataset-shaped store works; a `legend: () => ({ title, min, max, colors })`
+owner gets only the legend. A variable's `units` in m³/s go through
+`units.js`; others may carry `scale` / `offset`. A diff gets diverging
+maps first and its own colour map, which isn't saved. `setting` makes the
+value a settings component, written as the user's choice (a run lacking
+the chosen variable doesn't overwrite it). The **Run** panel (merged Dataset
+Info + Display Variable, `runPanel`; saved layouts' `dataPanel`/`varPanel`
+map onto it) is the core's instance, with `setting: "run"`; its legend is
+the map key's `run` entry. Plugins get it as `ctx.ui.variableControl`,
+destroyed when turned off. The forcing panel still has its own controls
+until it migrates.
 
 ### Panel settings (`ui/panelsettings.js`)
 

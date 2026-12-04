@@ -36,6 +36,7 @@ import { onSettled } from "../map/settled.js";
 import { STYLE_TARGETS, registerStyleTarget } from "../map/mapstyles.js";
 import { acceptFiles } from "../ui/files.js";
 import { addLegend } from "../ui/legends.js";
+import { variableControl } from "../ui/variablecontrol.js";
 import { addContextMenuItems } from "../ui/contextmenu.js";
 import { capturePointer } from "../map/capture.js";
 import { setMapCredit } from "../map/credits.js";
@@ -387,6 +388,7 @@ function makeCtx(r) {
     bindings: [],
     tracks: [], // the last raw tracks the provider gave
     deck: false,
+    controls: new Set(),
     credit: false,
   };
   r.own = own;
@@ -597,6 +599,16 @@ function makeCtx(r) {
       },
     },
 
+    // The core's variable control (ui/variablecontrol.js), mounted in the
+    // plugin's panel; its listeners go when the plugin is turned off.
+    ui: {
+      variableControl(o) {
+        const vc = variableControl(o);
+        own.controls.add(vc);
+        return vc;
+      },
+    },
+
     legends: {
       add(legend) {
         const visible = legend.visible ?? (() => true);
@@ -711,6 +723,7 @@ function deactivate(r) {
   each(own.offs, (off) => off());
   each(own.layerIds, removeRuntime);
   each(own.bindings, (b) => b.detach());
+  each(own.controls, (vc) => vc.destroy());
   if (own.deck) setDeckLayers(r.id, []);
   if (own.credit) setMapCredit(r.id, null);
   syncTimeline();
