@@ -215,6 +215,7 @@ src/
     statepainter.js           on-screen feature-state painter (reaches + catchments)
     interactions.js           hover tooltip, click info, catchment click, upstream highlight; base + network layer entries
     layers.js                 layer entries + groups (the layers menu's rows), on the `layers` setting
+    controls.js               map buttons: 3D terrain + hillshade (their entries' eyes), report an issue
     settled.js                "the camera stopped moving": the first idle after a move
     capture.js                pointer captures: the map's left button for one owner (ctx.clicks.capture)
     deck.js                   deck.gl loader + one MapboxOverlay per mode (NEXRAD, flow particles)

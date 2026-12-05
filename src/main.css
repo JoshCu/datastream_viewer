@@ -87,6 +87,7 @@ body {
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
+#githubLink,
 #shareBtn,
 #panelSettingsBtn {
     background: none;
@@ -97,10 +98,11 @@ body {
     cursor: pointer;
 }
 
-#shareBtn {
+#githubLink {
     margin-left: auto;
 }
 
+#githubLink svg,
 #shareBtn svg,
 #panelSettingsBtn svg {
     width: 20px;
@@ -250,6 +252,7 @@ body {
 .panel-settings[hidden],
 .sidebar.hide .panel-settings,
 .sidebar.hide #panelSettingsBtn,
+.sidebar.hide #githubLink,
 .sidebar.hide #shareBtn {
     display: none;
 }
@@ -716,8 +719,14 @@ input[type="range"]::-webkit-slider-thumb {
   stroke: #00d4ff !important;
 }
 
-.maplibregl-ctrl-hillshade span svg path {
+.maplibregl-ctrl-hillshade span svg path,
+.maplibregl-ctrl-report span svg path {
   stroke: #000 !important;
+}
+
+.maplibregl-ctrl-report span svg {
+  padding: 3px;
+  box-sizing: border-box;
 }
 
 .maplibregl-ctrl-gage span svg path,

@@ -27,6 +27,7 @@ import {
 import { onFlowUnitsChange } from "../units.js";
 import { updateGageFilter, addGageIcon, scheduleNwmGageHarvest, watchUsgsSites } from "./gages.js";
 import { SearchControl } from "./search.js";
+import { ReportIssueControl, TerrainControl } from "./controls.js";
 import { setupAnnotatePanel } from "../ui/annotatepanel.js";
 import { addImageResolver, resolveImage } from "./images.js";
 import { setupStylePanel } from "../ui/stylepanel.js";
@@ -131,6 +132,9 @@ export function init() {
           showCompass: true
       })
   );
+  // 3D terrain and hillshade: the layers menu's entries, as buttons.
+  map.addControl(new TerrainControl());
+  map.addControl(new ReportIssueControl());
 
   // Base map, network and gage layers: rows in the layers menu.
   setupLayerEntries();

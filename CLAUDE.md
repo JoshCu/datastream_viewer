@@ -195,7 +195,11 @@ styles start unticked every time.
 Everything drawn without a time axis is a **layer entry**:
 `layerEntry({ key, label, group, default, show, hide, available, hint })`,
 listed under its `layerGroup` in the menu at the map's bottom left, with an
-eye. Visibility is the `layers` component (each entry declares its own
+eye. The 3D terrain and hillshade buttons under the zoom
+(`map/controls.js`) are those two entries' eyes in another place, following
+the entry wherever it changes; the same file has the map's "Report an issue"
+button (a new GitHub issue with the view's link in its body).
+Visibility is the `layers` component (each entry declares its own
 default per key): `e.set(on)` is a change made by code (URL only),
 `e.toggle()` / `e.setByUser(on)` the eye (saved, that key only). Code that
 shows a layer itself (the context menu's catchments, the flood panel's
