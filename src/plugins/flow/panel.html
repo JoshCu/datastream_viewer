@@ -79,6 +79,10 @@
     <option value="cpu">CPU</option>
   </select>
 </div>
+<label class="usgs-type" title="Route the water round the basemap's buildings (where the map shows them, from about zoom 13, at fine enough detail)">
+  <input type="checkbox" id="flowBuildings" checked />
+  <span>Buildings block flow</span>
+</label>
 <div class="legend">
   <div class="legend-gradient" id="flowLegendGradient"></div>
   <div class="legend-labels"><span id="flowLegendMin">-</span><span id="flowLegendMax">-</span></div>
@@ -90,5 +94,7 @@
   draw themselves. Particles move faster on steeper ground (√slope); in
   Manning mode bigger rivers move faster too. The field is rebuilt for the
   view after each move, and areas where the elevation data is coarser use
-  its nearest coarser tiles.
+  its nearest coarser tiles. Zoomed in far enough for the basemap's
+  buildings, the water runs round them (unless you untick it); the
+  particles stay on the ground.
 </p>

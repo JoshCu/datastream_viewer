@@ -30,7 +30,12 @@
 //       [y0, y0+h) at zoom z (pixels of the source's tileSize tiles). `url`
 //       is the source's tile template ({z}/{x}/{y}); `deltas` are the terrain
 //       edits over the box (dem/deltas.js), added to the mosaic. Anything
-//       else in the message is the task's own.
+//       else in the message is the task's own. Both tasks take an optional
+//       `buildings` (footprints.js: the basemap's building footprints over
+//       the box, from buildings.js on the main thread), which they
+//       rasterize themselves with footprints.js and add to the ground for
+//       the routing only: the mosaic stays bare ground, so building heights
+//       never reach a terrain edit or an edited map tile.
 //   { type: "deltas", deltas: [{ key, scale, x0, y0, size, d }] }  set/replace
 //   { type: "clear" }                                             drop all
 //   { type: "tile", id, url, encoding, z, x, y }

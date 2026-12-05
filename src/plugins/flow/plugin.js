@@ -97,6 +97,12 @@ export default function setup(c) {
   bindSelect("flowDetail", "detail", () => refreshFlowField(true), Number);
   bindSelect("flowDebug", "debug", applyFlowDebug);
   bindSelect("flowCompute", "compute", restartFlowParticles);
+  const buildings = $("flowBuildings");
+  buildings.checked = flowState.buildings;
+  ctx.on(buildings, "change", () => {
+    flowState.buildings = buildings.checked;
+    refreshFlowField(true);
+  });
   syncLegend();
 
   ctx.onMap("moveend", () => {

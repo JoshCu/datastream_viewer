@@ -5,7 +5,8 @@
 // A user of the service (the flow field, the flood map) starts its own
 // worker with newDemWorker() (worker.js) and posts `task` messages naming
 // its task module (see the protocol at the top of dem.worker.js); terrain
-// edits (terrain.js) go with each request as deltasFor() its box.
+// edits (terrain.js) go with each request as deltasFor() its box, and the
+// basemap's buildings (buildings.js) as buildingsFor() it.
 // ====================================================================
 import { map } from "../state.js";
 import { DEM_SOURCE, DEM_MAX_ZOOM } from "../config.js";

@@ -21,6 +21,7 @@ export const flowState = {
   detail: -1, // field zoom relative to the map's: -2 coarse, -1 normal, 0 fine
   debug: "off", // overlay: "off" | "rgb" (raw DEM tiles) | "dir" (routed direction grid)
   compute: "gpu", // "gpu": WebGPU compute shader when available | "cpu"
+  buildings: true, // the basemap's buildings are obstacles the water runs round (z13+)
   field: null,
 };
 

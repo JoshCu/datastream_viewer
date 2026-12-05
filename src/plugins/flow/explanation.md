@@ -38,6 +38,16 @@ This runs in a dedicated worker, separate from the parse pool, because it keeps 
    - A final smoothing pass weights each neighbour by √acc. Only neighbours flowing roughly the same way count, so the two sides of a ridge don't cancel out.
 5. **Slope:** √S, taking the larger of the gradient and the drop to the receiver. This is used for speed, since Manning's equation gives v ∝ S^½.
 
+## 3½. Buildings (`dem/buildings.js`, `dem/footprints.js`, `flow/worker/fieldtask.js`)
+
+With "Buildings block flow" ticked (`flowState.buildings`), the basemap's buildings are obstacles.
+
+- **Where they come from:** the main thread reads the footprints from the basemap's loaded vector tiles (`querySourceFeatures` on the layer whose source-layer is `building`: OpenFreeMap's, from z13). Parts held off the ground (`render_min_height > 0`) are skipped. They're sent only when the field's cells are at most `BUILDING_MAX_CELL_M` (10 m), packed as rings in field cells; the full field waits up to a few seconds for the building tiles in view to load.
+- **Routing:** the task rasterizes each footprint (cell centres inside it) and adds its `render_height` to the ground before routing, so water is routed round it, and ponds briefly at a wall until it spills past a corner.
+- **Steering:** the routed direction is blended and smoothed, so beside a wall it still leans into it, and on the roof it follows the ground's slope straight across. After routing, a building's cells point straight out to its nearest edge (down a chamfer distance from the ground), and on the ground beside one the part of the direction heading into it is removed, so particles slide along the wall and never cross a building.
+- **What stays bare ground:** the cells' elevation (so particles are drawn on the terrain, which has no buildings) and the speed beside and under buildings (from the bare ground's slope, since a wall isn't a slope).
+- **Erosion:** the field carries a `building` mask, and nothing eroded or deposited on a building cell is applied to the terrain. Building heights never end up in a terrain edit.
+
 ## 4. Packing the field (`flow/cells.js`, the `field` task in `flow/fieldtask.js`)
 
 - **Speed:** √slope, or in Manning mode √slope × area^`FLOW_MANNING_EXP`. It's normalised per field so the 90th percentile equals 1, then clamped to the range 0.04 to 3.

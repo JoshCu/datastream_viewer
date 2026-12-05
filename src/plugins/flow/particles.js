@@ -560,13 +560,17 @@ function stepOptions(dt) {
 }
 
 // Apply the erosion so far to the terrain (dem/terrain.js), and reroute
-// the field over it.
+// the field over it. Nothing is applied under a building (the field's
+// `building` mask): its height is the routing's obstacle, not ground, and
+// must never end up in a terrain edit.
 function commitErosion() {
   if (!eroded || !field) return;
   eroded = false;
   const f = field;
   const apply = (grid) => {
-    if (grid && addTerrainDelta(f.z, f.tileSize, f.x0, f.y0, f.w, f.h, grid)) rebuildFlowField();
+    if (!grid) return;
+    if (f.building) for (let i = 0; i < grid.length; i++) if (f.building[i]) grid[i] = 0;
+    if (addTerrainDelta(f.z, f.tileSize, f.x0, f.y0, f.w, f.h, grid)) rebuildFlowField();
   };
   if (gpu) {
     // Copied and cleared on the GPU now; read back when it's done.

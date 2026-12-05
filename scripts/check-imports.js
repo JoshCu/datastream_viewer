@@ -40,7 +40,7 @@ function importsOf(file) {
 }
 
 const LEAVES = ["state.js", "config.js", "ui/settings.js", "ui/dom.js", "ui/timeline.js", "map/claims.js"];
-const DEM_WORKER = ["dem/dem.worker.js", "dem/mosaic.js", "dem/tileio.js", "dem/route.js", "dem/deltas.js"];
+const DEM_WORKER = ["dem/dem.worker.js", "dem/mosaic.js", "dem/tileio.js", "dem/route.js", "dem/deltas.js", "dem/footprints.js"];
 const pluginOf = (r) => r.match(/^plugins\/([^/]+)\//)?.[1] ?? null;
 const isWorkerRoot = (r) =>
   r.startsWith("data/workers/") ||
