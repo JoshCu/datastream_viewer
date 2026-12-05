@@ -52,7 +52,6 @@ const $ = (id) => document.getElementById(id);
 const status = (kind, text) => setStatus(kind, text, "annot");
 
 const STYLE_KEY = "annotStyle";
-const DIM_UNIT_KEY = "annotDimUnit";
 // The sizes a mark's `unit` applies to.
 const SIZE_PROPS = ["width", "iconSize", "textSize"];
 const SWATCHES = ["#e11d48", "#f97316", "#facc15", "#22c55e", "#0ea5e9", "#2563eb", "#a855f7", "#111827", "#ffffff"];
@@ -155,12 +154,13 @@ function setUnit(unit) {
 
 // ---- Dimensions of a selected circle or rectangle ---------------------------------
 
-const dimUnit = () => (UNIT_METRES[localStorage.getItem(DIM_UNIT_KEY)] ? localStorage.getItem(DIM_UNIT_KEY) : "km");
+// In the mark's own unit when that's a ground distance, else km.
+const dimUnit = (f) => (UNIT_METRES[f?.properties.unit] ? f.properties.unit : "km");
 
 function setDim() {
   const f = selectedAnnot();
   if (!f) return;
-  const k = UNIT_METRES[dimUnit()];
+  const k = UNIT_METRES[dimUnit(f)];
   const a = Number($("annotDimA").value) * k;
   const b = Number($("annotDimB").value) * k;
   const { aid, kind } = f.properties;
@@ -178,9 +178,9 @@ function renderDims(f) {
     row.hidden = true;
     return;
   }
-  const u = dimUnit();
+  const u = dimUnit(f);
   const k = UNIT_METRES[u];
-  $("annotDimUnit").value = u;
+  $("annotDimUnit").textContent = u;
   const circle = kind === "circle";
   $("annotDimsLabel").textContent = circle ? "Radius" : "Width × height";
   $("annotDimX").hidden = $("annotDimB").hidden = circle;
@@ -394,14 +394,6 @@ export function setupAnnotatePanel() {
     $(id).addEventListener("input", setDim);
     $(id).addEventListener("change", endEdit);
   }
-  $("annotDimUnit").addEventListener("change", () => {
-    try {
-      localStorage.setItem(DIM_UNIT_KEY, $("annotDimUnit").value);
-    } catch {
-      // Blocked storage: it applies until the next render.
-    }
-    render();
-  });
   bindRange("annotFill", "fillOpacity", pct);
   $("annotBox").addEventListener("change", () => apply("box", $("annotBox").value));
   $("annotDashed").addEventListener("change", () => apply("dashed", $("annotDashed").checked));
