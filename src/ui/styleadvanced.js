@@ -9,6 +9,11 @@
 //
 //   const adv = advancedStyleSection(key, onChange);
 //   parent.append(adv.el);  adv.refresh();   // after a reset
+//
+// An Apply records only what the user edited: the edit is compared with the
+// JSON the box was filled with, so a control moved since (or a run painted)
+// doesn't read as an edit. Each target's open state and unapplied text are
+// kept across rebuilds (the Map Styles panel rebuilds as targets come and go).
 // ====================================================================
 import {
   STYLE_SPEC_URL,
@@ -18,7 +23,12 @@ import {
   setAdvancedStyle,
 } from "../map/mapstyles.js";
 
+// key -> { open, text, base }: the section as it was left.
+const drafts = new Map();
+
 export function advancedStyleSection(key, onChange = () => {}) {
+  const draft = drafts.get(key) ?? { open: false, text: null, base: null };
+  drafts.set(key, draft);
   const details = document.createElement("details");
   details.className = "style-advanced";
   const summary = document.createElement("summary");
@@ -64,7 +74,9 @@ export function advancedStyleSection(key, onChange = () => {}) {
   const refresh = () => {
     if (!details.open) return;
     try {
-      text.value = JSON.stringify(advancedStyleJson(key), null, 2);
+      draft.base = advancedStyleJson(key);
+      text.value = JSON.stringify(draft.base, null, 2);
+      draft.text = null;
       say(hasAdvancedOverrides(key) ? "Has overrides." : "");
     } catch (err) {
       text.value = "";
@@ -81,7 +93,7 @@ export function advancedStyleSection(key, onChange = () => {}) {
       say(`Not valid JSON: ${err.message}`, true);
       return;
     }
-    const problems = setAdvancedStyle(key, edited);
+    const problems = setAdvancedStyle(key, edited, draft.base ?? undefined);
     if (problems.length) {
       say(problems.join("\n"), true);
       return;
@@ -116,9 +128,29 @@ export function advancedStyleSection(key, onChange = () => {}) {
       text.blur();
     }
   });
-  // Read when opened, so a closed section costs nothing.
-  details.addEventListener("toggle", refresh);
+  text.addEventListener("input", () => {
+    draft.text = text.value;
+  });
+  // Read when opened, so a closed section costs nothing; an unapplied edit
+  // left in a rebuilt section is kept.
+  details.addEventListener("toggle", () => {
+    draft.open = details.open;
+    if (!details.open) return;
+    if (draft.text != null && draft.base) {
+      text.value = draft.text;
+      clear.disabled = !hasAdvancedOverrides(key);
+      say("Unapplied edits kept. Revert shows the layers as they are now.");
+    } else refresh();
+  });
 
   details.append(summary, hint, text, actions, status);
-  return { el: details, refresh };
+  if (draft.open) details.open = true;
+  return {
+    el: details,
+    // After a reset: the box shows the layers as they are, edits dropped.
+    refresh: () => {
+      draft.text = null;
+      refresh();
+    },
+  };
 }

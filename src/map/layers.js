@@ -89,8 +89,10 @@ function changed() {
   for (const fn of listeners) fn();
 }
 
-// Something an entry's `available()` reads changed: redraw the menu.
+// Something an entry's `available()` or `panels()` reads changed (a plugin
+// turned on or off): re-apply the entries and redraw the menu.
 export function refreshLayerEntries() {
+  if (ready) for (const e of entries.values()) appliers.get(e)();
   changed();
 }
 
@@ -150,12 +152,21 @@ export function layerEntry(opts) {
   // What show()/hide() last did: undefined until the first apply, which runs
   // whichever way the entry starts (the style's own visibility may differ).
   let applied;
+  // Inside show()/hide(). A plugin whose show/hide write its own state and
+  // feed it back through set() (a GeoPackage table) mustn't turn a hide
+  // for a hidden panel into the entry's own choice.
+  let applying = false;
   const apply = () => {
     const on = shown();
     if (on === applied) return;
     const first = applied === undefined;
     applied = on;
-    on ? show() : hide();
+    applying = true;
+    try {
+      on ? show() : hide();
+    } finally {
+      applying = false;
+    }
     if (!first) for (const fn of own) fn(on);
   };
 
@@ -183,6 +194,7 @@ export function layerEntry(opts) {
     // From code: recorded in the URL, not saved.
     set(on) {
       on = !!on;
+      if (applying) return;
       if (persist) layers.noteKey(key, on);
       if (on === chosen) return;
       chosen = on;

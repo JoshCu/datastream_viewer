@@ -56,6 +56,9 @@ function reachLines(key, layer, label, base) {
     key,
     label,
     layers: [layer],
+    // A run and the live sim paint these (map/flowpathstyle.js), so an
+    // override would fight them: the controls above are the way in.
+    locked: ["line-color", "line-width"],
     hint: "The colour shows while no run is painted on the lines.",
     props: {
       color: color(hex(base["line-color"])),
@@ -205,7 +208,21 @@ export function setupMapStyles() {
     baselines.clear();
     applyAll();
   });
+  // A plugin's layers are re-added after this module's style.load: overrides
+  // whose layers were missing then go on as the layers arrive.
+  map.on("styledata", retryPending);
   if (map.style?._loaded) applyAll();
+}
+
+// Targets with an override whose layer wasn't on the map yet.
+const pending = new Set();
+
+function retryPending() {
+  for (const key of pending) {
+    const t = STYLE_TARGETS.find((x) => x.key === key);
+    if (!t) pending.delete(key);
+    else if (overrides(values[key].advanced).every(([id]) => map.getLayer(id))) applyTarget(t);
+  }
 }
 
 // ---- Advanced: the target's layers as style JSON ----------------------
@@ -288,11 +305,15 @@ function applyTarget(t) {
     baselines.delete(t.key);
   }
   t.apply(values[t.key]);
+  pending.delete(t.key);
   const list = overrides(values[t.key].advanced);
   if (!list.length) return;
   const kept = new Map();
   for (const [id, kind, prop, v] of list) {
-    if (!map.getLayer(id)) continue;
+    if (!map.getLayer(id)) {
+      pending.add(t.key);
+      continue;
+    }
     const k = [id, kind, prop].join("\u0000");
     if (!kept.has(k)) kept.set(k, structuredClone(readProp(id, kind, prop)) ?? null);
     writeProp(id, kind, prop, v);
@@ -316,14 +337,16 @@ function mapErrors(fn) {
   return errors;
 }
 
-// The user's edit of advancedStyleJson(key): what differs from the layers
-// as they are now becomes overrides (added to the ones already there).
-// Returns a list of problems; nothing is changed if there are any.
-export function setAdvancedStyle(key, edited) {
+// The user's edit of advancedStyleJson(key): what differs from `base` (the
+// JSON the editor was filled with, so a control moved since doesn't read as
+// an edit) becomes overrides, added to the ones already there. Returns a list
+// of problems; nothing is changed if there are any.
+export function setAdvancedStyle(key, edited, base = advancedStyleJson(key)) {
   const t = findTarget(key);
   if (!t) return ["This style target is gone"];
   const list = Array.isArray(edited) ? edited : [edited];
-  const current = new Map(advancedStyleJson(key).map((l) => [l.id, l]));
+  const live = new Set(targetLayerIds(key));
+  const current = new Map(base.filter((l) => live.has(l?.id)).map((l) => [l.id, l]));
   const prev = values[key].advanced;
   const next = structuredClone(prev ?? {});
   const problems = [];
@@ -346,6 +369,10 @@ export function setAdvancedStyle(key, edited) {
       }
       for (const prop of new Set([...Object.keys(a), ...Object.keys(b)])) {
         if (prop === "visibility" || same(a[prop], b[prop])) continue;
+        if (t.locked?.includes(prop)) {
+          problems.push(`${l.id}: "${prop}" is set by the controls above (and by a run's colouring), not here`);
+          continue;
+        }
         (o[kind] ??= {})[prop] = prop in b ? b[prop] : null;
       }
     }
