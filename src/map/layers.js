@@ -16,6 +16,7 @@
 //     style: "flowpaths",      // a style target (map/mapstyles.js key, or an
 //                              // inline one: ui/stylewindow.js) for the gear
 //     persist: true,           // false: not in layers= and not saved
+//     panels: () => ["annotPanel"], // the sidebar panels it belongs to
 //   });
 //   e.visible;  e.set(on);     // a change made by code: in the URL, not saved
 //   e.toggle();                // the eye: an app change, saved
@@ -25,6 +26,12 @@
 // (ui/settings.js): the URL's `layers=` when present, else the user's saved
 // choice for that key, else the entry's default. Only the eye saves, and only
 // that key, so opening a link doesn't overwrite someone's usual layers.
+//
+// An entry that names its `panels` (a plugin's own panel and those of the
+// plugins that drive it; the annotation panel) is left out of the menu, and
+// not drawn, while all of them are hidden in the panel settings menu
+// (ui/panelsettings.js; a hidden panel that's been opened anyway counts as
+// shown). Its visibility is kept, so showing the panel brings it back.
 //
 // Groups are the menu's headings. A group with `eye: true` gets a header eye
 // that hides all its entries and later restores the same set (the HUC levels),
@@ -42,6 +49,14 @@ const appliers = new WeakMap(); // entry -> () => show() or hide()
 const groups = new Map(); // id -> { id, label, order, eye, restore }
 const listeners = new Set();
 let ready = false;
+
+// Hidden in the panel settings menu: as main.css's .panel-hidden rule has it,
+// a collapsible panel opened anyway shows until it's collapsed.
+function panelHidden(id) {
+  const el = document.getElementById(id);
+  if (!el) return false;
+  return el.classList.contains("panel-hidden") && (el.classList.contains("collapsed") || !el.dataset.urlKey);
+}
 
 // The `layers` component: the set of keys that are on, saved per key. Each
 // entry declares its own default as it registers.
@@ -111,20 +126,38 @@ export function layerEntry(opts) {
     style,
     persist = true,
     legacyKey,
+    panels = null,
   } = opts;
   if (entries.has(key)) throw new Error(`Layer entry ${key} registered twice`);
-  let visible;
+  // The entry's own state: what the eye, the URL and the save say.
+  let chosen;
   // Saved or linked under an older key (`layers=huc2` before the plugin).
   if (persist && legacyKey) layers.renameKey(legacyKey, key);
   if (persist) {
     layers.declareKey(key, !!opts.default);
-    visible = layers.has(key);
+    chosen = layers.has(key);
   } else {
-    visible = !!opts.default;
+    chosen = !!opts.default;
   }
   const own = new Set();
 
-  const apply = () => (visible ? show() : hide());
+  const suppressed = () => {
+    const ids = panels?.() ?? [];
+    return ids.length > 0 && ids.every(panelHidden);
+  };
+  // Drawn: chosen, and not suppressed by its panels.
+  const shown = () => chosen && !suppressed();
+  // What show()/hide() last did: undefined until the first apply, which runs
+  // whichever way the entry starts (the style's own visibility may differ).
+  let applied;
+  const apply = () => {
+    const on = shown();
+    if (on === applied) return;
+    const first = applied === undefined;
+    applied = on;
+    on ? show() : hide();
+    if (!first) for (const fn of own) fn(on);
+  };
 
   const e = {
     key,
@@ -134,17 +167,27 @@ export function layerEntry(opts) {
     style,
     persist,
     available,
+    // Drawn now. A suppressed entry reads false, so a plugin that checks
+    // its entry before drawing stays hidden with its panel.
     get visible() {
-      return visible;
+      return shown();
+    },
+    // The entry's own choice, whatever its panels say.
+    get chosen() {
+      return chosen;
+    },
+    // Its panels are all hidden: not listed, not drawn (its choice is kept).
+    get suppressed() {
+      return suppressed();
     },
     // From code: recorded in the URL, not saved.
     set(on) {
       on = !!on;
       if (persist) layers.noteKey(key, on);
-      if (on === visible) return;
-      visible = on;
+      if (on === chosen) return;
+      chosen = on;
       if (ready) apply();
-      for (const fn of own) fn(visible);
+      else for (const fn of own) fn(shown());
       changed();
     },
     // The eye: an app change, saved.
@@ -153,16 +196,17 @@ export function layerEntry(opts) {
       if (persist) layers.setKey(key, !!on);
     },
     toggle() {
-      e.setByUser(!visible);
+      e.setByUser(!chosen);
     },
     onChange(fn) {
       own.add(fn);
     },
     remove() {
       // Not visible from here on, so a hide() that reads `visible` hides.
-      if (visible) {
-        visible = false;
-        if (ready) hide();
+      chosen = false;
+      if (applied) {
+        applied = false;
+        hide();
       }
       entries.delete(key);
       changed();
@@ -176,6 +220,8 @@ export function layerEntry(opts) {
 }
 
 export const layerEntries = () => [...entries.values()];
+// The ones the menu lists: not suppressed by a hidden panel.
+export const listedLayerEntries = () => layerEntries().filter((e) => !e.suppressed);
 export const layerGroups = () => [...groups.values()].sort((a, b) => a.order - b.order);
 export const getLayerEntry = (key) => entries.get(key) ?? null;
 
@@ -185,7 +231,7 @@ export const getLayerEntry = (key) => entries.get(key) ?? null;
 export function groupVisible(id) {
   const g = groups.get(id);
   if (g?.visible) return g.visible();
-  return layerEntries().some((e) => e.group === id && e.visible);
+  return listedLayerEntries().some((e) => e.group === id && e.visible);
 }
 
 export function toggleGroup(id) {
@@ -195,7 +241,7 @@ export function toggleGroup(id) {
     changed();
     return;
   }
-  const members = layerEntries().filter((e) => e.group === id);
+  const members = listedLayerEntries().filter((e) => e.group === id);
   if (groupVisible(id)) {
     g.restore = members.filter((e) => e.visible).map((e) => e.key);
     for (const e of members) e.setByUser(false);
@@ -213,11 +259,32 @@ export function setupLayerEntries() {
   const start = () => {
     ready = true;
     for (const e of entries.values()) {
-      if (e.persist) layers.noteKey(e.key, e.visible);
+      if (e.persist) layers.noteKey(e.key, e.chosen);
       appliers.get(e)();
     }
     changed();
   };
   if (map.loaded()) start();
   else map.once("load", start);
+  watchPanels();
+}
+
+// A panel hidden or shown in the panel settings menu, collapsed or opened,
+// or added by a plugin: re-apply the entries that name panels.
+function watchPanels() {
+  const sidebar = document.querySelector(".sidebar-content");
+  if (!sidebar) return;
+  let queued = false;
+  const update = () => {
+    queued = false;
+    if (!ready) return;
+    for (const e of entries.values()) appliers.get(e)();
+    changed();
+  };
+  new MutationObserver((records) => {
+    const relevant = (r) => (r.type === "childList" ? r.target === sidebar : r.target.classList.contains("panel"));
+    if (queued || !records.some(relevant)) return;
+    queued = true;
+    queueMicrotask(update);
+  }).observe(sidebar, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
 }

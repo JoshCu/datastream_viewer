@@ -1,12 +1,13 @@
 // ====================================================================
 // The layers menu: a button at the bottom left of the map that opens a list
 // of every layer entry (map/layers.js), grouped, each with an eye. Entries
-// that can't show right now are greyed with their hint. A group with
+// that can't show right now are greyed with their hint; those whose panels
+// are hidden in the panel settings menu aren't listed. A group with
 // `eye: true` gets an eye on its heading too (hide all, restore the set).
 // Rebuilt whenever an entry or group changes.
 // ====================================================================
 import {
-  layerEntries,
+  listedLayerEntries,
   layerGroups,
   onLayerEntriesChange,
   groupVisible,
@@ -104,7 +105,8 @@ function groupBox(g, entries, groups) {
 function render() {
   const list = $("layersMenuList");
   if (!list || $("layersMenuPanel").hidden) return;
-  const entries = layerEntries();
+  // Entries whose panels are all hidden aren't listed (map/layers.js).
+  const entries = listedLayerEntries();
   const groups = layerGroups();
   const out = groups.filter((g) => !g.parent || !groups.some((p) => p.id === g.parent)).map((g) => groupBox(g, entries, groups));
   // Entries naming no known group go last, under "Other".

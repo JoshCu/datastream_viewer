@@ -210,7 +210,12 @@ that hides all its entries and restores the same set (or the group's
 `defaults`: HUC 2/4/8), or does what the group's own `visible`/`toggle` say
 (a GeoPackage's switch). A group with a `parent` is listed inside it (each
 package under "GeoPackages"). `persist: false` entries (GeoPackage tables, the
-winds point) stay out of `layers=` and aren't saved. Something an entry's
+winds point) stay out of `layers=` and aren't saved. An entry's `panels()`
+(the host gives a plugin's: its own and those of the plugins on that require
+it; annotations name theirs) hide it from the menu and the map while all of
+them are hidden in the panel settings menu (a hidden panel opened anyway
+counts as shown): `visible` reads false, `chosen` keeps its state, and a
+MutationObserver on the sidebar re-applies on any change. Something an entry's
 `available()` reads changed: `refreshLayerEntries()` redraws the menu.
 An entry's `style` (a `STYLE_TARGETS` key in `map/mapstyles.js`, a
 `session: true` one being unsaved, as GeoPackage tables are, or an inline

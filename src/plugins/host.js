@@ -530,6 +530,7 @@ function makeCtx(r) {
         const e = layerEntry({
           ...rest,
           key: `${id}.${eid}`,
+          panels: () => entryPanels(id),
           group: group ? subGroup(group) : pluginGroup(),
           style: styleKey(style),
           show: () => {
@@ -901,6 +902,20 @@ async function setEnabled(id, on) {
       deactivate(r);
     }
   }
+}
+
+// The panels a plugin's layer entries belong to (map/layers.js hides them
+// while all of these are): its own, and those of the plugins on that
+// require it, which drive its layers (erosion shows flow's particles).
+// None if it has no panel, so it's always listed.
+function entryPanels(id) {
+  const own = records.get(id)?.panel;
+  if (!own) return [];
+  const ids = [own.id];
+  for (const r of records.values()) {
+    if (r.active && r.panel && r.manifest?.requires?.includes(id)) ids.push(r.panel.id);
+  }
+  return ids;
 }
 
 function pluginRows() {

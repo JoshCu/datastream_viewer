@@ -322,6 +322,12 @@ particles.remove();             // a dynamic entry going away
   something an entry's `available()` reads has changed.
 - An **entry is not a track**: time-series data is shown and hidden from its
   timeline row, never from this menu.
+- A plugin's entries belong to its panel (and the panels of the plugins on
+  that require it): while every one of those is hidden in the panel
+  settings menu, the entries aren't listed and aren't drawn. `visible` reads
+  false then (`chosen` keeps the entry's own state), `hide` has run, and
+  showing the panel runs `show` again. A plugin without a panel is always
+  listed.
 
 ## Timeline tracks (`ctx.time`)
 

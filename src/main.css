@@ -2679,6 +2679,10 @@ body.hydro-open .layers-menu {
     width: 250px;
     max-height: min(70vh, calc(100vh - var(--tl-h) - 120px));
     overflow-y: auto;
+    /* Thin, in the theme's colours (the WebKit rules below are for Safari). */
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-color) transparent;
+    scrollbar-gutter: stable;
     padding: var(--space-sm);
     background: color-mix(in srgb, var(--bg-secondary) 96%, transparent);
     border: 1px solid var(--border-color);
@@ -2689,6 +2693,23 @@ body.hydro-open .layers-menu {
 
 .layers-menu-panel[hidden] {
     display: none;
+}
+
+.layers-menu-panel::-webkit-scrollbar {
+    width: 6px;
+}
+
+.layers-menu-panel::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.layers-menu-panel::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: var(--radius-sm);
+}
+
+.layers-menu-panel::-webkit-scrollbar-thumb:hover {
+    background: var(--text-secondary);
 }
 
 .layers-menu-header,
