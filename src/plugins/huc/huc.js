@@ -135,6 +135,7 @@ export function setupHuc(c) {
       key,
       legacy: key, // saved under its bare key before the plugin
       label: `${label} · ${name}`,
+      layers: [lineLayer(key)],
       props: {
         color: { type: "color", label: "Colour", def: color },
         width: { type: "range", label: "Width", def: width, min: 0.25, max: 8, step: 0.25 },

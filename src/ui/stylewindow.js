@@ -8,9 +8,19 @@
 // A target is a STYLE_TARGETS key (map/mapstyles.js; saved unless it's a
 // `session` one, as GeoPackage tables are), or an inline target:
 //   { label, hint?, props, values: () => {…}, set(prop, value), reset?() }
+// A registered target that names its `layers` gets the advanced JSON editor
+// (ui/styleadvanced.js) under its controls; the window widens while it's open.
 // ====================================================================
-import { STYLE_TARGETS, isStyleDefault, resetStyle, setStyleValue, styleValues } from "../map/mapstyles.js";
+import {
+  STYLE_TARGETS,
+  hasAdvancedStyle,
+  isStyleDefault,
+  resetStyle,
+  setStyleValue,
+  styleValues,
+} from "../map/mapstyles.js";
 import { refreshStylePanel, styleControl } from "./stylepanel.js";
+import { advancedStyleSection } from "./styleadvanced.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,6 +37,7 @@ function resolve(target) {
     set: (k, v) => setStyleValue(t.key, k, v),
     reset: () => resetStyle(t.key),
     isDefault: () => isStyleDefault(t.key),
+    advanced: hasAdvancedStyle(t.key) ? t.key : null,
   };
 }
 
@@ -49,10 +60,11 @@ function render() {
     });
     return c.row;
   });
-  $("styleWindowBody").replaceChildren(...controls);
   const syncReset = () => {
     if (t.reset) reset.disabled = !!t.isDefault?.();
   };
+  if (t.advanced) controls.push(advancedStyleSection(t.advanced, syncReset).el);
+  $("styleWindowBody").replaceChildren(...controls);
   syncReset();
 }
 

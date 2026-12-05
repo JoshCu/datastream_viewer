@@ -41,6 +41,9 @@ const layerIds = (pkg, layer) => {
   return { fill: `${src}-fill`, line: `${src}-line`, circle: `${src}-circle` };
 };
 
+// A table's map layers, for its style target's advanced editor.
+export const gpkgLayerIds = (id, key) => Object.values(layerIds({ id }, { key }));
+
 const isPolygon = ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], true, false];
 const isLineOrPolygon = [
   "match", ["geometry-type"],

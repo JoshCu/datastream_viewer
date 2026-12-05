@@ -10,6 +10,7 @@
 // ====================================================================
 import {
   GPKG_STYLE_PROPS,
+  gpkgLayerIds,
   setGpkgLayerStyle,
   addGpkgFile,
   fitGpkg,
@@ -125,6 +126,7 @@ function syncOnce() {
           group: pkg.name,
           label: layer.name,
           session: true,
+          layers: gpkgLayerIds(pkg.id, layer.key),
           props: Object.fromEntries(Object.entries(GPKG_STYLE_PROPS).map(([k, p]) => [k, { ...p, def: initial[k] }])),
           apply: (v) => setGpkgLayerStyle(pkg.id, layer.key, v),
         }),

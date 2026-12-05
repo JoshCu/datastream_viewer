@@ -1793,6 +1793,98 @@ input[type="range"]::-webkit-slider-thumb {
     text-align: right;
 }
 
+/* The advanced style editor (ui/styleadvanced.js): a target's layers as
+   style JSON, under its controls in the Map Styles panel and style window. */
+.style-advanced {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border-color);
+}
+
+.style-advanced > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    list-style: none;
+}
+
+.style-advanced > summary::-webkit-details-marker {
+    display: none;
+}
+
+.style-advanced > summary::before {
+    content: "▸";
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.style-advanced[open] > summary::before {
+    content: "▾";
+}
+
+.style-advanced .style-hint a {
+    color: var(--accent-primary);
+}
+
+.style-json {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 220px;
+    max-height: 60vh;
+    margin-top: 6px;
+    padding: 6px 8px;
+    resize: vertical;
+    font: 11px/1.45 "IBM Plex Mono", monospace;
+    tab-size: 2;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-color) transparent;
+}
+
+.style-json:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+}
+
+.style-json-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.style-json-btn {
+    width: auto;
+    padding: 4px 10px;
+    font-size: 11px;
+}
+
+.style-json-status {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+}
+
+.style-json-status:empty {
+    display: none;
+}
+
+.style-json-status.error {
+    color: #ff6b6b;
+}
+
+/* Wider while the advanced editor is open, for the JSON's sake. */
+.style-window:has(.style-advanced[open]) {
+    width: min(560px, calc(100vw - 32px));
+}
+
 /* The style window (ui/stylewindow.js): centred, over the map, not modal. */
 .style-window {
     position: fixed;
@@ -1801,6 +1893,10 @@ input[type="range"]::-webkit-slider-thumb {
     transform: translate(-50%, -50%);
     z-index: 1000;
     width: min(320px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-color) transparent;
     padding: 10px 14px 12px;
     background: color-mix(in srgb, var(--bg-secondary) 97%, transparent);
     border: 1px solid var(--border-color);

@@ -2,11 +2,13 @@
 // Map Styles panel: colour / width / opacity of every style target
 // (map/mapstyles.js): the map's own layers and plugins' (saved), and
 // session targets such as each loaded GeoPackage table. One collapsible
-// group per target. The style window (ui/stylewindow.js, a layers-menu
+// group per target, ending in its advanced JSON editor if it has one
+// (ui/styleadvanced.js). The style window (ui/stylewindow.js, a layers-menu
 // gear) shows one target at a time with the same controls.
 // ====================================================================
 import {
   STYLE_TARGETS,
+  hasAdvancedStyle,
   isStyleDefault,
   onStyleTargetsChange,
   resetStyle,
@@ -14,6 +16,7 @@ import {
   setupMapStyles,
   styleValues,
 } from "../map/mapstyles.js";
+import { advancedStyleSection } from "./styleadvanced.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -81,6 +84,7 @@ function targetGroup(t, onChange = () => {}) {
     resetStyle(t.key);
     const v = styleValues(t.key);
     for (const [k, c] of Object.entries(controls)) c.set(v[k]);
+    advanced?.refresh();
     sync();
   };
   const { details, reset } = group(t.label, { hint: t.hint, onReset: doReset });
@@ -97,6 +101,8 @@ function targetGroup(t, onChange = () => {}) {
     });
     details.append(controls[k].row);
   }
+  const advanced = hasAdvancedStyle(t.key) ? advancedStyleSection(t.key, sync) : null;
+  if (advanced) details.append(advanced.el);
   sync();
   return { details, reset: doReset };
 }

@@ -265,6 +265,7 @@ src/
     sharepanel.js             Share popover: pick settings, copy a link to this view
     layersmenu.js             the layers menu at the map's bottom left: an eye per layer entry
     stylewindow.js            one style target's controls in a centred window (a layers-menu gear)
+    styleadvanced.js          a style target's layers as editable style JSON (the advanced section)
     panelsettings.js          show/hide + reorder the panels (the `panels` setting); plugin on/off switches
     files.js                  the window's file-drop host: each dropped file to its acceptor
     legends.js                the map's key: every visible colour ramp (Export draws them)

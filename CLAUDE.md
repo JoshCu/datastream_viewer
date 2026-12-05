@@ -222,7 +222,15 @@ An entry's `style` (a `STYLE_TARGETS` key in `map/mapstyles.js`, a
 `{ label, props, values, set }` target) gives its row a gear that opens that target alone in the **style window**
 (`ui/stylewindow.js`): centred, not modal, closed by × or Esc. The Map
 Styles panel is the other view of the same values and is rebuilt when the
-window closes (`refreshStylePanel`).
+window closes (`refreshStylePanel`). A target naming its `layers` gets an
+**advanced** section in both (`ui/styleadvanced.js`): the layers as
+pretty-printed style JSON (`map.getStyle()`, less `visibility`); Apply keeps
+what changed as overrides in the target's values (`advanced`, saved), laid
+on after its `apply()`, with each property's value from before kept
+(`baselines` in `map/mapstyles.js`) so clearing or Reset puts it back. The map is made
+with `validateStyle: false`, so the setters pass `{ validate: true }` and
+the map's `error` events are collected; unknown property names are caught
+first (MapLibre throws an unhelpful TypeError on them).
 
 **Panels are settings only.** Opening or collapsing one starts, stops or
 hides nothing (an annotation tool is the exception: collapsing gives the map

@@ -390,8 +390,15 @@ ctx.style.target({
   apply(values) {},             // paint them; must be safe to call again after a style load
   session: false,               // true: never saved (a local file's layers)
   legacy: undefined,            // an older key whose saved values move here
+  layers: ["huc.huc8-line"],    // map layer ids (or () => ids): the advanced editor
 });                             // returns { remove() }
 ```
+
+- A target naming its `layers` gets an **advanced** section: those layers
+  as style-spec JSON, editable (any paint / layout property, the filter,
+  the zoom range; not `visibility`, which is the entry's). What the user
+  changes is kept as overrides (`values.advanced`, which `apply` should
+  ignore), applied after `apply` and saved with the target; Reset drops them.
 
 - Values are saved as differences from the defaults, so a changed default
   still reaches everyone who didn't touch that control. Registering a target

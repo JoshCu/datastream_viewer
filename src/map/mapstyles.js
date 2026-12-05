@@ -12,6 +12,16 @@
 //
 // A target with a `group` is listed under that group's heading in the panel
 // (a plugin's title), as the plugin spec lists targets by owner.
+//
+// A target that names its map `layers` (ids, or a function giving them) also
+// gets an **advanced** editor (ui/styleadvanced.js): those layers as
+// style-spec JSON (map.getStyle(), less `visibility`, which layer entries
+// own). What the user changes there is kept as overrides in the target's
+// values (`advanced`: { layerId: { paint, layout, filter, minzoom, maxzoom } },
+// null meaning "removed"), saved like the rest and applied after the
+// target's own apply(), so they win over its controls. Each overridden
+// property's value from before the first override is kept (`baselines`), so
+// removing an override or resetting the target puts it back.
 // ====================================================================
 import { map } from "../state.js";
 import { setting } from "../ui/settings.js";
@@ -45,6 +55,7 @@ function reachLines(key, layer, label, base) {
   return {
     key,
     label,
+    layers: [layer],
     hint: "The colour shows while no run is painted on the lines.",
     props: {
       color: color(hex(base["line-color"])),
@@ -64,6 +75,7 @@ export const STYLE_TARGETS = [
   {
     key: "divides",
     label: "Catchment outlines",
+    layers: ["divides"],
     props: { color: color("#010101"), opacity: opacity(0.5) },
     apply: (v) =>
       setPaint("divides", "fill-outline-color", [
@@ -149,7 +161,7 @@ export function registerStyleTarget(t) {
     styles.set(saved);
   }
   values[t.key] = { ...defaults(t), ...(t.session ? {} : saved[t.key]) };
-  if (map?.style?._loaded) t.apply(values[t.key]);
+  if (map?.style?._loaded) applyTarget(t);
   targetsChanged();
   return {
     remove() {
@@ -157,6 +169,7 @@ export function registerStyleTarget(t) {
       if (i < 0) return;
       STYLE_TARGETS.splice(i, 1);
       delete values[t.key];
+      baselines.delete(t.key);
       targetsChanged();
     },
   };
@@ -170,22 +183,210 @@ export const isStyleDefault = (key) => {
 
 export function setStyleValue(key, prop, value) {
   values[key][prop] = value;
-  STYLE_TARGETS.find((t) => t.key === key).apply(values[key]);
+  applyTarget(STYLE_TARGETS.find((t) => t.key === key));
   save();
 }
 
+// Back to the defaults, advanced overrides included.
 export function resetStyle(key) {
   const t = STYLE_TARGETS.find((x) => x.key === key);
   values[key] = defaults(t);
-  t.apply(values[key]);
+  applyTarget(t);
   save();
 }
 
 function applyAll() {
-  for (const t of STYLE_TARGETS) t.apply(values[t.key]);
+  for (const t of STYLE_TARGETS) applyTarget(t);
 }
 
 export function setupMapStyles() {
-  map.on("style.load", applyAll);
+  map.on("style.load", () => {
+    // The layers are new: what was overridden on the old ones is gone.
+    baselines.clear();
+    applyAll();
+  });
   if (map.style?._loaded) applyAll();
 }
+
+// ---- Advanced: the target's layers as style JSON ----------------------
+
+export const STYLE_SPEC_URL = "https://maplibre.org/maplibre-style-spec/";
+
+// targetKey -> Map("layer\u0000kind\u0000prop" -> value before the first override)
+const baselines = new Map();
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const findTarget = (key) => STYLE_TARGETS.find((t) => t.key === key);
+
+// The layer ids a target styles, those on the map now.
+export function targetLayerIds(key) {
+  const t = findTarget(key);
+  const ids = typeof t?.layers === "function" ? t.layers() : t?.layers ?? [];
+  return ids.filter((id) => map?.getLayer(id));
+}
+
+export const hasAdvancedStyle = (key) => !!findTarget(key)?.layers;
+
+// The target's layers as they are now, as style-spec layer objects without
+// `visibility` (the layers menu's).
+export function advancedStyleJson(key) {
+  const ids = new Set(targetLayerIds(key));
+  return map
+    .getStyle()
+    .layers.filter((l) => ids.has(l.id))
+    .map(({ layout, ...rest }) => {
+      const { visibility, ...own } = layout ?? {};
+      return Object.keys(own).length ? { ...rest, layout: own } : rest;
+    });
+}
+
+// One property of a layer, read or written: kind is "paint", "layout",
+// "filter", "minzoom" or "maxzoom". A null value removes it (the spec's
+// default). `validate`: the map is made with validateStyle off.
+function readProp(id, kind, prop) {
+  if (kind === "paint") return map.getPaintProperty(id, prop);
+  if (kind === "layout") return map.getLayoutProperty(id, prop);
+  if (kind === "filter") return map.getFilter(id);
+  return map.getLayer(id)[kind];
+}
+
+function writeProp(id, kind, prop, value) {
+  const v = value ?? undefined;
+  const opts = { validate: true };
+  if (kind === "paint") map.setPaintProperty(id, prop, v, opts);
+  else if (kind === "layout") map.setLayoutProperty(id, prop, v, opts);
+  else if (kind === "filter") map.setFilter(id, v ?? null, opts);
+  else {
+    const layer = map.getLayer(id);
+    const min = kind === "minzoom" ? v ?? 0 : layer.minzoom ?? 0;
+    const max = kind === "maxzoom" ? v ?? 24 : layer.maxzoom ?? 24;
+    map.setLayerZoomRange(id, min, max);
+  }
+}
+
+// [layerId, kind, prop, value] for each override of a target.
+function overrides(adv) {
+  const out = [];
+  for (const [id, o] of Object.entries(adv ?? {})) {
+    for (const kind of ["paint", "layout"]) {
+      for (const [prop, v] of Object.entries(o[kind] ?? {})) out.push([id, kind, prop, v]);
+    }
+    for (const kind of ["filter", "minzoom", "maxzoom"]) if (kind in o) out.push([id, kind, kind, o[kind]]);
+  }
+  return out;
+}
+
+// Put back what the target's overrides replaced, then its own apply(), then
+// the overrides, remembering what each replaces.
+function applyTarget(t) {
+  const base = baselines.get(t.key);
+  if (base) {
+    for (const [k, v] of base) {
+      const [id, kind, prop] = k.split("\u0000");
+      if (map.getLayer(id)) writeProp(id, kind, prop, v);
+    }
+    baselines.delete(t.key);
+  }
+  t.apply(values[t.key]);
+  const list = overrides(values[t.key].advanced);
+  if (!list.length) return;
+  const kept = new Map();
+  for (const [id, kind, prop, v] of list) {
+    if (!map.getLayer(id)) continue;
+    const k = [id, kind, prop].join("\u0000");
+    if (!kept.has(k)) kept.set(k, structuredClone(readProp(id, kind, prop)) ?? null);
+    writeProp(id, kind, prop, v);
+  }
+  baselines.set(t.key, kept);
+}
+
+// Run fn and collect the map's errors it raises (validation is reported as
+// "error" events, not thrown).
+function mapErrors(fn) {
+  const errors = [];
+  const onError = (e) => errors.push(e.error?.message ?? String(e.error ?? e));
+  map.on("error", onError);
+  try {
+    fn();
+  } catch (err) {
+    errors.push(err.message ?? String(err));
+  } finally {
+    map.off("error", onError);
+  }
+  return errors;
+}
+
+// The user's edit of advancedStyleJson(key): what differs from the layers
+// as they are now becomes overrides (added to the ones already there).
+// Returns a list of problems; nothing is changed if there are any.
+export function setAdvancedStyle(key, edited) {
+  const t = findTarget(key);
+  if (!t) return ["This style target is gone"];
+  const list = Array.isArray(edited) ? edited : [edited];
+  const current = new Map(advancedStyleJson(key).map((l) => [l.id, l]));
+  const prev = values[key].advanced;
+  const next = structuredClone(prev ?? {});
+  const problems = [];
+  for (const l of list) {
+    const c = l && typeof l === "object" ? current.get(l.id) : null;
+    if (!c) {
+      problems.push(`No layer "${l?.id}" here: the ids are ${[...current.keys()].join(", ")}`);
+      continue;
+    }
+    for (const k of ["type", "source", "source-layer"]) {
+      if (!same(l[k], c[k])) problems.push(`${l.id}: its "${k}" can't be changed`);
+    }
+    const o = next[l.id] ?? {};
+    for (const kind of ["paint", "layout"]) {
+      const a = c[kind] ?? {};
+      const b = l[kind] ?? {};
+      if (typeof b !== "object" || Array.isArray(b)) {
+        problems.push(`${l.id}: "${kind}" must be an object`);
+        continue;
+      }
+      for (const prop of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        if (prop === "visibility" || same(a[prop], b[prop])) continue;
+        (o[kind] ??= {})[prop] = prop in b ? b[prop] : null;
+      }
+    }
+    for (const kind of ["filter", "minzoom", "maxzoom"]) {
+      if (!same(c[kind], l[kind])) o[kind] = l[kind] ?? null;
+    }
+    if (Object.keys(o).length) next[l.id] = o;
+  }
+  // A property MapLibre doesn't know for that layer type throws on reading,
+  // with a message that doesn't say which.
+  for (const [id, kind, prop] of overrides(next)) {
+    if (kind !== "paint" && kind !== "layout") continue;
+    try {
+      readProp(id, kind, prop);
+    } catch {
+      problems.push(`${id}: "${prop}" isn't a ${kind} property of a ${map.getLayer(id)?.type} layer`);
+    }
+  }
+  if (problems.length) return problems;
+  const set = (adv) => {
+    if (adv && Object.keys(adv).length) values[key].advanced = adv;
+    else delete values[key].advanced;
+  };
+  set(next);
+  const errors = mapErrors(() => applyTarget(t));
+  if (errors.length) {
+    set(prev);
+    mapErrors(() => applyTarget(t));
+    return errors;
+  }
+  save();
+  return [];
+}
+
+// Drop the target's advanced overrides only (its controls stay).
+export function clearAdvancedStyle(key) {
+  const t = findTarget(key);
+  if (!t || !values[key].advanced) return;
+  delete values[key].advanced;
+  applyTarget(t);
+  save();
+}
+
+export const hasAdvancedOverrides = (key) => !!values[key]?.advanced;
