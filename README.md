@@ -107,6 +107,8 @@ velocity / depth on the hydrofabric flowpaths over time.
   each move (coarse first, then full resolution), and tiles past the DEM's
   coverage fall back to their nearest coarser ancestor. Works pitched, on the
   3D terrain. Steps on the GPU (WebGPU compute) or the CPU, selectable.
+  Zoomed in to the basemap's buildings (z13+), the water runs round them
+  ("Buildings block flow").
 - **Particle erosion** — "Erode the terrain" in its panel (which shows the
   particles). The flow particles carry momentum and share speed
   with their neighbours, so river water drags slow hillslope water along.
@@ -126,7 +128,9 @@ velocity / depth on the hydrofabric flowpaths over time.
   outlet, via the NextGen ↔ NWM crosswalk — and cells whose HAND is below the
   stage above bankfull (or the bed) are tinted by depth, on the GPU (WebGL2)
   where available. Follows the timeline; hover for HAND, the reach and the
-  depth.
+  depth. Zoomed in to the basemap's buildings, the run's water routes round
+  them, and in either mode the water stands against each flooded building
+  in 3D, up to its surface.
 - **Winds aloft** — Open-Meteo's hourly pressure-level winds (1000–250 hPa)
   for the map centre or a right-clicked point, as a time–height grid of
   arrows coloured by speed, with an hour's table of height, speed, direction
@@ -325,7 +329,8 @@ src/
     flood/                    flood mapping: plugin.js (panel, flat water level, reference pick,
                               hover readout), fim.js (the run's flood map: HAND per view, depth
                               image per timestep), hand.js (burn-in + HAND, pure), stage.js,
-                              gpupaint.js (WebGL2 depth image), worker/handtask.js (DEM task)
+                              gpupaint.js (WebGL2 depth image), buildingwater.js (water against
+                              buildings, 3D), state.js, worker/handtask.js (DEM task)
     huc/                      HUC boundaries: huc.js (per-level layers + entries + style targets,
                               the units under a point, the searched-for outline), plugin.js
                               (panel, hover section, search provider), hucindex.js (units by
@@ -351,6 +356,8 @@ src/
     tileio.js                 DEM tile fetch + decode (fingerprint-safe)
     route.js                  DEM routing: Priority-Flood fill, accumulation, flow direction (pure)
     deltas.js                 terrain-edit deltas: resampling onto a grid, DEM + PNG encoding (pure)
+    buildings.js              the basemap's building footprints, packed for a DEM task
+    footprints.js             building footprints rasterized onto a mosaic (pure)
     terrain.js                terrain-edit store, flowdem:// protocol, map tile refresh
   vendor/
     mc_route/                 wasm-pack output of wasm/mc_route (committed)

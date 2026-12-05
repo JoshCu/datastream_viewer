@@ -4,13 +4,18 @@
 // Worker-side: pure, no DOM, no map, no state.js.
 //
 // Request (besides the DEM worker's own fields): `lines`, the reaches to
-// burn in, in grid cells (see burnLines in hand.js).
+// burn in, in grid cells (see burnLines in hand.js), and `buildings`
+// (dem/footprints.js) or null: obstacles added to the ground for the
+// routing and HAND.
 // Result: { z, x0, y0, w, h, hand, reach, preview, tiles, fallback, failed,
-//   ms }, hand / reach transferred. A big field first gets a `preview: true`
-//   reply at half resolution (z − 1, possibly half-cell x0 / y0), then the
-//   full one.
+//   ms }, hand / reach transferred, and with buildings also hand.js's
+//   buildingEdges() (bStart, bReach, bHand, bDrain, bGround: the ground
+//   round each building, in the request's polygon order). A big field first
+//   gets a `preview: true` reply at half resolution (z − 1, possibly
+//   half-cell x0 / y0), then the full one.
 // ====================================================================
-import { burnLines, computeHand } from "../hand.js";
+import { burnLines, computeHand, buildingEdges } from "../hand.js";
+import { rasterizeBuildings, raiseBy } from "../../../dem/footprints.js";
 
 // Above this many cells, a HAND request first gets a half-resolution answer
 // from the same mosaic (a quarter of the cells, so ~a quarter of the
@@ -41,26 +46,36 @@ function halve(elev, w, h, lines) {
   return { elev: out, w: cw, h: ch, lines: { ...lines, xy } };
 }
 
+// HAND over `elev` (w × h), with the buildings (their coordinates scaled by
+// k to this grid) as obstacles if there are any.
+function handOver(elev, w, h, lines, buildings, k) {
+  const burn = burnLines(lines, w, h);
+  if (!buildings) return computeHand(elev, w, h, burn);
+  const { height, owner } = rasterizeBuildings(buildings, w, h, k);
+  const { hand, reach } = computeHand(raiseBy(elev, height), w, h, burn);
+  return { hand, reach, ...buildingEdges(buildings, k, elev, height, owner, hand, reach, w, h) };
+}
+
 // The preview, if any, goes out through dem.reply; a request superseded
 // meanwhile isn't finished.
 export async function hand(req, dem) {
   const t0 = performance.now();
-  const { z, x0, y0, w, h, lines } = req;
+  const { z, x0, y0, w, h, lines, buildings } = req;
   const mosaic = await dem.mosaic();
   if (!mosaic) return null;
   const { elev, ...counts } = mosaic;
   if (w * h > HAND_PREVIEW_CELLS && z > 0) {
     const c = halve(elev, w, h, lines);
-    const { hand, reach } = computeHand(c.elev, c.w, c.h, burnLines(c.lines, c.w, c.h));
+    const out = handOver(c.elev, c.w, c.h, c.lines, buildings, 0.5);
     // Half-cell origins are fine: the field's corners are computed from them.
     dem.reply({
-      z: z - 1, x0: x0 / 2, y0: y0 / 2, w: c.w, h: c.h, hand, reach, preview: true, ...counts,
+      z: z - 1, x0: x0 / 2, y0: y0 / 2, w: c.w, h: c.h, ...out, preview: true, ...counts,
       ms: Math.round(performance.now() - t0),
     });
     // Let a newer request's message in before the full-resolution pass.
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (dem.stale()) return null;
   }
-  const { hand, reach } = computeHand(elev, w, h, burnLines(lines, w, h));
-  return { z, x0, y0, w, h, hand, reach, ...counts, ms: Math.round(performance.now() - t0) };
+  const out = handOver(elev, w, h, lines, buildings, 1);
+  return { z, x0, y0, w, h, ...out, ...counts, ms: Math.round(performance.now() - t0) };
 }

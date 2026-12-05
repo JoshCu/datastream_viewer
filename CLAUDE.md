@@ -793,6 +793,18 @@ named by `ctx.url("worker/<name>.js")`.
   tiles in view, so served tiles are versioned and stale ones are refreshed
   on `moveend`. Every task request carries `deltasFor()` its box. Erosion and
   the brushes write edits (`addTerrainDelta()`); flood reads them.
+- **Buildings** as obstacles (`dem/buildings.js` main-thread,
+  `dem/footprints.js` worker-side): `buildingsFor(box, tileSize)` reads the
+  basemap's footprints from its loaded tiles (`querySourceFeatures` on the
+  layer whose source-layer is `building`: OpenFreeMap's `openmaptiles`,
+  z13–14, `render_height`; parts with `render_min_height > 0` skipped) and
+  packs them as rings in the box's cells, only when its cells are ≤
+  `BUILDING_MAX_CELL_M`. A request carries them as `buildings` (transferred);
+  the task rasterizes them (`rasterizeBuildings`, cell centres in, the taller
+  wins) and routes over `raiseBy(elev, height)`. The **mosaic stays bare
+  ground**: building heights are only ever in a task's routing copy, never in
+  a terrain edit or an edited map tile. Pieces of one building split across
+  tiles aren't merged; rasterizing unions them.
 
 ### Flow particles (`plugins/flow/`)
 
@@ -813,6 +825,18 @@ the DEM service:
 - **`worker/fieldtask.js`** is the DEM worker task that builds the field
   (named by `ctx.url`, handed to `field.js` in setup): `routeFlow()` over
   the mosaic, then `cells.js` packs it for the particles.
+- **Buildings** (`flowState.buildings`, "Buildings block flow"): the full
+  field waits (`buildingTilesReady()`, polling, since running particles
+  keep the map from idling) for the building tiles, then routes over the
+  raised ground. Routing alone still lets particles across (the direction
+  is blended and smoothed, and a roof slopes like its ground), so
+  `steerRound` then points building cells straight out to their nearest
+  edge (a chamfer distance) and drops the into-the-wall part of the
+  direction beside one. The packed `elev` and the speed under and beside
+  buildings are the bare ground's (particles are drawn on the terrain,
+  which has no buildings), and the field carries a `building` mask that
+  `commitErosion` zeroes the erosion grid under, so a building never
+  reaches a terrain edit.
 
 `particles.js` simulates on the CPU (positions in Mercator [0, 1], so
 they survive a field swap). Its `step()` is the hot loop, with sampling
@@ -884,7 +908,9 @@ the heading:
 - **Erosion**: impact = speed lost along the previous heading
   (`|v₀| − v₁·v̂₀`), eroding the cell one ahead, scaled by
   `1 / (1 + hardness·S / 5%)`. Deposits go where the particle is; all of it
-  on ageing out or at an outlet; off the field it's lost.
+  on ageing out or at an outlet; off the field it's lost. Nothing is
+  applied under a building (the field's `building` mask, at commit), though
+  a particle that loses speed at a wall still picks up the sediment.
 - The erosion sums into a field-sized grid (CPU `Float32Array`; GPU fixed
   point via `atomicAdd`, read back by `takeErosion()`) that is committed every
   `interval` s and whenever the field moves: `addTerrainDelta()` then
@@ -939,6 +965,24 @@ and removes in `ctx.onOff`; a non-animated canvas uploads via `play();
 pause()`). The flooded-area readout is counted on the CPU only
 once the clock stops (`AREA_DELAY_MS`). The HAND field doesn't depend on the
 run.
+
+**Buildings** (`floodState.buildings` in its `state.js`, the panel's
+"Buildings" box, both modes). The run's map sends `buildingsFor()` the box
+with the `hand` task (the tiles are loaded: it waited for idle), which
+routes and measures HAND over the raised ground, so water goes round
+buildings and a footprint's HAND is its roof's; `buildingEdges()`
+(`hand.js`) returns, per building, the ground cells next to it that drain
+to a reach (`bStart`/`bReach`/`bHand`/`bDrain`) and the bare ground at its
+vertex mean (`bGround`). Per timestep `fim.js` takes the highest flooded
+water surface round each (drainage elevation + stage) less `bGround`; the
+flat level is the level less `queryTerrainElevation` at the building
+(`plugin.js`, re-read on the first idle after a move). Both go to
+`buildingwater.js`: a GeoJSON source of only the flooded buildings'
+outlines, pushed out `BUILDING_WATER_INFLATE_M` so the walls don't
+z-fight, drawn as a translucent `fill-extrusion` (base 0, height =
+feature-state `water`; MapLibre stands an extrusion on the terrain at its
+centroid). `setData` only when the flooded set changes; depths are
+feature-state, restored after a style switch.
 
 ### Winds aloft (`plugins/winds/`)
 

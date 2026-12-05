@@ -25,3 +25,14 @@ export const FIM_MAX_ZOOM = 14;
 export const FIM_MAX_CELLS = 4_000_000;
 // The image is one WebGL texture, so neither side may pass this.
 export const FIM_MAX_SIDE = 4096;
+// Water against the basemap's buildings (buildingwater.js): each flooded
+// building gets a translucent water-coloured extrusion from the ground to
+// the water's surface, its footprint pushed out BUILDING_WATER_INFLATE_M so
+// its walls don't z-fight the building's. Shallower than
+// BUILDING_WATER_MIN_M counts as dry.
+export const BUILDING_WATER_SOURCE = "flood-building-water";
+export const BUILDING_WATER_LAYER = "flood-building-water";
+export const BUILDING_WATER_COLOR = "#3d8fd6";
+export const BUILDING_WATER_OPACITY = 0.6;
+export const BUILDING_WATER_INFLATE_M = 0.5;
+export const BUILDING_WATER_MIN_M = 0.05;
