@@ -39,7 +39,7 @@
 // ====================================================================
 import { map } from "../../state.js";
 import { flowState, erosionState } from "./state.js";
-import { FLOW_LIFE_FRAMES, FLOW_LIFT_M } from "./constants.js";
+import { FLOW_LIFE_FRAMES, FLOW_LIFT_M, FLOW_LIFT_PX } from "./constants.js";
 import { packFlowCells, FLOW_LUT_SIZE as LUT_SIZE } from "./cells.js";
 import { colormapColors } from "../../color/colormaps.js";
 import { loadDeck, setDeckLayers, deckDevice } from "../../map/deck.js";
@@ -528,6 +528,14 @@ function draw(ring, n) {
   setDeckLayers(OWNER, layers, OVERLAY_PROPS);
 }
 
+// How far particles float above the ground (m): FLOW_LIFT_PX css px of
+// ground at the map's centre, capped at FLOW_LIFT_M.
+function liftMetres() {
+  const lat = (map.getCenter().lat * Math.PI) / 180;
+  const metresPerPx = (40075016.686 * Math.cos(lat)) / (512 * 2 ** map.getZoom());
+  return Math.min(FLOW_LIFT_M, FLOW_LIFT_PX * metresPerPx);
+}
+
 // The step's settings for a frame `dt` 60 Hz frames long (both steps take
 // the same ones; see gpusim.js's step()).
 function stepOptions(dt) {
@@ -541,7 +549,7 @@ function stepOptions(dt) {
     move: (flowState.speed * dt) / pxPerCell,
     momentum: flowState.momentum ** dt,
     exag,
-    lift: FLOW_LIFT_M * Math.max(1, exag),
+    lift: liftMetres() * Math.max(1, exag),
     lifeMin,
     lifeSpan: lifeMax - lifeMin,
     transfer: on && transfer > 0 ? 1 - (1 - transfer) ** dt : 0,

@@ -9,5 +9,9 @@ export const FLOW_MAX_CELLS = 3_000_000;
 export const FLOW_MANNING_EXP = 0.27;
 // Particle lifetimes, frames: each gets a random one in this range.
 export const FLOW_LIFE_FRAMES = [120, 480];
-// Particles lifted this far above the terrain (m, before exaggeration).
+// Particles are lifted above the terrain (before exaggeration) so the
+// coarser terrain mesh doesn't hide them in the valleys: FLOW_LIFT_PX css px
+// worth of ground at the view's zoom, at most FLOW_LIFT_M. A fixed lift reads
+// as particles floating once a metre is several pixels (z15 and up).
 export const FLOW_LIFT_M = 3;
+export const FLOW_LIFT_PX = 0.75;
