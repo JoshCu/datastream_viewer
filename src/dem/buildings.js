@@ -96,18 +96,23 @@ export function setupBasemapBuildings() {
 
 // ---- Footprints ------------------------------------------------------------
 
-// The basemap's buildings: { source, sourceLayer } (its 3D layer's, else
-// any layer drawing them), or null if the style has none.
+// The basemap's buildings: { source, sourceLayer, minzoom } (its 3D
+// layer's, else any layer drawing them), or null if the style has none.
+// `minzoom` is the lowest of the layers drawing them: the source's tiles
+// below it (roads, water, … in a shared vector source) carry none.
 export function buildingSource() {
   if (!map?.style?._loaded) return null;
   let found = null;
+  let minzoom = Infinity;
   for (const id of map.getLayersOrder()) {
     const l = map.getLayer(id);
     if (l?.sourceLayer !== BUILDING_SOURCE_LAYER) continue;
-    found = { source: l.source, sourceLayer: l.sourceLayer };
-    if (l.type === "fill-extrusion") break;
+    minzoom = Math.min(minzoom, l.minzoom ?? 0);
+    if (found?.extrusion) continue;
+    found = { source: l.source, sourceLayer: l.sourceLayer, extrusion: l.type === "fill-extrusion" };
   }
-  return found && map.getSource(found.source) ? found : null;
+  if (!found || !map.getSource(found.source)) return null;
+  return { source: found.source, sourceLayer: found.sourceLayer, minzoom };
 }
 
 // Every ground-level building polygon in the loaded tiles:

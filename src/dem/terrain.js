@@ -25,7 +25,9 @@
 // box; the tiles MapLibre has there that were served before it are then
 // reloaded (map.refreshTiles). That only reloads tiles in view, so tiles
 // cached out of view are refreshed when the map stops moving over them
-// again. Turning buildings on or off reloads every tile (setTiles).
+// again (only the served tiles near the view are checked). Building tiles
+// below the buildings' minzoom carry none and are ignored. Turning
+// buildings on or off reloads every tile (setTiles).
 //
 // Mosaics: every DEM task request carries deltasFor() its box
 // (plugins/flow/field.js, plugins/flood/fim.js) and buildingsFor() it; the
@@ -59,6 +61,9 @@ const BUILDING_WAIT_MS = 1000;
 // Building tiles remembered for refreshing (the oldest are forgotten; by
 // then the tiles they touched have been re-served).
 const MAX_BUILDING_MARKS = 2048;
+// Served tiles remembered for refreshing (the oldest served are forgotten;
+// MapLibre's own tile caches are far smaller, so they're long gone).
+const MAX_SERVED = 4096;
 
 const tiles = new Map(); // "z/tx/ty" -> { key, scale, x0, y0, size, d, version, box }
 let version = 0;
@@ -211,13 +216,15 @@ const tileTakesBuildings = (z, y, tileSize) =>
   buildingsInTerrain() && buildingsResolve({ z, y0: y * tileSize, h: tileSize }, tileSize);
 
 // The version of the newest change over tile z/x/y of `sourceId` (0 for
-// none): edits, and while it takes buildings, building tiles landing.
-function tileVersion(sourceId, z, x, y) {
+// none): the edit tiles `edits`, and while it takes buildings, the
+// building tiles `marks` that landed (both { box, version } lists, already
+// cut down to the area being checked).
+function tileVersion(sourceId, z, x, y, edits, marks) {
   const box = tileBox(z, x, y);
   let v = 0;
-  for (const t of tiles.values()) if (t.version > v && boxesMeet(t.box, box)) v = t.version;
-  if (tileTakesBuildings(z, y, originals[sourceId].tileSize)) {
-    for (const m of buildingMarks.values()) if (m.version > v && boxesMeet(m.box, box)) v = m.version;
+  for (const t of edits) if (t.version > v && boxesMeet(t.box, box)) v = t.version;
+  if (marks.length && tileTakesBuildings(z, y, originals[sourceId].tileSize)) {
+    for (const m of marks) if (m.version > v && boxesMeet(m.box, box)) v = m.version;
   }
   return v;
 }
@@ -251,7 +258,11 @@ async function loadTile(params, abort) {
   }
   // Recorded just before the footprints are read: a building tile landing
   // after this has a newer version, and gets the tile refreshed.
-  served.set(`${id}/${z}/${x}/${y}`, version);
+  // Re-set, so the map stays in serving order and the oldest is dropped.
+  const servedKey = `${id}/${z}/${x}/${y}`;
+  served.delete(servedKey);
+  served.set(servedKey, version);
+  if (served.size > MAX_SERVED) served.delete(served.keys().next().value);
   let buildings = null;
   if (withBuildings) {
     buildingList ??= queryBuildings();
@@ -311,14 +322,19 @@ function uninstall() {
   dirtyBox = null;
 }
 
-// Reload the tiles MapLibre has that `test` picks, per source.
-function refreshWhere(test) {
+// Reload the served tiles over `box` that came before its latest change,
+// per source (MapLibre only reloads the ones it has).
+function refreshIn(box) {
+  const edits = [...tiles.values()].filter((t) => boxesMeet(t.box, box));
+  const marks = [...buildingMarks.values()].filter((m) => boxesMeet(m.box, box));
+  if (!edits.length && !marks.length) return;
   const bySource = new Map();
   for (const [key, v] of served) {
-    const [id, z, x, y] = key.split("/");
-    if (!test(id, +z, +x, +y, v)) continue;
+    const [id, zs, xs, ys] = key.split("/");
+    const z = +zs, x = +xs, y = +ys;
+    if (!boxesMeet(tileBox(z, x, y), box) || v >= tileVersion(id, z, x, y, edits, marks)) continue;
     if (!bySource.has(id)) bySource.set(id, []);
-    bySource.get(id).push({ z: +z, x: +x, y: +y });
+    bySource.get(id).push({ z, x, y });
   }
   for (const [id, list] of bySource) {
     try {
@@ -335,7 +351,7 @@ function refreshDirty() {
   if (!installed || !dirtyBox) return;
   const box = dirtyBox;
   dirtyBox = null;
-  refreshWhere((id, z, x, y, v) => boxesMeet(tileBox(z, x, y), box) && v < tileVersion(id, z, x, y));
+  refreshIn(box);
 }
 
 function scheduleRefresh() {
@@ -376,15 +392,38 @@ export function setupTerrainEdits() {
   setupBasemapBuildings();
   onBuildingsInTerrain(onBuildingsSwitch);
   if (buildingsInTerrain()) onBuildingsSwitch(true);
-  // The building source's id, found again after a style load.
-  let buildingSourceId = null;
-  map.on("style.load", () => (buildingSourceId = null));
+  // The building source, found again after a style load.
+  let bsrc = null;
+  map.on("style.load", () => (bsrc = null));
   map.on("sourcedata", (e) => {
     if (!e.tile || !buildingsInTerrain()) return;
-    buildingSourceId ||= buildingSource()?.source ?? null;
-    if (e.sourceId === buildingSourceId) onBuildingTile(e.tile.tileID);
+    bsrc ||= buildingSource();
+    // The source is usually the basemap's whole vector source: its tiles
+    // below the buildings' minzoom (roads, water, …) carry none.
+    if (bsrc && e.sourceId === bsrc.source && e.tile.tileID.canonical.z >= bsrc.minzoom) {
+      onBuildingTile(e.tile.tileID);
+    }
   });
   map.on("moveend", () => {
-    if (installed) refreshWhere((id, z, x, y, v) => v < tileVersion(id, z, x, y));
+    if (!installed) return;
+    const view = viewBox();
+    if (view) refreshIn(view);
   });
+}
+
+// The view's Mercator box, grown by half its size each way (null if the
+// map can't say).
+function viewBox() {
+  let b;
+  try {
+    b = map.getBounds();
+  } catch {
+    return null;
+  }
+  const sw = maplibregl.MercatorCoordinate.fromLngLat(b.getSouthWest());
+  const ne = maplibregl.MercatorCoordinate.fromLngLat(b.getNorthEast());
+  const x0 = Math.min(sw.x, ne.x), x1 = Math.max(sw.x, ne.x);
+  const y0 = Math.min(sw.y, ne.y), y1 = Math.max(sw.y, ne.y);
+  const mx = (x1 - x0) / 2, my = (y1 - y0) / 2;
+  return { x0: x0 - mx, y0: y0 - my, x1: x1 + mx, y1: y1 + my };
 }

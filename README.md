@@ -134,9 +134,9 @@ velocity / depth on the hydrofabric flowpaths over time.
   outlet, via the NextGen ↔ NWM crosswalk — and cells whose HAND is below the
   stage above bankfull (or the bed) are tinted by depth, on the GPU (WebGL2)
   where available. Follows the timeline; hover for HAND, the reach and the
-  depth. With buildings in the terrain, the run's water routes round them,
-  and in either mode the water stands against their walls, up to its
-  surface.
+  depth. With buildings in the terrain, the run's water routes round them
+  (a footprint floods only once the water is over its roof), and the flat
+  level stands against their walls up to its surface.
 - **Winds aloft** — Open-Meteo's hourly pressure-level winds (1000–250 hPa)
   for the map centre or a right-clicked point, as a time–height grid of
   arrows coloured by speed, with an hour's table of height, speed, direction
