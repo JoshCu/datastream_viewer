@@ -1,33 +1,30 @@
 // ====================================================================
-// Building footprints on a DEM grid, for the DEM tasks that treat buildings
-// as obstacles (flow's field, flood's HAND). Worker-side: pure, imports
-// nothing.
+// Building footprints on a DEM grid: how "Buildings in the terrain"
+// (dem/buildings.js) burns them into the DEM. Worker-side: pure, imports
+// nothing. The DEM worker uses it for both the map's served tiles
+// (dem.worker.js's `tile`) and the task modules' mosaics (flow's field,
+// flood's HAND), so the two rasterize the same footprints identically.
 //
 // The main thread collects the footprints from the basemap's vector tiles
-// (dem/buildings.js) and sends them with a task request as `buildings`:
+// (dem/buildings.js) and sends them as `buildings`:
 //   polys   Int32Array(nPoly + 1)  polygon p's rings are [polys[p], polys[p+1])
 //   rings   Int32Array(nRing + 1)  ring r's points are [rings[r], rings[r+1]);
 //                                  each polygon's first ring is its outline,
 //                                  the rest its holes
 //   xy      Float32Array           x, y pairs in grid cells of the request's
-//                                  box (cell centres at +0.5)
+//                                  box or tile (cell centres at +0.5)
 //   height  Float32Array(nPoly)    metres above the ground
 //
-// Rasterized here, the heights are added to the mosaic before routing, so
-// water goes round a building instead of through it. The bare ground stays
-// what the tasks measure from (where particles are drawn, what HAND is
-// measured on outside the footprints), and what terrain edits apply to:
-// building heights are never part of a terrain edit.
+// The heights are added on top of the ground and its terrain edits, never
+// written into an edit.
 // ====================================================================
 
 // Each polygon's cells (those whose centre is inside it, even-odd over its
 // rings) take its height, the taller where two overlap. `k` scales the
-// coordinates (0.5 for a half-resolution grid). Returns
-//   height  Float32Array(wh)  metres, 0 off every building
-//   owner   Int32Array(wh)    the polygon drawn last over the cell, + 1 (0: none)
+// coordinates (0.5 for a half-resolution grid). Returns Float32Array(wh),
+// metres, 0 off every building.
 export function rasterizeBuildings(b, w, h, k = 1) {
   const height = new Float32Array(w * h);
-  const owner = new Int32Array(w * h);
   const { polys, rings, xy } = b;
   const xs = [];
   for (let p = 0; p < polys.length - 1; p++) {
@@ -73,17 +70,15 @@ export function rasterizeBuildings(b, w, h, k = 1) {
         let j = row * w + c0;
         for (let c = c0; c <= c1; c++, j++) {
           if (H > height[j]) height[j] = H;
-          owner[j] = p + 1;
         }
       }
     }
   }
-  return { height, owner };
+  return height;
 }
 
-// `elev` with `height` added (a new array). No-data stays no-data.
+// Add `height` to `elev` in place. No-data stays no-data.
 export function raiseBy(elev, height) {
-  const out = new Float32Array(elev);
-  for (let i = 0; i < out.length; i++) if (height[i] > 0) out[i] += height[i];
-  return out;
+  for (let i = 0; i < elev.length; i++) if (height[i] > 0) elev[i] += height[i];
+  return elev;
 }

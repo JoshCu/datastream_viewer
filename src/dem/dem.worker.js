@@ -1,7 +1,8 @@
 // ====================================================================
 // The DEM worker: the map's raster-dem tiles → mosaics (mosaic.js), with the
 // terrain edits added, for task modules to route; and the edited map tiles
-// themselves (dem/terrain.js's `flowdem://` protocol).
+// themselves (dem/terrain.js's `flowdem://` protocol), with the terrain
+// edits and the buildings (footprints.js) burned in.
 //
 // It fetches the same tile URLs as the map's raster-dem source, so after
 // MapLibre has shown an area these come from the HTTP cache, and keeps the
@@ -32,15 +33,17 @@
 //       edits over the box (dem/deltas.js), added to the mosaic. Anything
 //       else in the message is the task's own. Both tasks take an optional
 //       `buildings` (footprints.js: the basemap's building footprints over
-//       the box, from buildings.js on the main thread), which they
-//       rasterize themselves with footprints.js and add to the ground for
-//       the routing only: the mosaic stays bare ground, so building heights
-//       never reach a terrain edit or an edited map tile.
+//       the box, from buildings.js on the main thread, sent while
+//       "Buildings in the terrain" is on), which they rasterize with
+//       footprints.js and add to the mosaic, as `tile` does to a map tile,
+//       so they route the surface the map shows. Building heights never
+//       reach a terrain edit.
 //   { type: "deltas", deltas: [{ key, scale, x0, y0, size, d }] }  set/replace
 //   { type: "clear" }                                             drop all
-//   { type: "tile", id, url, encoding, z, x, y }
+//   { type: "tile", id, url, encoding, z, x, y, tileSize, buildings }
 //       One map tile (the source's own URL), with the deltas held here
-//       added, re-encoded as PNG.
+//       added, then `buildings` (footprints.js, in cells of the tile at
+//       tileSize px, or null) on top, re-encoded as PNG.
 // Replies (worker → main):
 //   { type: <task>, epoch, id, result }  every typed array at the top level
 //     of `result` is transferred
@@ -54,6 +57,7 @@
 // ====================================================================
 import { buildMosaic, getTile, rowMetres } from "./mosaic.js";
 import { applyDeltas, deltaOverlaps, encodeDem, encodePng } from "./deltas.js";
+import { rasterizeBuildings, raiseBy } from "./footprints.js";
 
 let latestEpoch = -1;
 const modules = new Map(); // url -> Promise<module>
@@ -88,8 +92,8 @@ async function runTask(data) {
   if (result) reply(result);
 }
 
-// A map tile with the edits over it.
-async function editedTile({ url, encoding, z, x, y }) {
+// A map tile with the edits over it, and the buildings on top.
+async function editedTile({ url, encoding, z, x, y, tileSize, buildings }) {
   const t = await getTile(url, encoding);
   if (!t) return null;
   const { dim } = t;
@@ -97,6 +101,9 @@ async function editedTile({ url, encoding, z, x, y }) {
   const over = [...deltas.values()].filter((d) => deltaOverlaps(d, scale, x * dim, y * dim, dim, dim));
   const elev = t.elev.slice();
   applyDeltas(elev, scale, x * dim, y * dim, dim, dim, over);
+  // The footprints are in cells of a tileSize tile; a tile decoded at
+  // another size is the same ground, so they're scaled to it.
+  if (buildings) raiseBy(elev, rasterizeBuildings(buildings, dim, dim, dim / (tileSize || dim)));
   return encodePng(encodeDem(elev, encoding), dim, dim);
 }
 

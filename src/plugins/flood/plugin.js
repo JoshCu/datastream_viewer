@@ -20,30 +20,20 @@
 // chooses which controls are in view, and switches the map over if one shows.
 // Picking the reference point holds the map's clicks (ctx.clicks.capture).
 //
-// Buildings (floodState.buildings, the panel's "Buildings" box): in either
-// mode, water deeper than the ground at a basemap building is drawn against
-// it in 3D (buildingwater.js). Here, for the flat level, that's the level
-// less the terrain under the building, over the buildings in the loaded
-// tiles (re-read once the map settles after a move); the run's flood map
-// does its own (fim.js), and also routes its water round them.
+// With "Buildings in the terrain" on (dem/buildings.js), the DEM under the
+// water layer has the buildings burned in (dem/terrain.js serves the
+// tiles), so their walls are tinted up to the water line and a roof
+// floods only once the water is over it, with nothing of ours to draw.
+// The hover readout, the reference pick and the slider's span read that
+// same surface: on a roof they give the roof's height, and the span reaches
+// up to the tallest roof sampled in view.
 // ====================================================================
 import { map, state } from "../../state.js";
 import { FLOOD_LAYER, FLOOD_DEEP_M, FLOOD_SHALLOW_COLOR, FLOOD_DEEP_COLOR } from "./constants.js";
 import { labeledRow } from "../../ui/dom.js";
 import { refreshLayerEntries } from "../../map/layers.js";
 import { setStatus } from "../../ui/panels.js";
-import {
-  setupFim,
-  setFimActive,
-  setFimFrom,
-  setFimDepthFrom,
-  onFimStatus,
-  fimAt,
-  refreshFimBuildings,
-} from "./fim.js";
-import { floodState } from "./state.js";
-import { setupBuildingWater, showBuildingWater } from "./buildingwater.js";
-import { queryBuildings } from "../../dem/buildings.js";
+import { setupFim, setFimActive, setFimFrom, setFimDepthFrom, onFimStatus, fimAt } from "./fim.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 const $ = (id) => document.getElementById(id);
@@ -64,8 +54,9 @@ let needsFit = false; // refit the slider to the view at the next idle
 let marker = null;
 let tooltip = null; // the hover readout, over the map
 
-// Ground elevation (m) under a point from the 3D terrain, or null when the
-// terrain is off. queryTerrainElevation includes the exaggeration.
+// Ground elevation (m) under a point from the 3D terrain (a roof's, with
+// buildings in the terrain), or null when the terrain is off.
+// queryTerrainElevation includes the exaggeration.
 function elevationAt(lngLat) {
   const terrain = map.getTerrain();
   if (!terrain) return null;
@@ -74,32 +65,6 @@ function elevationAt(lngLat) {
 }
 
 const baseElev = () => (base === "ref" && ref ? ref.elev : 0);
-
-// ---- Water against buildings (flat level) -----------------------------
-
-let flatBuildings = null; // dem/buildings.js entries, each caching its `ground`
-let buildingsStale = false; // the view moved: read the buildings again at the next idle
-let flatShown = false; // the building water shown is the flat level's
-
-// The flat level against the buildings in the loaded tiles, or nothing
-// (only clearing what this mode put up: the run's map has its own).
-function applyFlatBuildings() {
-  const on = active && mode === "flat" && level != null && floodState.buildings;
-  if (!on) {
-    if (flatShown) showBuildingWater(null);
-    flatShown = false;
-    return;
-  }
-  if (!flatBuildings) flatBuildings = queryBuildings();
-  const water = new Float32Array(flatBuildings.length);
-  for (let i = 0; i < water.length; i++) {
-    const b = flatBuildings[i];
-    b.ground ??= elevationAt({ lng: b.lngLat[0], lat: b.lngLat[1] });
-    water[i] = b.ground == null ? NaN : level - b.ground;
-  }
-  flatShown = true;
-  showBuildingWater(flatBuildings, water);
-}
 
 // ---- The water layer --------------------------------------------------
 
@@ -120,7 +85,6 @@ const waterSpec = {
 // clear above it (the last two stops are a hair apart so the shore is sharp).
 function applyWater() {
   const shown = active && mode === "flat" && level != null;
-  applyFlatBuildings();
   waterSpec.layout.visibility = shown ? "visible" : "none";
   if (shown) {
     waterSpec.paint["color-relief-color"] = [
@@ -333,15 +297,7 @@ function applyMode() {
 export default function setup(c) {
   ctx = c;
   ctx.layers.add(waterSpec, "dem");
-  setupBuildingWater(ctx);
   setupFim(ctx);
-  const buildings = $("floodBuildings");
-  buildings.checked = floodState.buildings;
-  ctx.on(buildings, "change", () => {
-    floodState.buildings = buildings.checked;
-    applyFlatBuildings();
-    refreshFimBuildings();
-  });
   onFimStatus(({ kind, text }) => {
     if (ctx.root.isConnected) setStatus(kind, text, "fim");
   });
@@ -399,20 +355,10 @@ export default function setup(c) {
   ctx.onMap("mousemove", onMouseMove);
   ctx.on(map.getCanvas(), "mouseleave", hideTooltip);
   ctx.onMap("moveend", () => {
-    if (!active) return;
-    needsFit = true;
-    buildingsStale = true;
+    if (active) needsFit = true;
   });
   ctx.onMap("idle", () => {
-    if (!active || mode !== "flat") return;
-    // The tiles in view have loaded: the buildings in them, once per move
-    // (the feature-state it writes brings another idle).
-    if (buildingsStale) {
-      buildingsStale = false;
-      flatBuildings = null;
-      applyFlatBuildings();
-    }
-    if (!needsFit) return;
+    if (!active || mode !== "flat" || !needsFit) return;
     needsFit = false;
     fitSlider();
   });

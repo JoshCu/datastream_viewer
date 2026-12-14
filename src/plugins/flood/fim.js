@@ -29,14 +29,12 @@
 //   there (fim/gpupaint.js: HAND and reach numbers are textures, the stages
 //   a small one), else in one CPU pass. The flooded area is counted once
 //   the clock stops moving.
-// - Buildings (floodState.buildings): when the field's cells are fine
-//   enough, the basemap's building footprints in the loaded tiles go with
-//   the request (dem/buildings.js) and are obstacles in the HAND routing,
-//   so water goes round them and their footprints only flood once it's over
-//   the roof. The task also returns the ground cells round each building;
-//   each timestep the deepest water among them (drainage elevation + stage,
-//   less the ground under the building) is drawn against the building in 3D
-//   (buildingwater.js).
+// - Buildings: with "Buildings in the terrain" on and the field's cells
+//   fine enough, the basemap's footprints in the loaded tiles go with the
+//   request (dem/buildings.js) and are burned into the mosaic as they are
+//   into the map's tiles, so water routes round them and a footprint floods
+//   only once the water is over its roof. The image is draped on that same
+//   surface. Switching it rebuilds the field.
 // ====================================================================
 import { map, state } from "../../state.js";
 import { FORCING_LAYER, REACH_SETS, isValid } from "../../config.js";
@@ -59,9 +57,7 @@ import { deltasFor } from "../../dem/terrain.js";
 import { ngenCrosswalk, outletWbOf } from "../../data/networks.js";
 import { channelOf, stageFor, stageForDepth } from "./stage.js";
 import { createGpuPainter } from "./gpupaint.js";
-import { floodState } from "./state.js";
-import { showBuildingWater } from "./buildingwater.js";
-import { buildingsFor, buildingTransfers } from "../../dem/buildings.js";
+import { buildingsFor, buildingTransfers, onBuildingsInTerrain } from "../../dem/buildings.js";
 
 // Field extent past the view, as a fraction of its size per side. Small,
 // because the flowlines are only read from tiles already loaded for the view.
@@ -286,7 +282,7 @@ async function refresh(force = false) {
   status("loading", `HAND for ${((p.w * p.h) / 1e6).toFixed(1)}M cells at z${p.z}, ${reaches.length.toLocaleString()} reaches…`);
   const { z, x0, y0, w, h } = p;
   // The building tiles have loaded with the NWM ones (the map was idle).
-  const packed = floodState.buildings ? buildingsFor(p, dem.tileSize) : null;
+  const packed = buildingsFor(p, dem.tileSize);
   const buildings = packed?.buildings ?? null;
   getWorker().postMessage(
     {
@@ -300,10 +296,9 @@ async function refresh(force = false) {
   );
   // Only the newest request is wanted; the worker drops the older ones.
   pendingReaches.clear();
-  pendingReaches.set(my, { reaches, tileSize: dem.tileSize, buildings: packed?.kept ?? null });
+  pendingReaches.set(my, { reaches, tileSize: dem.tileSize, buildings: packed?.kept.length ?? 0 });
 }
-// epoch -> { reaches, tileSize, buildings }: `buildings` the entries
-// (dem/buildings.js) in the order sent, or null.
+// epoch -> { reaches, tileSize, buildings }: `buildings` how many went with it.
 const pendingReaches = new Map();
 
 // A field arrives: a half-resolution preview first for a big one (the
@@ -321,13 +316,10 @@ function onMessage({ data }) {
   const r = data.result;
   // The preview doesn't count as covering the view; the full field will.
   if (!preview) wanted = null;
-  field = {
-    ...r, tileSize: req.tileSize, reaches: req.reaches, rows: null, rowsFor: null,
-    buildings: r.bStart ? req.buildings : null,
-  };
+  field = { ...r, tileSize: req.tileSize, reaches: req.reaches, rows: null, rowsFor: null };
   summary =
     `${r.w}×${r.h} cells at z${r.z} · ${req.reaches.length.toLocaleString()} reaches` +
-    (field.buildings ? ` · ${field.buildings.length.toLocaleString()} buildings` : "") +
+    (req.buildings ? ` · ${req.buildings.toLocaleString()} buildings` : "") +
     ` · ${r.ms} ms` +
     (r.failed ? ` · ${r.failed} tiles failed` : "") +
     (preview ? " · refining…" : "");
@@ -509,29 +501,6 @@ function paintCpu() {
   return canvas;
 }
 
-// The water against each of the field's buildings this timestep (m; NaN or
-// ≤ 0 dry), or null without buildings: the highest water surface (drainage
-// elevation + its reach's stage) over the ground cells round it that are
-// flooded, less the ground under the building.
-function buildingWater() {
-  const f = field;
-  if (!f.buildings || !stage) return null;
-  const { bStart, bReach, bHand, bDrain, bGround } = f;
-  const out = new Float32Array(bGround.length);
-  for (let p = 0; p < out.length; p++) {
-    let top = -Infinity;
-    for (let j = bStart[p]; j < bStart[p + 1]; j++) {
-      const s = stage[bReach[j]];
-      if (s > bHand[j]) {
-        const v = bDrain[j] + s;
-        if (v > top) top = v;
-      }
-    }
-    out[p] = top - bGround[p];
-  }
-  return out;
-}
-
 // Redraw the depth image for the current timestep.
 export function paint() {
   if (!active || !field) return;
@@ -556,7 +525,6 @@ export function paint() {
   src.play();
   src.pause();
   map.triggerRepaint();
-  showBuildingWater(field.buildings, buildingWater());
 
   clearTimeout(areaTimer);
   if (problem) {
@@ -630,14 +598,8 @@ export function setFimActive(on) {
   image = null;
   clearTimeout(areaTimer);
   hideLayer();
-  showBuildingWater(null);
   if (map.getLayer(FIM_NWM_LOADER)) map.removeLayer(FIM_NWM_LOADER);
   status("idle", "Off");
-}
-
-// floodState.buildings changed: build the field again, with or without.
-export function refreshFimBuildings() {
-  if (active) refresh(true);
 }
 
 // Called once from the plugin's setup.
@@ -646,6 +608,10 @@ export function setupFim(ctx) {
   ctx.onTimeChange(() => paint());
   ctx.onDataset(() => paint());
   ctx.onMap("moveend", scheduleFim);
+  // Buildings went into the terrain or out of it: HAND again, with or without.
+  ctx.onOff(onBuildingsInTerrain(() => {
+    if (active) refresh(true);
+  }));
   // A basemap switch drops the runtime source; put the image back.
   ctx.onMap("style.load", () => paint());
   // Turned off: the entries' hide has stopped it; drop the image too.

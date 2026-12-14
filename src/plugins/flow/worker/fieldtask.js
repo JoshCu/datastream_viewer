@@ -4,14 +4,15 @@
 // Worker-side: pure, no DOM, no map, no state.js.
 //
 // Request (besides the DEM worker's own fields): `speedModel`, `colorBy`,
-// and `buildings` (dem/footprints.js) or null. Buildings are added to the
-// ground for the routing, so water runs round them, but the bare ground is
-// what's packed for the particles' height (the map's terrain has no
-// buildings in it) and what the speed comes from beside and under them
-// (a wall isn't a slope to run down).
+// and `buildings` (dem/footprints.js) or null, sent while "Buildings in the
+// terrain" is on. Buildings are burned into the mosaic as the map's served
+// tiles have them (dem.worker.js), so water is routed round them and the
+// particles are drawn on the same surface the 3D terrain shows, roofs
+// included. The speed beside and under them still comes from the bare
+// ground (a wall isn't a slope to run down).
 // Result: { z, x0, y0, w, h, elev, dir, sqrtSlope, acc, outlet, cells,
 //   colour, building, speedModel, colorBy, tiles, fallback, failed, ms },
-//   arrays transferred; `elev` is the bare ground; `building` is a
+//   arrays transferred; `elev` is the surface (with the buildings); `building` is a
 //   Uint8Array(wh), 1 under a building, or null without buildings;
 //   `fallback` tiles came from an ancestor, `failed` ones because a fetch
 //   failed (worth retrying).
@@ -159,8 +160,11 @@ export async function field(req, dem) {
   if (!mosaic) return null;
   const { elev, ...counts } = mosaic;
   const cellM = dem.rowMetres(z, y0, h, tileSize);
-  const height = buildings ? rasterizeBuildings(buildings, w, h).height : null;
-  const routed = routeFlow(height ? raiseBy(elev, height) : elev, w, h, cellM);
+  const height = buildings ? rasterizeBuildings(buildings, w, h) : null;
+  // The surface the map shows: the ground (with its edits) and the
+  // buildings, as dem.worker.js serves the tiles.
+  const surface = height ? raiseBy(elev.slice(), height) : elev;
+  const routed = routeFlow(surface, w, h, cellM);
   let building = null;
   if (height) {
     building = new Uint8Array(w * h);
@@ -168,9 +172,9 @@ export async function field(req, dem) {
     bareSlopeNear(routed.sqrtSlope, elev, height, w, h, cellM);
     steerRound(routed.dir, building, w, h);
   }
-  const packed = packFlowCells({ w, h, elev, ...routed }, speedModel, colorBy);
+  const packed = packFlowCells({ w, h, elev: surface, ...routed }, speedModel, colorBy);
   return {
-    z, x0, y0, w, h, elev, ...routed, ...packed, building, speedModel, colorBy, ...counts,
+    z, x0, y0, w, h, elev: surface, ...routed, ...packed, building, speedModel, colorBy, ...counts,
     ms: Math.round(performance.now() - t0),
   };
 }

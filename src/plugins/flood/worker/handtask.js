@@ -5,16 +5,16 @@
 //
 // Request (besides the DEM worker's own fields): `lines`, the reaches to
 // burn in, in grid cells (see burnLines in hand.js), and `buildings`
-// (dem/footprints.js) or null: obstacles added to the ground for the
-// routing and HAND.
+// (dem/footprints.js) or null, sent while "Buildings in the terrain" is on:
+// burned into the mosaic as the map's served tiles have them
+// (dem.worker.js), so water routes round them and a footprint's HAND is
+// its roof's (it floods only once the water is over the roof).
 // Result: { z, x0, y0, w, h, hand, reach, preview, tiles, fallback, failed,
-//   ms }, hand / reach transferred, and with buildings also hand.js's
-//   buildingEdges() (bStart, bReach, bHand, bDrain, bGround: the ground
-//   round each building, in the request's polygon order). A big field first
-//   gets a `preview: true` reply at half resolution (z − 1, possibly
-//   half-cell x0 / y0), then the full one.
+//   ms }, hand / reach transferred. A big field first gets a
+//   `preview: true` reply at half resolution (z − 1, possibly half-cell
+//   x0 / y0), then the full one.
 // ====================================================================
-import { burnLines, computeHand, buildingEdges } from "../hand.js";
+import { burnLines, computeHand } from "../hand.js";
 import { rasterizeBuildings, raiseBy } from "../../../dem/footprints.js";
 
 // Above this many cells, a HAND request first gets a half-resolution answer
@@ -46,14 +46,13 @@ function halve(elev, w, h, lines) {
   return { elev: out, w: cw, h: ch, lines: { ...lines, xy } };
 }
 
-// HAND over `elev` (w × h), with the buildings (their coordinates scaled by
-// k to this grid) as obstacles if there are any.
+// HAND over `elev` (w × h, its own array: the buildings are added in
+// place), with the buildings (their coordinates scaled by k to this grid)
+// burned in if there are any. The preview rasterizes them at its own
+// resolution rather than averaging them, so its walls keep their height.
 function handOver(elev, w, h, lines, buildings, k) {
-  const burn = burnLines(lines, w, h);
-  if (!buildings) return computeHand(elev, w, h, burn);
-  const { height, owner } = rasterizeBuildings(buildings, w, h, k);
-  const { hand, reach } = computeHand(raiseBy(elev, height), w, h, burn);
-  return { hand, reach, ...buildingEdges(buildings, k, elev, height, owner, hand, reach, w, h) };
+  if (buildings) raiseBy(elev, rasterizeBuildings(buildings, w, h, k));
+  return computeHand(elev, w, h, burnLines(lines, w, h));
 }
 
 // The preview, if any, goes out through dem.reply; a request superseded

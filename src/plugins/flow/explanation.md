@@ -40,12 +40,12 @@ This runs in a dedicated worker, separate from the parse pool, because it keeps 
 
 ## 3½. Buildings (`dem/buildings.js`, `dem/footprints.js`, `flow/worker/fieldtask.js`)
 
-With "Buildings block flow" ticked (`flowState.buildings`), the basemap's buildings are obstacles.
+With "Buildings in the terrain" on (Base map, in the layers menu), the basemap's buildings are burned into the DEM: into the map's own tiles (3D terrain and hillshade) and into the field's mosaic alike, so the particles route over, and are drawn on, the surface the map shows.
 
 - **Where they come from:** the main thread reads the footprints from the basemap's loaded vector tiles (`querySourceFeatures` on the layer whose source-layer is `building`: OpenFreeMap's, from z13). Parts held off the ground (`render_min_height > 0`) are skipped. They're sent only when the field's cells are at most `BUILDING_MAX_CELL_M` (10 m), packed as rings in field cells; the full field waits up to a few seconds for the building tiles in view to load.
-- **Routing:** the task rasterizes each footprint (cell centres inside it) and adds its `render_height` to the ground before routing, so water is routed round it, and ponds briefly at a wall until it spills past a corner.
-- **Steering:** the routed direction is blended and smoothed, so beside a wall it still leans into it, and on the roof it follows the ground's slope straight across. After routing, a building's cells point straight out to its nearest edge (down a chamfer distance from the ground), and on the ground beside one the part of the direction heading into it is removed, so particles slide along the wall and never cross a building.
-- **What stays bare ground:** the cells' elevation (so particles are drawn on the terrain, which has no buildings) and the speed beside and under buildings (from the bare ground's slope, since a wall isn't a slope).
+- **Routing:** the task rasterizes each footprint (cell centres inside it) and adds its `render_height` to the ground before routing, exactly as the served map tiles do, so water is routed round it, and ponds briefly at a wall until it spills past a corner.
+- **Steering:** the routed direction is blended and smoothed, so beside a wall it still leans into it, and on the roof it follows the ground's slope straight across. After routing, a building's cells point straight out to its nearest edge (down a chamfer distance from the ground), and on the ground beside one the part of the direction heading into it is removed, so particles slide along the wall and run off a roof rather than across it.
+- **Height and speed:** the cells' elevation is the burned surface, so particles are drawn on the roofs the 3D terrain has. The speed beside and under buildings comes from the bare ground's slope, since a wall isn't a slope.
 - **Erosion:** the field carries a `building` mask, and nothing eroded or deposited on a building cell is applied to the terrain. Building heights never end up in a terrain edit.
 
 ## 4. Packing the field (`flow/cells.js`, the `field` task in `flow/fieldtask.js`)
