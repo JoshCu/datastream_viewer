@@ -673,7 +673,9 @@ Current services:
 - `map/statepainter.js`: on-screen feature-state painting.
 - `map/divides.js` (the catchment under a point), `data/networks.js` (the
   NWM COMID table, the NextGen ↔ NWM crosswalk), `dem/` (DEM tiles,
-  mosaics, routing, terrain edits).
+  mosaics, routing, terrain edits, and `dem/buildings.js`'s "Buildings in
+  the terrain": `buildingsInTerrain()`, `onBuildingsInTerrain(fn)` and
+  `buildingsFor(box, tileSize)` for a DEM task request).
 - `ui/dom.js` (`labeledRow`, `iconButton`, `escapeHtml`: build panel rows
   through these), `ui/colormap.js`, `ui/sliders.js`, `ui/hydrosection.js`.
 - `units.js` for any flow value shown to the user.

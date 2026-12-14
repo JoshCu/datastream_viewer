@@ -29,6 +29,12 @@
 //   there (fim/gpupaint.js: HAND and reach numbers are textures, the stages
 //   a small one), else in one CPU pass. The flooded area is counted once
 //   the clock stops moving.
+// - Buildings: with "Buildings in the terrain" on and the field's cells
+//   fine enough, the basemap's footprints in the loaded tiles go with the
+//   request (dem/buildings.js) and are burned into the mosaic as they are
+//   into the map's tiles, so water routes round them and a footprint floods
+//   only once the water is over its roof. The image is draped on that same
+//   surface. Switching it rebuilds the field.
 // ====================================================================
 import { map, state } from "../../state.js";
 import { FORCING_LAYER, REACH_SETS, isValid } from "../../config.js";
@@ -51,6 +57,7 @@ import { deltasFor } from "../../dem/terrain.js";
 import { ngenCrosswalk, outletWbOf } from "../../data/networks.js";
 import { channelOf, stageFor, stageForDepth } from "./stage.js";
 import { createGpuPainter } from "./gpupaint.js";
+import { buildingsFor, buildingTransfers, onBuildingsInTerrain } from "../../dem/buildings.js";
 
 // Field extent past the view, as a fraction of its size per side. Small,
 // because the flowlines are only read from tiles already loaded for the view.
@@ -274,20 +281,25 @@ async function refresh(force = false) {
   }
   status("loading", `HAND for ${((p.w * p.h) / 1e6).toFixed(1)}M cells at z${p.z}, ${reaches.length.toLocaleString()} reaches…`);
   const { z, x0, y0, w, h } = p;
+  // The building tiles have loaded with the NWM ones (the map was idle).
+  const packed = buildingsFor(p, dem.tileSize);
+  const buildings = packed?.buildings ?? null;
   getWorker().postMessage(
     {
       type: "task", module: HAND_TASK, task: "hand", epoch: my, id: my, z, x0, y0, w, h,
       url: dem.url, encoding: dem.encoding, tileSize: dem.tileSize,
       deltas: deltasFor(world, x0, y0, w, h),
       lines,
+      buildings,
     },
-    [lines.offsets.buffer, lines.xy.buffer, lines.reach.buffer, lines.rank.buffer],
+    [lines.offsets.buffer, lines.xy.buffer, lines.reach.buffer, lines.rank.buffer, ...buildingTransfers(buildings)],
   );
   // Only the newest request is wanted; the worker drops the older ones.
   pendingReaches.clear();
-  pendingReaches.set(my, { reaches, tileSize: dem.tileSize });
+  pendingReaches.set(my, { reaches, tileSize: dem.tileSize, buildings: packed?.kept.length ?? 0 });
 }
-const pendingReaches = new Map(); // epoch -> { reaches, tileSize }
+// epoch -> { reaches, tileSize, buildings }: `buildings` how many went with it.
+const pendingReaches = new Map();
 
 // A field arrives: a half-resolution preview first for a big one (the
 // request stays pending), then the full one.
@@ -306,7 +318,9 @@ function onMessage({ data }) {
   if (!preview) wanted = null;
   field = { ...r, tileSize: req.tileSize, reaches: req.reaches, rows: null, rowsFor: null };
   summary =
-    `${r.w}×${r.h} cells at z${r.z} · ${req.reaches.length.toLocaleString()} reaches · ${r.ms} ms` +
+    `${r.w}×${r.h} cells at z${r.z} · ${req.reaches.length.toLocaleString()} reaches` +
+    (req.buildings ? ` · ${req.buildings.toLocaleString()} buildings` : "") +
+    ` · ${r.ms} ms` +
     (r.failed ? ` · ${r.failed} tiles failed` : "") +
     (preview ? " · refining…" : "");
   paint();
@@ -594,6 +608,10 @@ export function setupFim(ctx) {
   ctx.onTimeChange(() => paint());
   ctx.onDataset(() => paint());
   ctx.onMap("moveend", scheduleFim);
+  // Buildings went into the terrain or out of it: HAND again, with or without.
+  ctx.onOff(onBuildingsInTerrain(() => {
+    if (active) refresh(true);
+  }));
   // A basemap switch drops the runtime source; put the image back.
   ctx.onMap("style.load", () => paint());
   // Turned off: the entries' hide has stopped it; drop the image too.

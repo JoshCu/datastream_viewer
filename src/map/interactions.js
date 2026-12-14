@@ -25,6 +25,7 @@ import { openHydrograph } from "../ui/hydrograph.js";
 import { showGageInfo } from "../ui/gagepanel.js";
 import { invalidateResultsView } from "./paint.js";
 import { layerEntry, layerGroup } from "./layers.js";
+import { setBuildingsInTerrain } from "../dem/buildings.js";
 // maplibregl is a global provided by the CDN <script> in index.html.
 
 
@@ -64,6 +65,18 @@ const hillshadeEntry = layerEntry({
   group: "base",
   show: () => setLayersVisible(["hills"], true),
   hide: () => setLayersVisible(["hills"], false),
+});
+
+// The basemap's buildings burned into the DEM (dem/buildings.js): the 3D
+// terrain, the hillshade, the flow particles and the flood maps all get
+// them, and the basemap's own 3D buildings are hidden meanwhile. Off by
+// default; nothing else turns it on.
+layerEntry({
+  key: "buildings",
+  label: "Buildings in the terrain",
+  group: "base",
+  show: () => setBuildingsInTerrain(true),
+  hide: () => setBuildingsInTerrain(false),
 });
 
 const flowpathsEntry = layerEntry({

@@ -107,6 +107,14 @@ velocity / depth on the hydrofabric flowpaths over time.
   each move (coarse first, then full resolution), and tiles past the DEM's
   coverage fall back to their nearest coarser ancestor. Works pitched, on the
   3D terrain. Steps on the GPU (WebGPU compute) or the CPU, selectable.
+  With buildings in the terrain (below), zoomed in to them (z13+), the
+  water runs round them and off their roofs.
+- **Buildings in the terrain** — "Buildings in the terrain" under Base map
+  in the layers menu (off by default). The basemap's buildings are burned
+  into the DEM itself, so the 3D terrain, the hillshade, the flow particles
+  and both flood maps see one surface; the basemap's own 3D buildings are
+  hidden meanwhile. Only where the building tiles have loaded (map zoom
+  13+), and walls are as sharp as the DEM's cells (~1 m at z17).
 - **Particle erosion** — "Erode the terrain" in its panel (which shows the
   particles). The flow particles carry momentum and share speed
   with their neighbours, so river water drags slow hillslope water along.
@@ -126,7 +134,9 @@ velocity / depth on the hydrofabric flowpaths over time.
   outlet, via the NextGen ↔ NWM crosswalk — and cells whose HAND is below the
   stage above bankfull (or the bed) are tinted by depth, on the GPU (WebGL2)
   where available. Follows the timeline; hover for HAND, the reach and the
-  depth.
+  depth. With buildings in the terrain, the run's water routes round them
+  (a footprint floods only once the water is over its roof), and the flat
+  level stands against their walls up to its surface.
 - **Winds aloft** — Open-Meteo's hourly pressure-level winds (1000–250 hPa)
   for the map centre or a right-clicked point, as a time–height grid of
   arrows coloured by speed, with an hour's table of height, speed, direction
@@ -351,7 +361,10 @@ src/
     tileio.js                 DEM tile fetch + decode (fingerprint-safe)
     route.js                  DEM routing: Priority-Flood fill, accumulation, flow direction (pure)
     deltas.js                 terrain-edit deltas: resampling onto a grid, DEM + PNG encoding (pure)
-    terrain.js                terrain-edit store, flowdem:// protocol, map tile refresh
+    buildings.js              "Buildings in the terrain" switch, the basemap's footprints packed for
+                              the DEM worker
+    footprints.js             building footprints rasterized onto a tile or mosaic (pure)
+    terrain.js                terrain-edit store, flowdem:// protocol (edits + buildings), tile refresh
   vendor/
     mc_route/                 wasm-pack output of wasm/mc_route (committed)
 wasm/

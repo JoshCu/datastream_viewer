@@ -19,6 +19,14 @@
 // elevation, plus the water depth where it's flooded. The panel's mode picker
 // chooses which controls are in view, and switches the map over if one shows.
 // Picking the reference point holds the map's clicks (ctx.clicks.capture).
+//
+// With "Buildings in the terrain" on (dem/buildings.js), the DEM under the
+// water layer has the buildings burned in (dem/terrain.js serves the
+// tiles), so their walls are tinted up to the water line and a roof
+// floods only once the water is over it, with nothing of ours to draw.
+// The hover readout, the reference pick and the slider's span read that
+// same surface: on a roof they give the roof's height, and the span reaches
+// up to the tallest roof sampled in view.
 // ====================================================================
 import { map, state } from "../../state.js";
 import { FLOOD_LAYER, FLOOD_DEEP_M, FLOOD_SHALLOW_COLOR, FLOOD_DEEP_COLOR } from "./constants.js";
@@ -46,8 +54,9 @@ let needsFit = false; // refit the slider to the view at the next idle
 let marker = null;
 let tooltip = null; // the hover readout, over the map
 
-// Ground elevation (m) under a point from the 3D terrain, or null when the
-// terrain is off. queryTerrainElevation includes the exaggeration.
+// Ground elevation (m) under a point from the 3D terrain (a roof's, with
+// buildings in the terrain), or null when the terrain is off.
+// queryTerrainElevation includes the exaggeration.
 function elevationAt(lngLat) {
   const terrain = map.getTerrain();
   if (!terrain) return null;

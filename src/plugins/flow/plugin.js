@@ -31,6 +31,7 @@ import {
   commitFlowErosion,
 } from "./particles.js";
 import { applyFlowDebug } from "./debug.js";
+import { onBuildingsInTerrain } from "../../dem/buildings.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -97,6 +98,9 @@ export default function setup(c) {
   bindSelect("flowDetail", "detail", () => refreshFlowField(true), Number);
   bindSelect("flowDebug", "debug", applyFlowDebug);
   bindSelect("flowCompute", "compute", restartFlowParticles);
+  // Buildings went into the terrain or out of it (the Base map entry): the
+  // field is routed again, with or without them.
+  ctx.onOff(onBuildingsInTerrain(() => refreshFlowField(true)));
   syncLegend();
 
   ctx.onMap("moveend", () => {

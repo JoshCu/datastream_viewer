@@ -16,6 +16,14 @@
 // Terrain edits (dem/terrain.js) go with every request, and an edit asks
 // for the field it's on to be rebuilt (rebuildFlowField), from the same
 // (cached) tiles.
+//
+// With "Buildings in the terrain" on (dem/buildings.js), the basemap's
+// building footprints over the box go too, when its cells are fine enough
+// (BUILDING_MAX_CELL_M): the field task burns them in as the map's served
+// DEM tiles are, so it routes round them and the particles ride the same
+// surface the 3D terrain shows. The full field waits (a few seconds at
+// most) for the building tiles in view to load; the coarse one is too
+// coarse for buildings anyway.
 // ====================================================================
 import { map } from "../../state.js";
 import { flowState } from "./state.js";
@@ -23,6 +31,7 @@ import { FLOW_MAX_CELLS } from "./constants.js";
 import { deltasFor } from "../../dem/terrain.js";
 import { demSource, visibleBox, boxAt } from "../../dem/source.js";
 import { newDemWorker } from "../../dem/worker.js";
+import { buildingsFor, buildingsWanted, buildingTilesReady, buildingTransfers } from "../../dem/buildings.js";
 
 const COARSE_STEP = 2;
 // The DEM worker task that routes a field (worker/fieldtask.js), by URL:
@@ -109,12 +118,14 @@ function send(dem, p, coarse, rebuild = false) {
   const id = nextId++;
   pending.set(id, { plan: p, coarse, rebuild });
   rebuildAfterPending = false;
+  const buildings = buildingsFor(p, dem.tileSize)?.buildings ?? null;
   getWorker().postMessage({
     type: "task", module: FIELD_TASK, task: "field", epoch, id, ...p,
     url: dem.url, encoding: dem.encoding, tileSize: dem.tileSize,
     speedModel: flowState.speedModel, colorBy: flowState.colorBy,
     deltas: deltasFor(dem.tileSize * 2 ** p.z, p.x0, p.y0, p.w, p.h),
-  });
+    buildings,
+  }, buildingTransfers(buildings));
 }
 
 // The terrain under the field was edited: route the same box again.
@@ -172,7 +183,15 @@ export function refreshFlowField(force = false) {
       h: Math.ceil((p.y0 + p.h) / k) - y0,
     }, true);
   }
-  send(dem, p, false);
+  if (buildingsWanted(p, dem.tileSize)) {
+    // The view's building tiles may still be loading after the move.
+    const my = epoch;
+    buildingTilesReady().then(() => {
+      if (my === epoch && flowState.active) send(dem, p, false);
+    });
+  } else {
+    send(dem, p, false);
+  }
 }
 
 export function scheduleFlowField() {

@@ -235,7 +235,8 @@ first (MapLibre throws an unhelpful TypeError on them).
 **Panels are settings only.** Opening or collapsing one starts, stops or
 hides nothing (an annotation tool is the exception: collapsing gives the map
 its clicks back). What's drawn is shown from the menu, or from a timeline
-track's eye. Entries per mode: base map, networks, the run's gages (+ labels), USGS
+track's eye. Entries per mode: base map (incl. "Buildings in the terrain",
+`dem/buildings.js`), networks, the run's gages (+ labels), USGS
 sites (+ labels, density),
 the sim's colouring (start/stop stay in its panel), HUC levels, flood (water
 level, which turns terrain on and tilts the camera, and the run's flood map;
@@ -747,7 +748,7 @@ Every top-level typed array of a result is transferred (a plugin task's
 are found a few levels into plain objects and arrays). The protocol is at the
 top of `dem.worker.js`. Task modules follow the worker-side rules (pure, no
 DOM/map/`state.js`), and `src/dem/` worker-side modules (`dem.worker.js`,
-`mosaic.js`, `tileio.js`, `route.js`, `deltas.js`) import only each other.
+`mosaic.js`, `tileio.js`, `route.js`, `deltas.js`, `footprints.js`) import only each other.
 A core task module needs a `build.sh` line, named as its source file, and a
 `new URL("./<name>.js", import.meta.url)` from a module in its own folder; a
 plugin's goes in its `worker/` folder (built with its worker tasks) and is
@@ -784,15 +785,45 @@ named by `ctx.url("worker/<name>.js")`.
   `drainageTree()` (flood's HAND) is the flood and tree on their own.
 - **Terrain edits** (`dem/terrain.js`) are per-DEM-tile metre deltas at the
   zoom they were made at (`dem/deltas.js` resamples and sums across zooms).
-  At the first edit it **switches `DEM_EDIT_SOURCES` to the `flowdem://`
-  protocol** via `setTiles`; untouched tiles are the original bytes, edited
-  ones come from a DEM worker's `tile` message (decode, add, re-encode as a
+  At the first edit (or buildings turned on, below) it **switches
+  `DEM_EDIT_SOURCES` to the `flowdem://` protocol** via `setTiles`;
+  untouched tiles are the original bytes, edited ones come from a DEM
+  worker's `tile` message (decode, add, re-encode as a
   hand-written PNG, since canvas exports are perturbed by fingerprinting
   protection). So `map.getSource(...).tiles` is no longer the real URL: go
   through `demSource()` / `demTemplate()`. `map.refreshTiles` only reloads
   tiles in view, so served tiles are versioned and stale ones are refreshed
   on `moveend`. Every task request carries `deltasFor()` its box. Erosion and
   the brushes write edits (`addTerrainDelta()`); flood reads them.
+- **Buildings in the terrain** (`dem/buildings.js` main-thread,
+  `dem/footprints.js` worker-side): one core switch, the Base map entry
+  `buildings` (off by default; nothing turns it on from code), read with
+  `buildingsInTerrain()` / `onBuildingsInTerrain(fn)`. While on, the
+  basemap's buildings are **burned into the DEM**: the served tiles and
+  every task's mosaic get the same footprints rasterized the same way, so
+  the 3D terrain, the hillshade, the flat water level, the particles and
+  HAND see one surface. The basemap's `fill-extrusion` building layers
+  (found by source-layer `building`) are hidden meanwhile and put back
+  after; this is re-applied on `style.load`. Footprints come from the
+  loaded tiles (`queryBuildings()`: `querySourceFeatures`, OpenFreeMap's
+  `openmaptiles` z13–14, `render_height`; parts with
+  `render_min_height > 0` skipped), packed as rings in cells of the box or
+  tile (`packBuildings`, centres at +0.5), only where cells are ≤
+  `BUILDING_MAX_CELL_M`. `rasterizeBuildings` (cell centres in, the taller
+  wins) + `raiseBy` adds them on top of ground + edits. Turning it on
+  installs the `flowdem://` protocol (as an edit does); a tile request at
+  a fine enough zoom waits briefly for the building tiles
+  (`buildingTilesReady`), then sends the footprints over the tile with its
+  `tile` message; a tile with no edits and no buildings is the original
+  bytes. Building tiles land after the DEM's, so each one landing (the
+  building source's `sourcedata` with `e.tile`) is a versioned mark over
+  its box, and served tiles older than a mark are refreshed with the same
+  dirty-box / `moveend` machinery as edits. On/off reloads every tile
+  (`setTiles` with a new generation in the URL). Building heights are
+  **never in a terrain edit**: they're added per tile or mosaic, and
+  erosion commits nothing under a building. DEM tasks get them as
+  `buildingsFor(box, tileSize)` (null while off). Pieces of one building
+  split across tiles aren't merged; rasterizing unions them.
 
 ### Flow particles (`plugins/flow/`)
 
@@ -813,6 +844,20 @@ the DEM service:
 - **`worker/fieldtask.js`** is the DEM worker task that builds the field
   (named by `ctx.url`, handed to `field.js` in setup): `routeFlow()` over
   the mosaic, then `cells.js` packs it for the particles.
+- **Buildings** (the core's "Buildings in the terrain", DEM service
+  above; switching it rebuilds the field): the full field waits
+  (`buildingTilesReady()`, polling, since running particles keep the map
+  from idling) for the building tiles, then routes over the burned
+  surface, the same the map's terrain shows. Routing alone still lets
+  particles across (the direction is blended and smoothed, and a roof
+  slopes like its ground), so `steerRound` then points building cells
+  straight out to their nearest edge (a chamfer distance) and drops the
+  into-the-wall part of the direction beside one. The packed `elev` is
+  the burned surface, so particles are drawn on the roofs the 3D terrain
+  has; the speed under and beside buildings is the bare ground's (a wall
+  isn't a slope). The field carries a `building` mask that
+  `commitErosion` zeroes the erosion grid under, so a building never
+  reaches a terrain edit.
 
 `particles.js` simulates on the CPU (positions in Mercator [0, 1], so
 they survive a field swap). Its `step()` is the hot loop, with sampling
@@ -884,7 +929,9 @@ the heading:
 - **Erosion**: impact = speed lost along the previous heading
   (`|v₀| − v₁·v̂₀`), eroding the cell one ahead, scaled by
   `1 / (1 + hardness·S / 5%)`. Deposits go where the particle is; all of it
-  on ageing out or at an outlet; off the field it's lost.
+  on ageing out or at an outlet; off the field it's lost. Nothing is
+  applied under a building (the field's `building` mask, at commit), though
+  a particle that loses speed at a wall still picks up the sediment.
 - The erosion sums into a field-sized grid (CPU `Float32Array`; GPU fixed
   point via `atomicAdd`, read back by `takeErosion()`) that is committed every
   `interval` s and whenever the field moves: `addTerrainDelta()` then
@@ -939,6 +986,20 @@ and removes in `ctx.onOff`; a non-animated canvas uploads via `play();
 pause()`). The flooded-area readout is counted on the CPU only
 once the clock stops (`AREA_DELAY_MS`). The HAND field doesn't depend on the
 run.
+
+**Buildings** (the core's "Buildings in the terrain", DEM service above;
+the flood plugin has no switch of its own and doesn't turn it on). The
+buildings are in the DEM itself, so the flat level needs nothing: its
+colour-relief layer is on the hillshade's (burned) tiles, so walls are
+tinted up to the water line and a roof floods only once it's under. Its
+readout, reference pick and slider span read `queryTerrainElevation`,
+which gives a roof's height on a roof (the span can reach the tallest
+roof in view). The run's map sends `buildingsFor()` the box with the
+`hand` task (the tiles are loaded: it waited for idle), which burns them
+into the mosaic (the preview rasterizes them at its own resolution, not
+averaged), so water goes round buildings and a footprint's HAND is its
+roof's; the image is draped on the same surface. Switching it rebuilds
+the field.
 
 ### Winds aloft (`plugins/winds/`)
 

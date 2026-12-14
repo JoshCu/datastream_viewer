@@ -340,16 +340,19 @@ function readdRuntime() {
   for (const item of runtime.filter((i) => i.kind === "layer")) addRuntime(item);
 }
 
+// Every runtime item with that id: a plugin may name a layer and a source
+// alike (usgs's sites), and own.layerIds holds the id once.
 function removeRuntime(id) {
-  const i = runtime.findIndex((x) => x.id === id);
-  if (i < 0) return;
-  const [item] = runtime.splice(i, 1);
-  if (!map.style?._loaded) return;
-  if (item.kind === "layer") {
-    if (map.getLayer(id)) map.removeLayer(id);
-  } else if (map.getSource(id)) {
-    for (const l of map.getStyle().layers) if (l.source === id) map.removeLayer(l.id);
-    map.removeSource(id);
+  let i;
+  while ((i = runtime.findIndex((x) => x.id === id)) >= 0) {
+    const [item] = runtime.splice(i, 1);
+    if (!map.style?._loaded) continue;
+    if (item.kind === "layer") {
+      if (map.getLayer(id)) map.removeLayer(id);
+    } else if (map.getSource(id)) {
+      for (const l of map.getStyle().layers) if (l.source === id) map.removeLayer(l.id);
+      map.removeSource(id);
+    }
   }
 }
 
