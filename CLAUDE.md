@@ -747,7 +747,7 @@ Every top-level typed array of a result is transferred (a plugin task's
 are found a few levels into plain objects and arrays). The protocol is at the
 top of `dem.worker.js`. Task modules follow the worker-side rules (pure, no
 DOM/map/`state.js`), and `src/dem/` worker-side modules (`dem.worker.js`,
-`mosaic.js`, `tileio.js`, `route.js`, `deltas.js`) import only each other.
+`mosaic.js`, `tileio.js`, `route.js`, `deltas.js`, `footprints.js`) import only each other.
 A core task module needs a `build.sh` line, named as its source file, and a
 `new URL("./<name>.js", import.meta.url)` from a module in its own folder; a
 plugin's goes in its `worker/` folder (built with its worker tasks) and is
