@@ -167,8 +167,9 @@ export async function field(req, dem) {
   const routed = routeFlow(surface, w, h, cellM);
   let building = null;
   if (height) {
-    building = new Uint8Array(w * h);
-    for (let i = 0; i < building.length; i++) building[i] = height[i] > 0 ? 1 : 0;
+    // Under a building: at least half the cell (a wall's edge cells are
+    // ramps, footprints.js).
+    building = height.solid;
     bareSlopeNear(routed.sqrtSlope, elev, height, w, h, cellM);
     steerRound(routed.dir, building, w, h);
   }
