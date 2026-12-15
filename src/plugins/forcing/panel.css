@@ -19,17 +19,6 @@
     text-overflow: ellipsis;
 }
 
-.forcing-actions {
-    display: flex;
-    gap: 6px;
-}
-
-.forcing-actions .btn {
-    flex: 1;
-    padding: 8px 6px;
-    font-size: 12px;
-}
-
 #forcingStatus {
     margin-top: 10px;
 }

@@ -654,6 +654,19 @@ input[type="range"]::-webkit-slider-thumb {
     color: var(--accent-primary);
 }
 
+/* A row of equal buttons (used by the plugin panels). Core,
+   not in a plugin's panel.css, so it holds whichever plugins are on. */
+.btn-row {
+    display: flex;
+    gap: 6px;
+}
+
+.btn-row .btn {
+    flex: 1;
+    padding: 8px 6px;
+    font-size: 12px;
+}
+
 /* Legend */
 .legend {
     margin-top: 12px;
@@ -3348,8 +3361,26 @@ body.hydro-open .layers-menu {
     font-size: 11px;
 }
 
+/* Two rows of three: undo / redo / delete, then import / save / clear all. */
+.annot-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+}
+
 .annot-actions .btn {
     flex: 1;
+    min-width: 0;
+    gap: 5px;
+    padding: 7px 6px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.annot-actions .btn svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
 }
 
 #annotInfo {
