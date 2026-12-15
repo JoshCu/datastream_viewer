@@ -109,10 +109,6 @@ body {
     height: 20px;
 }
 
-#sidebar-toggle {
-    flex: none;
-}
-
 @media (max-width: 768px) {
 .sidebar{width: 100vw;}
 }
@@ -250,8 +246,7 @@ body {
 }
 
 .panel-settings[hidden],
-.sidebar.hide .panel-settings,
-.sidebar.hide #panelSettingsBtn,
+.sidebar.hide .share-popover,
 .sidebar.hide #githubLink,
 .sidebar.hide #shareBtn {
     display: none;
@@ -267,6 +262,23 @@ body {
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: var(--text-secondary);
+}
+
+/* Minimized, the sidebar is only its header: the panel menu (which holds
+   Maximize) hangs below it at the window's height. */
+.sidebar.hide #panelSettingsBtn {
+    margin-left: auto;
+}
+
+.sidebar.hide .panel-settings {
+    max-height: calc(100vh - 88px);
+}
+
+.panel-settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-xs);
 }
 
 .panel-settings-header button {

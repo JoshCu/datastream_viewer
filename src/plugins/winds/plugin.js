@@ -236,6 +236,7 @@ export default function setup(c) {
     id: "marker",
     label: "Profile point",
     persist: false,
+    withPanel: true,
     available: () => !!point,
     hint: "Pick a point in the Winds Aloft panel first",
     show: showMarker,

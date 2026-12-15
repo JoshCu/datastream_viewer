@@ -14,10 +14,11 @@
 // on the map (its ground elevation).
 //
 // Each mode is a layer entry ("Water level", "Flood map (run)"), and showing
-// one hides the other. Showing the water level turns the 3D terrain on and
-// tilts the camera; while either shows, hovering the map shows the ground
-// elevation, plus the water depth where it's flooded. The panel's mode picker
-// chooses which controls are in view, and switches the map over if one shows.
+// one hides the other. Opening the panel shows the entry of the mode it's
+// in. Showing the water level turns the 3D terrain on; while either shows,
+// hovering the map shows the ground elevation, plus the water depth where
+// it's flooded. The panel's mode picker chooses which controls are in view,
+// and switches the map over if one shows.
 // Picking the reference point holds the map's clicks (ctx.clicks.capture).
 //
 // With "Buildings in the terrain" on (dem/buildings.js), the DEM under the
@@ -252,11 +253,10 @@ function hideTooltip() {
 
 // ---- Show / hide ------------------------------------------------------
 
-// The water level turns the terrain on (if it was off) and tilts a flat
-// camera so the water reads as 3D.
+// The water level turns the terrain on (if it was off). The camera is left
+// as it is.
 function enter3d() {
   if (!map.getTerrain()) map.setTerrain({ source: "terrainSource", exaggeration: 1 });
-  if (map.getPitch() < 30) map.easeTo({ pitch: 60, duration: 800 });
 }
 
 // An entry's show / hide (`m` is its mode). Entries only apply once the
@@ -366,6 +366,7 @@ export default function setup(c) {
   flatEntry = ctx.layers.entry({
     id: "level",
     label: "Water level",
+    withPanel: () => mode === "flat",
     show: () => showMode("flat"),
     hide: () => hideMode("flat"),
   });
@@ -374,6 +375,7 @@ export default function setup(c) {
     label: "Flood map (run)",
     available: () => !!state.data,
     hint: "Load a run first",
+    withPanel: () => mode === "nwm",
     show: () => showMode("nwm"),
     hide: () => hideMode("nwm"),
   });

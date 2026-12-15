@@ -27,6 +27,9 @@ const searchLayer = (key) => `${key}-search`;
 
 let ctx = null;
 const entries = new Map(); // level key -> layer entry
+// Opening the panel with no level on shows these (the group's `defaults`
+// in index.js).
+const PANEL_LEVELS = ["huc2", "huc4", "huc8"];
 const specs = new Map(); // layer id -> spec (the host re-adds from these)
 
 export const hucEntry = (key) => entries.get(key);
@@ -154,6 +157,7 @@ export function setupHuc(c) {
         legacyKey: key, // `layers=huc2` before the plugin
         label: `${label} · ${name}`,
         style: key,
+        withPanel: () => PANEL_LEVELS.includes(key) && ![...entries.values()].some((e) => e.chosen),
         show: () => apply(key, true),
         hide: () => apply(key, false),
       }),

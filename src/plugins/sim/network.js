@@ -526,6 +526,7 @@ export function setupSimPanel(c) {
     id: "flow",
     label: "Simulated flow",
     default: true,
+    withPanel: true,
     available: () => active,
     hint: "Start the simulation in its panel",
     show: () => {

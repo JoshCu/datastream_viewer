@@ -298,6 +298,22 @@ function setMenuOpen(open) {
   $("panelSettingsBtn").setAttribute("aria-expanded", String(open));
 }
 
+// Show all / Hide all: every panel's box, saved as one layout.
+function setAllShown(shown) {
+  for (const panel of panelElements()) setPanelShown(panel, shown);
+  saveLayout();
+  buildRows();
+}
+
+// Minimize: the sidebar shrinks to its header (main.css's .sidebar.hide).
+function setSidebarMinimized(min) {
+  document.querySelector(".sidebar").classList.toggle("hide", min);
+  const btn = $("sidebarMinimize");
+  btn.textContent = min ? "Maximize" : "Minimize";
+  btn.title = min ? "Show the sidebar's panels again" : "Collapse the sidebar to its header";
+  btn.setAttribute("aria-pressed", String(min));
+}
+
 function resetLayout() {
   layoutSetting.note(null);
   layoutSetting.clearSaved();
@@ -319,7 +335,12 @@ export function setupPanelSettings() {
   const menu = $("panelSettings");
   const button = $("panelSettingsBtn");
   button.addEventListener("click", () => setMenuOpen(menu.hidden));
+  $("panelSettingsShowAll").addEventListener("click", () => setAllShown(true));
+  $("panelSettingsHideAll").addEventListener("click", () => setAllShown(false));
   $("panelSettingsReset").addEventListener("click", resetLayout);
+  $("sidebarMinimize").addEventListener("click", () =>
+    setSidebarMinimized(!document.querySelector(".sidebar").classList.contains("hide")),
+  );
 
   document.addEventListener("pointerdown", (e) => {
     if (!menu.hidden && !menu.contains(e.target) && !button.contains(e.target)) setMenuOpen(false);

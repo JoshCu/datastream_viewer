@@ -17,6 +17,8 @@
 //                              // inline one: ui/stylewindow.js) for the gear
 //     persist: true,           // false: not in layers= and not saved
 //     panels: () => ["annotPanel"], // the sidebar panels it belongs to
+//     withPanel: true,         // shown when its (first) panel is opened
+//                              // (ui/panels.js); a function is asked then
 //   });
 //   e.visible;  e.set(on);     // a change made by code: in the URL, not saved
 //   e.toggle();                // the eye: an app change, saved
@@ -32,6 +34,12 @@
 // not drawn, while all of them are hidden in the panel settings menu
 // (ui/panelsettings.js; a hidden panel that's been opened anyway counts as
 // shown). Its visibility is kept, so showing the panel brings it back.
+//
+// An entry with `withPanel` is the layer its panel (the first of `panels`)
+// is about: opening that panel by its title shows it, as code does (`set`,
+// not saved), and collapsing the panel again within a few seconds hides it
+// again (ui/panels.js). A function is asked at each opening (the flood
+// panel's entry for its current mode).
 //
 // Groups are the menu's headings. A group with `eye: true` gets a header eye
 // that hides all its entries and later restores the same set (the HUC levels),
@@ -129,6 +137,7 @@ export function layerEntry(opts) {
     persist = true,
     legacyKey,
     panels = null,
+    withPanel = false,
   } = opts;
   if (entries.has(key)) throw new Error(`Layer entry ${key} registered twice`);
   // The entry's own state: what the eye, the URL and the save say.
@@ -191,6 +200,11 @@ export function layerEntry(opts) {
     get suppressed() {
       return suppressed();
     },
+    // Opening this panel (by id) should show it.
+    opensWith(panelId) {
+      if (!(typeof withPanel === "function" ? withPanel() : withPanel)) return false;
+      return (panels?.() ?? [])[0] === panelId;
+    },
     // From code: recorded in the URL, not saved.
     set(on) {
       on = !!on;
@@ -202,8 +216,11 @@ export function layerEntry(opts) {
       else for (const fn of own) fn(shown());
       changed();
     },
+    // When the user last set it (performance.now()), or 0.
+    userChangedAt: 0,
     // The eye: an app change, saved.
     setByUser(on) {
+      e.userChangedAt = performance.now();
       e.set(on);
       if (persist) layers.setKey(key, !!on);
     },
@@ -236,6 +253,8 @@ export const layerEntries = () => [...entries.values()];
 export const listedLayerEntries = () => layerEntries().filter((e) => !e.suppressed);
 export const layerGroups = () => [...groups.values()].sort((a, b) => a.order - b.order);
 export const getLayerEntry = (key) => entries.get(key) ?? null;
+// The entries opening this panel shows (`withPanel`).
+export const panelLayerEntries = (panelId) => layerEntries().filter((e) => e.opensWith(panelId));
 
 // A group header's eye: on while any of its entries shows. Off hides them
 // all and remembers which were on; on restores those (or the group's

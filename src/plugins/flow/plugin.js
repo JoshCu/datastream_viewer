@@ -115,6 +115,7 @@ export default function setup(c) {
   particles = ctx.layers.entry({
     id: "particles",
     label: "Particles",
+    withPanel: true,
     show: () => setFlowActive(true),
     hide: () => setFlowActive(false),
   });

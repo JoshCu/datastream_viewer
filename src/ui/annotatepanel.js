@@ -447,6 +447,7 @@ export function setupAnnotatePanel() {
     group: "annotate",
     default: true,
     panels: () => ["annotPanel"],
+    withPanel: true,
     show: () => setAnnotVisible(true),
     hide: () => setAnnotVisible(false),
   });

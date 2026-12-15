@@ -387,6 +387,7 @@ export function setupSites(c) {
     id: "sites",
     label: "Sites",
     default: true,
+    withPanel: true,
     show: applyVisibility,
     hide: applyVisibility,
   });

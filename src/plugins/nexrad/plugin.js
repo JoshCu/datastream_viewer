@@ -541,6 +541,7 @@ export default function setup(c) {
   ctx.layers.entry({
     id: "stations",
     label: "Radar stations",
+    withPanel: true,
     show: () => {
       showSites(true);
       listOnce();

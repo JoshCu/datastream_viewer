@@ -232,14 +232,20 @@ with `validateStyle: false`, so the setters pass `{ validate: true }` and
 the map's `error` events are collected; unknown property names are caught
 first (MapLibre throws an unhelpful TypeError on them).
 
-**Panels are settings only.** Opening or collapsing one starts, stops or
-hides nothing (an annotation tool is the exception: collapsing gives the map
+**Panels are settings only.** Opening or collapsing one starts or stops
+nothing (an annotation tool is the exception: collapsing gives the map
 its clicks back). What's drawn is shown from the menu, or from a timeline
-track's eye. Entries per mode: base map (incl. "Buildings in the terrain",
+track's eye. One convenience: an entry marked `withPanel` is shown (`set`,
+not saved) when its panel is opened by its title, and hidden again if the
+panel is collapsed within 5 s, with whatever showing it turned on (the
+water level's terrain) and unless the user set it meanwhile
+(`ui/panels.js`): USGS sites, flow particles, the sim's colouring, NEXRAD
+stations, the winds point, annotations, the flood mode's
+entry, and HUC 2/4/8 when no level is on. Entries per mode: base map (incl. "Buildings in the terrain",
 `dem/buildings.js`), networks, the run's gages (+ labels), USGS
 sites (+ labels, density),
 the sim's colouring (start/stop stay in its panel), HUC levels, flood (water
-level, which turns terrain on and tilts the camera, and the run's flood map;
+level, which turns terrain on, and the run's flood map;
 showing one hides the other), flow particles (erosion has its own checkbox,
 which shows them), NEXRAD stations, annotations, the winds point and the
 GeoPackages. Forcings, rain, NEXRAD scans and the run are tracks. Forcings and
@@ -340,7 +346,9 @@ until it migrates.
 
 ### Panel settings (`ui/panelsettings.js`)
 
-The sidebar header's menu shows/hides and reorders the panels, saved as the
+The sidebar header's menu shows/hides and reorders the panels (its header:
+Show all, Hide all, Reset, and Minimize/Maximize, which shrinks the sidebar
+to its header, `.sidebar.hide`, not saved), saved as the
 `panels` setting (ids in order, hidden ones prefixed `-`; migrated once from
 the old `panelLayout` cookie). It moves the real
 DOM nodes, so panels stay direct children of `.sidebar-content` and each needs an

@@ -37,10 +37,6 @@
 
     <link rel="stylesheet" href="./src/main.css" />
     <script>
-    // toggle function to add the 'hide' class to the sidebar
-    function toggleSidebar() {
-        document.querySelector('.sidebar').classList.toggle('hide');
-    }
     // Keep the panels out of sight until a saved layout is applied, which waits
     // on the CDN module above (src/ui/panelsettings.js): the `panels` setting
     // in the settings store (src/ui/settings.js), or the cookie it replaced.
@@ -88,9 +84,6 @@
                 <circle cx="7" cy="18" r="2" fill="currentColor" />
               </svg>
             </button>
-            <svg id="sidebar-toggle" onclick="toggleSidebar()" style="width:20px;height:20px" viewBox="0 0 20 20">
-                <path fill="currentColor" d="M1,4 H18 V6 H1 V4 M1,9 H18 V11 H1 V7 M3,14 H18 V16 H1 V14" />
-            </svg>
           </div>
         </div>
 
@@ -98,7 +91,12 @@
         <div class="panel-settings" id="panelSettings" hidden>
           <div class="panel-settings-header">
             <span>Panels</span>
-            <button id="panelSettingsReset" type="button">Reset</button>
+            <div class="panel-settings-actions">
+              <button id="panelSettingsShowAll" type="button">Show all</button>
+              <button id="panelSettingsHideAll" type="button">Hide all</button>
+              <button id="panelSettingsReset" type="button">Reset</button>
+              <button id="sidebarMinimize" type="button" aria-pressed="false" title="Collapse the sidebar to its header">Minimize</button>
+            </div>
           </div>
           <ul id="panelSettingsList"></ul>
         </div>

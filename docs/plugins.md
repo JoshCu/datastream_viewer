@@ -144,12 +144,13 @@ The sidebar header's panel menu lists every plugin with an enabled switch.
 
 ### Panels are settings only
 
-Opening or collapsing a panel starts, stops or hides nothing. What's drawn
+Opening or collapsing a panel starts or stops nothing. What's drawn
 is controlled from the **layers menu** (things without a time axis) and the
 **timeline** (things with one), each row with its own eye. A panel holds the
-settings and the load buttons. The one exception is a tool that holds the
-map's clicks (an annotation or brush tool): collapsing its panel may release
-them.
+settings and the load buttons. Two exceptions: a tool that holds the
+map's clicks (an annotation or brush tool) may release them when its panel
+collapses, and opening a panel by its title shows the entries marked
+`withPanel` (below), which a collapse within 5 s hides again.
 
 ## The `ctx` object
 
@@ -300,6 +301,7 @@ const particles = ctx.layers.entry({
   style: undefined,             // a style target key or an inline target: the row's gear
   persist: true,                // false: not in layers= and not saved (session data)
   legacyKey: undefined,         // an older key whose saved / linked value moves here
+  withPanel: false,             // true / () => bool: opening the panel shows it
 });
 
 particles.visible;
@@ -328,6 +330,13 @@ particles.remove();             // a dynamic entry going away
   false then (`chosen` keeps the entry's own state), `hide` has run, and
   showing the panel runs `show` again. A plugin without a panel is always
   listed.
+- `withPanel` marks the entry the panel is about. Opening the plugin's own
+  panel by its title `set`s it on (not saved) if it's hidden and
+  `available()`; collapsing the panel within 5 s (`PANEL_LAYER_UNDO_MS` in
+  `ui/panels.js`) hides it again, with any entry its showing turned on (the
+  water level's terrain), unless it was hidden or set by the user meanwhile. A function
+  is asked at each opening (flood: the current mode's entry; HUC: levels 2/4/8
+  only while no level is on).
 
 ## Timeline tracks (`ctx.time`)
 
