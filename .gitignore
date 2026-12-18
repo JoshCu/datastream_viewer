@@ -1,2 +1,3 @@
 dist/
 wasm/mc_route/target/
+.claude/worktrees
