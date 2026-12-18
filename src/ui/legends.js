@@ -8,6 +8,7 @@
 //     min, max,                     // end labels (strings or numbers)
 //     colors,                       // CSS colours, low to high
 //     labels,                       // optional: [text] spread along the ramp
+//     stepped,                      // optional: true for bins, drawn as solid blocks
 //     visible: () => bool,
 //     style,                        // optional: a style target key (the pencil)
 //   });

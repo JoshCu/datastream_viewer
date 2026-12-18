@@ -224,7 +224,7 @@ layers**: empty `background` layers marking a depth (`SLOTS` in
   set it again on `style.load` or through a style target's `apply`.
 - Calls before the style has loaded are queued.
 - **Feature-state on a core source** (`divides`, the reach networks) is
-  shared. Paint under your own key (rain uses `rain` on `divides`, forcings
+  shared. Paint under your own key (rain uses `rain` on `divides`, TWI `twi`, forcings
   `value`), and see [Exclusive resources](#exclusive-resources-ctxclaim) for
   the reach networks.
 
@@ -615,11 +615,12 @@ that matches, even when dropped on a panel's drop zone.
 ### Legends (`ctx.legends`)
 
 ```js
-ctx.legends.add({ id, title, min, max, colors, labels, visible: () => bool, style });
+ctx.legends.add({ id, title, min, max, colors, labels, stepped, visible: () => bool, style });
 ```
 
 Fields may be getters. Every visible legend is drawn by Export (and the
-map key). `style` names a style target for the edit pencil.
+map key). `style` names a style target for the edit pencil; `stepped: true`
+marks bins (one colour each), drawn as solid blocks rather than a ramp.
 
 ### Variable control (`ctx.ui.variableControl`)
 

@@ -197,7 +197,16 @@ function legendBox(legend, shadow) {
       ctx.textBaseline = "top";
       ctx.fillText(legend.title, x + 8, y + 6, w - 16);
       const grad = ctx.createLinearGradient(x + 8, 0, x + w - 8, 0);
-      legend.colors.forEach((c, i) => grad.addColorStop(i / Math.max(1, legend.colors.length - 1), c));
+      const n = legend.colors.length;
+      // A stepped legend (bins) is solid blocks: each colour from i/n to (i+1)/n.
+      if (legend.stepped) {
+        legend.colors.forEach((c, i) => {
+          grad.addColorStop(i / n, c);
+          grad.addColorStop((i + 1) / n, c);
+        });
+      } else {
+        legend.colors.forEach((c, i) => grad.addColorStop(i / Math.max(1, n - 1), c));
+      }
       ctx.fillStyle = grad;
       ctx.fillRect(x + 8, y + 22, w - 16, 10);
       ctx.fillStyle = "#111";

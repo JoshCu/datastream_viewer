@@ -70,10 +70,11 @@ export function clearForcings() {
 }
 
 function dropRun() {
-  if (!forcingState.run) return;
+  const run = forcingState.run;
+  if (!run) return;
   forcingState.run = null;
   forcingState.timeIndex = 0;
-  clearForcingPaint();
+  clearForcingPaint(run);
   emitForcingChange("run");
 }
 

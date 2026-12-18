@@ -67,6 +67,7 @@ const MAX_SERVED = 4096;
 
 const tiles = new Map(); // "z/tx/ty" -> { key, scale, x0, y0, size, d, version, box }
 let version = 0;
+let editCount = 0; // bumped by edits and resets only, not building tiles
 let originals = null; // sourceId -> { url, encoding, tileSize }, from the first install on
 let installed = false; // the sources are on the protocol
 let generation = 0; // in the protocol URL, so setTiles always reloads
@@ -87,9 +88,10 @@ export function onTerrainChange(fn) {
   return () => listeners.delete(fn);
 }
 
-// { tiles, version }: how much is edited.
+// { tiles, version, edits }: how much is edited. `version` also moves as
+// building tiles land; `edits` only with an edit or a reset.
 export function terrainEdits() {
-  return { tiles: tiles.size, version };
+  return { tiles: tiles.size, version, edits: editCount };
 }
 
 // The source's own tile template, once the map has been switched to the
@@ -123,6 +125,7 @@ export function addTerrainDelta(z, tileSize, x0, y0, w, h, grid) {
   const T = tileSize;
   const changed = [];
   const v = ++version;
+  editCount++;
   for (let ty = Math.floor(y0 / T); ty <= Math.floor((y0 + h - 1) / T); ty++) {
     for (let tx = Math.floor(x0 / T); tx <= Math.floor((x0 + w - 1) / T); tx++) {
       const ax = Math.max(x0, tx * T), bx = Math.min(x0 + w, (tx + 1) * T);
@@ -179,6 +182,7 @@ function sendDeltas(list) {
 export function resetTerrain() {
   tiles.clear();
   version++;
+  editCount++;
   dirtyBox = null;
   clearTimeout(refreshTimer);
   refreshTimer = null;

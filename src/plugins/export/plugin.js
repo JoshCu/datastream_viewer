@@ -225,7 +225,13 @@ function stopDrawing() {
 
 // Every legend on the map now (ui/legends.js), as plain values.
 function legendSpecs() {
-  return visibleLegends().map(({ title, min, max, colors }) => ({ title, min: String(min), max: String(max), colors }));
+  return visibleLegends().map(({ title, min, max, colors, stepped }) => ({
+    title,
+    min: String(min),
+    max: String(max),
+    colors,
+    stepped: !!stepped,
+  }));
 }
 
 async function render() {

@@ -1,0 +1,90 @@
+<div class="status" id="twiStatus">
+  <span class="status-dot" id="twiStatusDot"></span>
+  <span id="twiStatusText">Show the layer to start</span>
+</div>
+<div class="scale-select-wrap" title="Per catchment: one value per catchment, computed at a fixed resolution and kept. Zones: each cell binned within its own catchment. Per cell: each cell's own value. The last two follow the map's zoom, like the flow particles">
+  <label class="scale-label" for="twiDisplay">Display</label>
+  <select id="twiDisplay" class="select scale-select">
+    <option value="catchment">Per catchment</option>
+    <option value="zones">Zones within each catchment</option>
+    <option value="cell">Per cell</option>
+  </select>
+</div>
+<div class="scale-select-wrap" data-twi-show="catchment" title="DEM resolution the index is computed at. Values at different resolutions aren't comparable, so each keeps its own results">
+  <label class="scale-label" for="twiRes">Resolution</label>
+  <select id="twiRes" class="select scale-select"></select>
+</div>
+<div class="scale-select-wrap" data-twi-show="zones cell" title="DEM resolution the field is computed at, relative to the map zoom">
+  <label class="scale-label" for="twiDetail">Detail</label>
+  <select id="twiDetail" class="select scale-select">
+    <option value="-2">Coarse (4 px per cell)</option>
+    <option value="-1">Normal (2 px per cell)</option>
+    <option value="0">Fine (1 px per cell)</option>
+  </select>
+</div>
+<p class="info-text twi-note" id="twiResNote"></p>
+<div class="scale-select-wrap" data-twi-show="catchment" title="Each catchment's value: the mean or the median of its cells' index">
+  <label class="scale-label" for="twiStat">Value</label>
+  <select id="twiStat" class="select scale-select">
+    <option value="mean">Mean</option>
+    <option value="p50">Median</option>
+  </select>
+</div>
+<div class="speed-control" title="How many colour bins (or zones per catchment)">
+  <label for="twiBins">Bins</label>
+  <input type="range" id="twiBins" min="2" max="20" step="1" value="7" />
+  <span class="speed-value" id="twiBinsValue">7</span>
+</div>
+<div class="scale-select-wrap" title="Quantile: each bin holds as many values (for zones: as many of the catchment's cells). Equal interval: equal steps over the 1st–99th percentile (for zones: of the catchment's own cells). Fixed range: equal steps between two values, the same everywhere">
+  <label class="scale-label" for="twiMethod">Binning</label>
+  <select id="twiMethod" class="select scale-select">
+    <option value="quantile">Quantile</option>
+    <option value="equal">Equal interval</option>
+    <option value="fixed">Fixed range</option>
+  </select>
+</div>
+<div class="twi-fixed" id="twiFixed">
+  <label for="twiMin">From</label>
+  <input type="number" id="twiMin" class="select" step="0.5" />
+  <label for="twiMax">to</label>
+  <input type="number" id="twiMax" class="select" step="0.5" />
+</div>
+<div class="scale-select-wrap">
+  <label class="scale-label" for="twiColormap">Colours</label>
+  <select id="twiColormap" class="select scale-select"></select>
+</div>
+<label class="twi-check" title="Run the colour map from its last colour to its first, so the wettest get the darkest colour">
+  <input type="checkbox" id="twiReverse" />
+  Reverse colours (wet = dark)
+</label>
+<label class="twi-check" data-twi-show="zones" title="Draw the catchments' edges over the zones">
+  <input type="checkbox" id="twiOutline" />
+  Outline the catchments
+</label>
+<div class="twi-legend" id="twiLegend"></div>
+<div class="btn-row" data-twi-show="catchment">
+  <button class="btn secondary" id="twiClearBtn" title="Forget every computed per-catchment value, in this session and saved">Clear computed</button>
+</div>
+<p class="info-text">
+  TWI = ln(a / tan β): a is the upslope area draining through a cell per
+  metre of contour, β its slope, so wet valley bottoms score high and dry
+  ridges low. It's computed from the map's own elevation tiles: pits are
+  filled, flow is shared among all lower neighbours (multiple flow
+  directions), and slopes are floored at 0.1%. Terrain edits are included;
+  buildings aren't. Opacity is in the layer's style (the gear in the
+  layers menu).
+</p>
+<p class="info-text" data-twi-show="catchment">
+  Per catchment: computed for every catchment wholly on screen from zoom 10,
+  and more as you pan; values are kept (and saved in this browser) per
+  resolution. Each catchment is routed on its own, so the main stem's
+  inflow from upstream catchments isn't counted.
+</p>
+<p class="info-text" data-twi-show="zones cell">
+  Zones and per cell: computed over the view at a resolution tied to the
+  zoom, like the flow particles, and again after each move. Zoomed out the
+  cells are coarser and TWI runs higher, so quantile bins are the ones to
+  compare views with. Upslope area stops at the edge of the computed area.
+  Zones rank each cell among its own catchment's cells (TOPMODEL's index
+  classes), from zoom 7.
+</p>

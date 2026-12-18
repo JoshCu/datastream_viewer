@@ -61,12 +61,20 @@ export function applyForcingPaint() {
   painter.schedule();
 }
 
-// Drop the run's colours. Feature-state is cleared too: a later run that
-// lacks some catchment must not inherit this one's value for it.
-export function clearForcingPaint() {
+// Drop `run`'s colours. Feature-state is cleared too: a later run that
+// lacks some catchment must not inherit this one's value for it. Only our
+// key (`value`), since rain and the wetness index paint the same features;
+// removing one key needs the id, so this goes through the run's catchments.
+export function clearForcingPaint(run) {
   painter.reset();
   if (!map.getLayer(FORCING_LAYER)) return;
-  map.removeFeatureState({ source: DIVIDE_FEATURE.source, sourceLayer: DIVIDE_FEATURE.sourceLayer });
+  if (run?.index && map.getSource(DIVIDE_FEATURE.source)) {
+    const target = { ...DIVIDE_FEATURE, id: 0 };
+    for (const id of run.index.keys()) {
+      target.id = id;
+      map.removeFeatureState(target, "value");
+    }
+  }
   map.setPaintProperty(FORCING_LAYER, "fill-color", NO_DATA_COLOR);
 }
 

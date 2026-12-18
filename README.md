@@ -124,6 +124,17 @@ velocity / depth on the hydrofabric flowpaths over time.
   own DEM tiles (3D terrain and hillshade, re-encoded in a worker and served
   through a MapLibre protocol) and the flow is rerouted over it. Brushes
   raise or lower the terrain or rain particles into one spot.
+- **Wetness index (TWI)** — "Wetness index (TWI)" in the layers menu; the
+  panel holds its settings. The topographic wetness index, ln(a / tan β),
+  computed in the browser from the map's own DEM tiles, shown three ways:
+  one value per hydrofabric catchment (mean or median, at a chosen
+  resolution, built up as you pan and kept in IndexedDB); **zones within
+  each catchment** (each cell binned by its rank in its own catchment,
+  TOPMODEL-style, with the catchment edges outlined); or per cell. Zones and
+  per-cell follow the map's zoom like the flow particles, so they work
+  zoomed far out (as an approximation on coarser cells). All of them bin
+  into 2–20 colours (slider): quantile, equal interval or a fixed range,
+  any colour map, optionally reversed; the hover shows the values.
 - **Flood mapping** — "Water level" or "Flood map (run)" in the layers menu:
   either a flat water level over the 3D terrain, or
   flooding from the loaded run: height above nearest drainage (HAND) is
@@ -332,6 +343,13 @@ src/
                               worker/fieldtask.js (DEM task: route + pack)
     erosion/                  particle erosion: plugin.js (panel, on flow's service), brush.js
                               (raise / lower / rain brushes)
+    twi/                      wetness index: plugin.js (panel, displays, the entry, `twi` setting,
+                              legend, hover), compute.js (per-catchment: catchments in view →
+                              jobs on a DEM worker pool), cache.js (IndexedDB), paint.js
+                              (catchment fill, state painter), field.js + fieldpaint.js (the
+                              view field for zones / per cell: plan, canvas image), bins.js,
+                              worker/twi.js (rasterize, fill, MFD, stats, ranks; pure),
+                              worker/twitask.js (DEM tasks)
     flood/                    flood mapping: plugin.js (panel, flat water level, reference pick,
                               hover readout), fim.js (the run's flood map: HAND per view, depth
                               image per timestep), hand.js (burn-in + HAND, pure), stage.js,

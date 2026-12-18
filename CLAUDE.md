@@ -239,7 +239,7 @@ track's eye. One convenience: an entry marked `withPanel` is shown (`set`,
 not saved) when its panel is opened by its title, and hidden again if the
 panel is collapsed within 5 s, with whatever showing it turned on (the
 water level's terrain) and unless the user set it meanwhile
-(`ui/panels.js`): USGS sites, flow particles, the sim's colouring, NEXRAD
+(`ui/panels.js`): USGS sites, flow particles, the wetness index, the sim's colouring, NEXRAD
 stations, the winds point, annotations, the flood mode's
 entry, and HUC 2/4/8 when no level is on. Entries per mode: base map (incl. "Buildings in the terrain",
 `dem/buildings.js`), networks, the run's gages (+ labels), USGS
@@ -247,7 +247,7 @@ sites (+ labels, density),
 the sim's colouring (start/stop stay in its panel), HUC levels, flood (water
 level, which turns terrain on, and the run's flood map;
 showing one hides the other), flow particles (erosion has its own checkbox,
-which shows them), NEXRAD stations, annotations, the winds point and the
+which shows them), the wetness index, NEXRAD stations, annotations, the winds point and the
 GeoPackages. Forcings, rain, NEXRAD scans and the run are tracks. Forcings and
 rain hide by **opacity**, not `visibility`: `FORCING_LAYER` must stay
 rendered for catchment clicks and viewport queries. The run's eye hides its
@@ -950,6 +950,77 @@ per-cell data shares one `aux` buffer and the bins + erosion grid share one
 atomic `acc` buffer. Don't add a binding; pack into those.
 
 Terrain edits themselves are the DEM service's (above).
+
+### Wetness index (`plugins/twi/`)
+
+A plugin: the topographic wetness index, TWI = ln(a / tan β), from the
+map's DEM tiles. Its entry (`twi.catchments`) starts and stops the
+computing. Three displays (`twiState.display`):
+
+- **`catchment`**: one value (mean or median) per hydrofabric catchment,
+  computed at a fixed resolution and kept (`compute.js`, `cache.js`,
+  `paint.js`).
+- **`zones`**: every cell binned within *its own* catchment (TOPMODEL's
+  index classes): quantile by its mid-rank among the catchment's cells,
+  equal steps over the catchment's own p1–p99, or the fixed range; edges
+  outlined.
+- **`cell`**: every cell's value in one set of bins.
+
+The last two are a **view field** (`field.js`, `fieldpaint.js`) like the
+flow particles': one mosaic over the view at a zoom tied to the map's
+(`twiState.detail` below it), stepped down to `TWI_FIELD_MAX_CELLS`,
+rebuilt after each move on a DEM worker of its own, all the land routed as
+one (water: no data, or ≤ 0 m outside any catchment). Zoomed out it's an
+approximation: coarser cells raise TWI, so only quantile bins compare
+across zooms, and upslope area stops at the field's edge. Zones need the
+divides tiles (from `TWI_ZONES_MIN_ZOOM`, once the tiles in view have
+loaded); a catchment cut by the field's edge is ranked by its part inside.
+The image is a canvas source + raster layer recoloured on the main thread,
+so bins, method and colours never recompute; switching zones → cell reuses
+the field.
+
+- **The algorithm** (`worker/twi.js`, pure; `worker/twitask.js` has the
+  `twi` and `field` DEM tasks, named by `ctx.url`). Water routes only among
+  cells of one **route label**: each catchment on its own for the
+  per-catchment values, all the land as one in the field. Pits are filled
+  per label (`fillWithin`: Priority-Flood + ε with a binary heap, seeded
+  from the label's boundary, **not** `drainageTree`, which floods from the
+  box edge and treats ≤ 0 m as sea); area is spread to every lower
+  same-label neighbour (Freeman's p = 1.1, Quinn's contour lengths) in Kahn
+  order; tan β is the Horn gradient of the filled surface (the raw ground
+  for neighbours of another label) floored at 0.001. So a catchment's value
+  is independent of the box it was computed in (it doesn't count the main
+  stem's upstream inflow), which is what lets per-catchment results from
+  different views be cached side by side. Catchments are rasterized at
+  cell centres, even-odd per polygon *piece* (pieces overlap in the tile
+  buffers); one smaller than a cell takes its middle cell. Percentiles are
+  exact (`segmentSort`).
+- **Per-catchment planning** (`compute.js`): only catchments whose whole
+  outline is known: map zoom ≥ `TWI_MIN_MAP_ZOOM` (the divides tiles'
+  maxzoom, so no generalised outlines are saved), every divides tile in view
+  loaded (`isSourceLoaded`), and the bbox inside the screen's footprint quad
+  (pitched views' `visibleBox()` reaches off screen). Grouped into jobs of at
+  most `TWI_JOB_SIDE`² cells (a bigger catchment alone, up to
+  `TWI_JOB_MAX_CELLS`), nearest the centre first, on up to
+  `TWI_MAX_WORKERS` DEM workers, one job each. A replan drops queued jobs,
+  never running ones; `session` drops answers after a stop or resolution
+  change; a worker that errors or passes `TWI_JOB_TIMEOUT_MS` is replaced
+  (up to a few times). Results with failed tiles are shown and retried.
+  Resolution is an absolute DEM zoom (each keeps its own results).
+- **Kept** in `twiState.entries` and IndexedDB (its own database, keyed
+  `version/res/id`; older versions are deleted on open, so bump
+  `TWI_ALGORITHM_VERSION` when the computation changes). Terrain edits go
+  with each job and field; an answer computed before the latest edit is
+  dropped, catchments under an edit are recomputed, never saved. Buildings
+  aren't burned in.
+- **Painting** the catchments: `twi-fill` on the core `divides` source at
+  `under-rivers`, a state painter with feature-state key `twi`, a `step`
+  over breaks from every catchment at the resolution (`bins.js`:
+  quantile, equal over p1–p99, or fixed; collapsed quantiles fall back to
+  equal steps). The legend is `stepped` (Export draws solid blocks).
+  Opacity is the `twi.catchments` style target.
+- The `twi` setting is
+  `display/res/stat/method/bins/colormap/reverse/detail/outline[/min/max]`.
 
 ### Flood mapping (`plugins/flood/`)
 
